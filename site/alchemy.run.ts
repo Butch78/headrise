@@ -3,6 +3,8 @@ import * as Alchemy from "alchemy"
 import { Effect } from "effect"
 
 const Website = Cloudflare.Website.EffectUI("Website", {
+  // A run on GitHub starts without the local record, and finds the live page by this name.
+  name: "headrisesite-website-main-3nxiutf235m7apx2",
   compatibility: { date: "2026-11-01" }
 })
 

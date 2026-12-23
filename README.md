@@ -56,8 +56,11 @@ It is written with [Effect](https://effect.website) and deployed with [Alchemy](
 
 ## Website
 
-`site/` is the Headrise home page, built with Effect UI. `site/publish.sh` puts it on your own
-Cloudflare account, and `site/publish.sh remove` takes it down.
+`site/` is the Headrise home page, built with Effect UI. A push to `main` that
+changes it publishes it to Cloudflare, using the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+secrets of the repository. `site/publish.sh` does the same by hand, and `site/publish.sh remove` takes
+it down. In a fork, change the `name` in `site/alchemy.run.ts` and the address in
+`.github/workflows/site.yml` first.
 
 ## Limits
 
