@@ -27,9 +27,9 @@ everything; if you added the Claude Code hooks, run `./claude-hooks.sh remove` f
 
 ## Stretch breaks
 
-With the [Stretch Buddies](https://github.com/talhacaglar/stretch-buddies) plugin installed, a buddy
-comes to lead a stretch after three slouches in an hour, or while Claude Code has been working for
-15 seconds or more. Breaks are at least 20 minutes apart, and wait while you are away, on a call or
+A card in the corner of the screen offers three short stretches after three slouches in an hour, or
+while Claude Code has been working for 15 seconds or more. Ignore it and it goes away. *Stretch now*
+under the bar icon starts one at once. Breaks are at least 20 minutes apart, and wait while you are away, on a call or
 in a full screen app. For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
 `~/.claude/settings.json` and asks first.
 
@@ -70,7 +70,8 @@ taught it and cannot tell whether that posture was good. It is not medical advic
 ## Credits
 
 Pose tracking is Google's MoveNet (Apache 2.0), run with ONNX Runtime (MIT). `setup.sh` downloads
-both and checks them. The idea comes from Noodle and Stretch Buddies.
+both and checks them. The stretch card uses the Schibsted Grotesk typeface (SIL Open Font License, in `stretch/`). The idea comes from
+Noodle and [Stretch Buddies](https://github.com/talhacaglar/stretch-buddies).
 
 ## License
 

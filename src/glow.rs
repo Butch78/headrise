@@ -2,6 +2,7 @@
 //! The glow is a small Quickshell program (glow/shell.qml) that runs only while it is needed.
 use crate::assets;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -47,56 +48,72 @@ pub fn rest_unless(seconds: u64, wake: impl Fn() -> bool) {
     }
 }
 
-/// Taken down when dropped.
+/// A Quickshell program that is not started yet.
+pub fn quickshell(file: &Path) -> Command {
+    let mut command = Command::new("quickshell");
+    command.arg("-p").arg(file);
+    command
+}
+
+/// A program that draws on the screen. Taken down when dropped.
 #[derive(Default)]
-pub struct Glow {
+pub struct Window {
     shown: Option<Child>,
 }
 
-impl Glow {
-    pub fn set(&mut self, on: bool) -> Result<(), String> {
-        // Gone already, if it failed to start or was closed by hand.
-        if let Some(child) = &mut self.shown {
-            if child.try_wait().is_ok_and(|ended| ended.is_some()) {
-                self.shown = None;
-            }
+impl Window {
+    pub fn open(&mut self, mut command: Command) -> Result<(), String> {
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // SAFETY: prctl is safe to call between fork and exec. Option 1 with SIGTERM (15) ends
+        // the program if this one dies, so it can never be left on the screen.
+        unsafe {
+            command.pre_exec(|| {
+                prctl(1, 15);
+                Ok(())
+            });
         }
-        if !on {
-            if let Some(mut child) = self.shown.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-        } else if self.shown.is_none() {
-            let mut command = Command::new("quickshell");
-            command
-                .arg("-p")
-                .arg(assets::glow())
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            // SAFETY: prctl is safe to call between fork and exec. Option 1 with SIGTERM (15) ends
-            // the glow if this program dies, so it can never be left on the screen.
-            unsafe {
-                command.pre_exec(|| {
-                    prctl(1, 15);
-                    Ok(())
-                });
-            }
-            self.shown = Some(command.spawn().map_err(|e| format!("quickshell: {e}"))?);
-        }
+        self.close();
+        self.shown = Some(command.spawn().map_err(|e| format!("quickshell: {e}"))?);
         Ok(())
     }
 
-    fn running(&mut self) -> bool {
+    pub fn close(&mut self) {
+        if let Some(mut child) = self.shown.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    /// False if it failed to start, was closed by hand or is done.
+    pub fn running(&mut self) -> bool {
         self.shown
             .as_mut()
             .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
 }
 
-impl Drop for Glow {
+impl Drop for Window {
     fn drop(&mut self) {
-        let _ = self.set(false);
+        self.close();
+    }
+}
+
+#[derive(Default)]
+pub struct Glow {
+    window: Window,
+}
+
+impl Glow {
+    pub fn set(&mut self, on: bool) -> Result<(), String> {
+        if !on {
+            self.window.close();
+        } else if !self.window.running() {
+            self.window.open(quickshell(&assets::glow()))?;
+        }
+        Ok(())
     }
 }
 
@@ -106,7 +123,7 @@ pub fn demo() -> Result<(), String> {
     let mut glow = Glow::default();
     glow.set(true)?;
     rest(10);
-    if !stopping() && !glow.running() {
+    if !stopping() && !glow.window.running() {
         return Err(format!(
             "the glow did not stay up. To see why, run: quickshell -p {}",
             assets::glow().display()

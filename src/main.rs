@@ -23,10 +23,11 @@ Usage:
   headrise learn-work       learn how you usually sit from about 5 minutes of work
   headrise save-now         save how you are sitting right now
   headrise pause | resume   camera off, and on again
+  headrise stretch          take a stretch break now
   headrise glow             show the posture glow for 10 seconds
   headrise [test options]   live camera test
 
-learn-work, save-now, pause and resume talk to a monitor that is already running.
+learn-work, save-now, pause, resume and stretch talk to a monitor that is already running.
 
 learn and watch take --device and --file. watch takes --file more than once: one video per glance.
 

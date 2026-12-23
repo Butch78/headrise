@@ -20,11 +20,12 @@ if pgrep -x 'headrise|desk-stretch' >/dev/null; then
   exit 1
 fi
 
-mkdir -p "$app/bin" "$app/lib" "$app/glow" "$plugin/i18n" "$HOME/.config/systemd/user"
+mkdir -p "$app/bin" "$app/lib" "$app/glow" "$app/stretch" "$plugin/i18n" "$HOME/.config/systemd/user"
 install -m 755 target/release/headrise "$app/bin/"
 install -m 644 vendor/movenet.onnx "$app/"
 install -m 755 vendor/onnxruntime/lib/libonnxruntime.so.1 "$app/lib/"
 install -m 644 glow/*.qml "$app/glow/"
+install -m 644 stretch/* "$app/stretch/"
 install -m 644 plugin/manifest.json plugin/BarWidget.qml "$plugin/"
 install -m 644 plugin/i18n/*.json "$plugin/i18n/"
 install -m 644 headrise.service "$HOME/.config/systemd/user/"

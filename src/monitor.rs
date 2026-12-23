@@ -138,6 +138,17 @@ pub fn fullscreen() -> bool {
     })
 }
 
+/// The name of the screen in use.
+pub fn screen() -> Option<String> {
+    let out = Command::new("hyprctl")
+        .args(["activeworkspace", "-j"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let name = text.split("\"monitor\": \"").nth(1)?.split('"').next()?;
+    Some(name.to_string())
+}
+
 pub fn notify(text: &str) {
     let sent = Command::new("omarchy")
         .args([

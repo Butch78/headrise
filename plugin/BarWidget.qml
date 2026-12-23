@@ -140,6 +140,14 @@ Ui.BarWidget {
       }
       Ui.Button {
         width: parent.width
+        visible: root.running && root.status !== "stretching"
+        bordered: true
+        foreground: Commons.Color.popups.text
+        text: strings.t("action.stretch")
+        onClicked: root.order("stretch")
+      }
+      Ui.Button {
+        width: parent.width
         visible: root.running
         bordered: true
         foreground: Commons.Color.popups.text

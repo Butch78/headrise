@@ -1,11 +1,11 @@
-//! Decides when to send for a stretch break. Stretch Buddies, a separate plugin, leads the stretch.
-use crate::monitor::dir;
+//! Decides when a stretch break is due, and shows it. The card is a small Quickshell program
+//! (stretch/shell.qml) that closes itself when the break is over.
+use crate::assets;
+use crate::glow::{quickshell, Window};
+use crate::monitor::{dir, screen};
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::time::Duration;
 
-const BUDDY: &str = "io.github.talhacaglar.stretch-buddies";
 /// Claude must have been working this long, so quick prompts never bring a break.
 const CLAUDE_FOR: u64 = 15;
 /// A start older than this was probably never followed by a stop.
@@ -17,7 +17,6 @@ const SLOUCHES: usize = 3;
 const SLOUCH_SPAN: u64 = 60 * 60;
 /// Wait this long after a break that could not be shown.
 const RETRY: u64 = 60;
-const STRETCH_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 /// Times are seconds on the monitor's own clock.
 #[derive(Default)]
@@ -80,37 +79,28 @@ pub fn claude_for() -> Option<u64> {
     Some(started.elapsed().ok()?.as_secs())
 }
 
-fn buddy() -> Option<(String, Duration)> {
-    let path = dir("XDG_RUNTIME_DIR", ".cache")
-        .ok()?
-        .join("stretch-buddies.json");
-    let age = fs::metadata(&path)
-        .ok()?
-        .modified()
-        .ok()?
-        .elapsed()
-        .unwrap_or_default();
-    let said = fs::read_to_string(path).ok()?;
-    Some((said.split_whitespace().collect(), age))
+/// The card on the screen. Taken down when dropped.
+#[derive(Default)]
+pub struct Stretch {
+    card: Window,
 }
 
-/// True while a buddy leads a stretch, whoever asked for it. An old note is not believed, or a
-/// crash during a stretch would end the checks for good.
-pub fn stretching() -> bool {
-    buddy().is_some_and(|(s, age)| s.contains("\"phase\":\"exercising\"") && age < STRETCH_LIMIT)
-}
+impl Stretch {
+    /// True from the invitation until the card is gone.
+    pub fn running(&mut self) -> bool {
+        self.card.running()
+    }
 
-/// Sends for the buddy. False if it is not installed, paused or already here.
-pub fn visit() -> bool {
-    let ready = buddy().is_some_and(|(s, _)| {
-        s.contains("\"phase\":\"waiting\"") && !s.contains("\"paused\":true")
-    });
-    ready
-        && Command::new("omarchy-shell")
-            .args(["-q", BUDDY, "visit"])
-            .stdout(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+    /// `now` skips the invitation.
+    pub fn start(&mut self, now: bool) -> Result<(), String> {
+        if self.running() {
+            return Ok(());
+        }
+        let mut command = quickshell(&assets::stretch());
+        command.env("HEADRISE_NOW", if now { "1" } else { "0" });
+        command.env("HEADRISE_SCREEN", screen().unwrap_or_default());
+        self.card.open(command)
+    }
 }
 
 #[cfg(test)]

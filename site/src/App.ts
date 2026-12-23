@@ -76,9 +76,7 @@ export const App = Html.component({
           h.section.class("breaks").children(
             h.h2.children("Slouch a lot, and it is time to stretch"),
             h.p.children(
-              "Add the ",
-              h.a.attr("href", "https://github.com/talhacaglar/stretch-buddies").children("Stretch Buddies"),
-              " plugin and a small character leads you through a stretch after three slouches in an hour. It waits while you are on a call."
+              "After three slouches in an hour, a card in the corner of your screen leads you through three of these, with a countdown. It waits while you are on a call."
             ),
             Stretches(h)
           ),

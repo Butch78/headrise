@@ -1,6 +1,6 @@
 //! The monitor as it runs all day: glances, shows the glow, and takes orders from the bar icon.
 //! It talks to the bar through two small files in the runtime folder, which is emptied at logout.
-use crate::breaks::{self, Breaks};
+use crate::breaks::{self, Breaks, Stretch};
 use crate::camera::Source;
 use crate::glow::{catch_stop, rest_unless, stopping, Glow};
 use crate::history::History;
@@ -17,7 +17,7 @@ use std::{fs, process};
 const LEARN_GLANCES: usize = 15;
 const LEARN_EVERY: u64 = 20;
 
-pub const ORDERS: [&str; 4] = ["pause", "resume", "learn-work", "save-now"];
+pub const ORDERS: [&str; 5] = ["pause", "resume", "learn-work", "save-now", "stretch"];
 
 fn status_path() -> Result<PathBuf, String> {
     Ok(dir("XDG_RUNTIME_DIR", ".cache")?.join("headrise.json"))
@@ -97,6 +97,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
     let order_waiting = || order_path().is_ok_and(|p| p.exists());
     let mut monitor: Option<Monitor> = None;
     let mut breaks = Breaks::new(0);
+    let mut stretch = Stretch::default();
     // Looking back is a bonus: without it the monitor still does its job.
     let mut history = History::open()
         .map_err(|e| eprintln!("no history: {e}"))
@@ -110,6 +111,10 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
             Some("resume") => mode = Mode::Watching,
             Some("learn-work") => mode = Mode::Learning(Vec::new()),
             Some("save-now") => save_now = true,
+            Some("stretch") => match stretch.start(true) {
+                Ok(()) => breaks.taken(began.elapsed().as_secs()),
+                Err(e) => eprintln!("could not show the stretch: {e}"),
+            },
             _ => {}
         }
         if matches!(mode, Mode::Paused) && !save_now {
@@ -141,7 +146,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
             report("learning", "", seen.len())?;
         }
 
-        if matches!(mode, Mode::Watching) && !save_now && breaks::stretching() {
+        if !save_now && stretch.running() {
             glow.set(false)?;
             report("stretching", "", 0)?;
             rest_unless(2, order_waiting);
@@ -190,9 +195,6 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 LEARN_EVERY.min(every)
             }
             (_, Some(monitor)) => {
-                if breaks::stretching() {
-                    continue; // It began during the look.
-                }
                 let was_slipped = monitor.state == "slipped";
                 let (wait, due) = monitor.update(now, &seen);
                 println!("{}", describe(now, monitor, &seen));
@@ -222,12 +224,15 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 }
                 if breaks.due(now, breaks::claude_for()) {
                     // Only while you are there: a busy camera usually means a call.
-                    if matches!(seen, Glance::Seen(_)) && !fullscreen() && breaks::visit() {
-                        println!("        STRETCH: sent for a buddy");
-                        breaks.taken(now);
-                        glow.set(false)?;
-                    } else {
+                    if !matches!(seen, Glance::Seen(_)) || fullscreen() {
                         breaks.missed(now);
+                    } else if let Err(e) = stretch.start(false) {
+                        eprintln!("could not show the stretch: {e}");
+                        breaks.missed(now);
+                    } else {
+                        println!("        STRETCH");
+                        breaks.taken(now);
+                        continue;
                     }
                 }
                 wait
@@ -238,7 +243,6 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
         let watching = matches!(mode, Mode::Watching);
         rest_unless(wait, || {
             order_waiting()
-                || (watching && breaks::stretching())
                 || (watching && breaks.due(began.elapsed().as_secs(), breaks::claude_for()))
         });
     }

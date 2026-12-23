@@ -12,7 +12,14 @@ pub fn model() -> PathBuf {
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("vendor/movenet.onnx"))
 }
 
+fn shell(name: &str) -> PathBuf {
+    beside(name).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join(name))
+}
+
 pub fn glow() -> PathBuf {
-    beside("glow/shell.qml")
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("glow/shell.qml"))
+    shell("glow/shell.qml")
+}
+
+pub fn stretch() -> PathBuf {
+    shell("stretch/shell.qml")
 }
