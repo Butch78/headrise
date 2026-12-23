@@ -193,6 +193,10 @@ pub fn screen() -> Option<String> {
 }
 
 pub fn notify(text: &str) {
+    announce("Posture check", text);
+}
+
+pub fn announce(title: &str, text: &str) {
     let sent = Command::new("omarchy")
         .args([
             "notification",
@@ -201,7 +205,7 @@ pub fn notify(text: &str) {
             "Headrise",
             "-t",
             "8000",
-            "Posture check",
+            title,
             text,
         ])
         .status();

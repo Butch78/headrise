@@ -3,18 +3,21 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 
-// The stretch break, or a rest for the eyes, in a corner of the screen you are using. headrise starts this and it closes
+// The stretch break, a rest for the eyes or a walk, in a corner of the screen you are using. headrise starts this and it closes
 // itself. It never takes the keyboard, so you can finish your sentence first.
 ShellRoot {
   id: root
   readonly property bool eyes: Quickshell.env("HEADRISE_EYES") === "1"
+  /** Minutes at the desk, for a walk. */
+  readonly property string walk: Quickshell.env("HEADRISE_WALK") || ""
+  readonly property string program: Quickshell.env("HEADRISE_PROGRAM") || "headrise"
   readonly property var card: holder.item
 
   // Watches the stretches through the camera. It ends when this does.
   Process {
     id: coach
-    command: [Quickshell.env("HEADRISE_PROGRAM") || "headrise", "coach"]
-    running: true
+    command: [root.program, "coach"]
+    running: root.walk === ""
     stdinEnabled: true
     stdout: SplitParser { onRead: (line) => root.card.hear(line) }
     onExited: root.card.byTheClock()
@@ -44,7 +47,7 @@ ShellRoot {
 
     Loader {
       id: holder
-      sourceComponent: root.eyes ? eyes : stretches
+      sourceComponent: root.walk !== "" ? walk : root.eyes ? eyes : stretches
 
       Component {
         id: stretches
@@ -52,6 +55,14 @@ ShellRoot {
           now: Quickshell.env("HEADRISE_NOW") === "1"
           onFinished: leave.start()
           onOrder: (line) => coach.write(line + "\n")
+        }
+      }
+      Component {
+        id: walk
+        Walk {
+          minutes: parseInt(root.walk, 10) || 0
+          onFinished: leave.start()
+          onOrder: (word) => Quickshell.execDetached([root.program, word])
         }
       }
       Component {

@@ -44,6 +44,10 @@ needs no click: the time runs while your head is turned away, and a sound ends i
 way of calls, full screen apps and stretches. *Eye breaks* in the menu turns it off, and *Rest eyes
 now* shows it at once.
 
+After an hour at the desk without a real break it asks you to go for a walk. Just get up: once you have
+been out of the picture for five minutes it counts, also when nobody asked. The camera cannot tell a
+walk from a coffee. *Walks* in the menu turns the reminder off.
+
 The menu shows how much of today you were upright, the last seven days, and your breaks against a goal
 of four a day. A break counts once two stretches are done. Days with less than two hours at the desk do
 not end a streak.

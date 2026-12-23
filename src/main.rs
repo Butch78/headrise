@@ -12,6 +12,7 @@ mod progress;
 mod reach;
 mod service;
 mod technique;
+mod walks;
 
 use camera::{Frames, Source, FPS};
 use reach::{classify, Counter, Event, Pose};
@@ -31,10 +32,12 @@ Usage:
   headrise stretch          take a stretch break now
   headrise look-away        rest your eyes for 20 seconds now
   headrise eyes-on | eyes-off  whether eye breaks come by themselves
+  headrise walk             show the walk reminder now
+  headrise walks-on | walks-off  whether walk reminders come by themselves
   headrise glow             show the posture glow for 10 seconds
   headrise [test options]   live camera test
 
-learn-work, save-now, learn-standing, save-standing, pause, resume, stretch, look-away, eyes-on and eyes-off talk to a monitor that is already running.
+learn-work, save-now, learn-standing, save-standing, pause, resume, stretch, look-away, walk and the on and off switches talk to a monitor that is already running.
 
 learn and watch take --device and --file. watch takes --file more than once: one video per glance.
 

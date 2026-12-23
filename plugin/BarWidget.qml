@@ -14,7 +14,7 @@ Ui.BarWidget {
   implicitHeight: button.implicitHeight
 
   readonly property string program: Quickshell.env("HOME") + "/.local/share/headrise/bin/headrise"
-  readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "stretching", "resting", "off", "starting"]
+  readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "stretching", "resting", "walk", "off", "starting"]
 
   property string status: "off"
   property string advice: ""
@@ -28,6 +28,9 @@ Ui.BarWidget {
   property var progress: ({})
   /** Eye breaks come by themselves. */
   property bool eyes: true
+  /** And so do walks. The time of the next one is like stretchAt. */
+  property bool walks: true
+  property real walkAt: 0
   property bool heard: false
   property bool popupOpen: false
 
@@ -40,6 +43,9 @@ Ui.BarWidget {
     : status === "starting" ? "" : strings.t("detail." + status)
 
   readonly property int stretchIn: Math.ceil((stretchAt - clock) / 60)
+  readonly property int walkIn: Math.ceil((walkAt - clock) / 60)
+  readonly property string nextWalk: walkAt <= 0 ? ""
+    : walkIn > 0 ? strings.t("walk.next").arg(Commons.I18n.formatNumber(walkIn)) : strings.t("walk.soon")
   readonly property string nextStretch: stretchAt <= 0 ? ""
     : stretchIn > 0 ? strings.t("stretch.next").arg(Commons.I18n.formatNumber(stretchIn)) : strings.t("stretch.soon")
 
@@ -70,11 +76,13 @@ Ui.BarWidget {
       stretchAt = Math.max(0, Number(said.stretchAt) || 0)
       clock = Date.now() / 1000
       eyes = said.eyes !== false
+      walks = said.walksOn !== false
+      walkAt = Math.max(0, Number(said.walkAt) || 0)
       stance = said.stance === "standing" ? "standing" : "sitting"
       const number = (value) => typeof value === "number" && isFinite(value) ? Math.round(value) : -1
       progress = {
         upright: number(said.upright), usual: number(said.usual), best: number(said.best),
-        longest: number(said.longest), breaks: number(said.breaks), goal: number(said.goal), streak: number(said.streak),
+        longest: number(said.longest), breaks: number(said.breaks), goal: number(said.goal), streak: number(said.streak), walks: number(said.walks),
         week: Array.isArray(said.week) ? said.week.slice(0, 7).map(number) : []
       }
       heard = true
@@ -119,6 +127,7 @@ Ui.BarWidget {
       : root.status === "paused" || root.status === "off" ? "\u{F0CC4}"
       : root.status === "stretching" ? "\u{F117C}"
       : root.status === "resting" ? "\u{F0208}"
+      : root.status === "walk" ? "\u{F0583}"
       : root.status === "learning" ? "\u{F1180}" : "\u{F0CC3}"
     active: root.status === "slipped"
     dimmed: root.status === "paused" || root.status === "off" || root.status === "away" || root.status === "no-camera"
@@ -168,7 +177,7 @@ Ui.BarWidget {
         width: parent.width
         visible: text !== ""
         textFormat: Text.PlainText
-        text: root.nextStretch
+        text: [root.nextStretch, root.nextWalk].filter((line) => line !== "").join("\n")
         wrapMode: Text.WordWrap
         color: Commons.Color.popups.text
         font.family: Style.font.family
@@ -195,6 +204,7 @@ Ui.BarWidget {
             + (p.streak > 1 ? strings.t("progress.streak").arg(n(p.streak)) : "")
         }
       }
+      Line { text: root.progress.walks > 0 ? strings.t("progress.walks").arg(Commons.I18n.formatNumber(root.progress.walks)) : "" }
       Line {
         text: {
           const p = root.progress, n = Commons.I18n.formatNumber
@@ -288,16 +298,12 @@ Ui.BarWidget {
       }
 
       Pair {
-        visible: root.running && root.status !== "stretching" && root.status !== "resting"
+        visible: root.running && ["stretching", "resting", "walk"].indexOf(root.status) < 0
         choices: [["action.stretch", "stretch"], ["action.eyes", "look-away"]]
       }
-      Ui.Button {
-        width: parent.width
-        visible: root.running
-        bordered: true
-        foreground: Commons.Color.popups.text
-        text: strings.t(root.eyes ? "eyes.on" : "eyes.off")
-        onClicked: root.order(root.eyes ? "eyes-off" : "eyes-on")
+      Pair {
+        choices: [root.eyes ? ["eyes.on", "eyes-off"] : ["eyes.off", "eyes-on"],
+          root.walks ? ["walks.on", "walks-off"] : ["walks.off", "walks-on"]]
       }
 
       // Each posture is only compared with itself, so a standing desk needs both.

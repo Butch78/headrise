@@ -293,7 +293,17 @@ impl History {
             },
         )?;
         let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
-        Ok(tally.progress(today, &breaks))
+        let walks = self.db.run(
+            &format!(
+                "SELECT count(*) FROM stretches WHERE stretch = 'walk' AND {} = ?",
+                day("at / 1000, 'unixepoch'")
+            ),
+            &[Value::Int(today)],
+        )?;
+        Ok(Progress {
+            walks: number(walks) as u32,
+            ..tally.progress(today, &breaks)
+        })
     }
 
     /// Being away is written once, not every minute until you are back.

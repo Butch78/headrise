@@ -62,31 +62,6 @@ Rectangle {
   color: paper
   border { width: 1; color: line }
 
-  FontLoader { id: face; source: "SchibstedGrotesk.woff2" }
-
-  component Words: Text {
-    textFormat: Text.PlainText
-    wrapMode: Text.WordWrap
-    color: root.soft
-    font { family: face.name; pixelSize: 16; variableAxes: ({ wght: 400 }) }
-  }
-  component Choice: Rectangle {
-    id: choice
-    property alias label: words.text
-    signal chosen()
-    height: 40
-    radius: 10
-    color: area.containsMouse ? "#d3dfda" : "transparent"
-    border { width: 2; color: root.line }
-    Words {
-      id: words
-      anchors.centerIn: parent
-      color: root.ink
-      font.variableAxes: ({ wght: 650 })
-    }
-    MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: choice.chosen() }
-  }
-
   NumberAnimation {
     id: countdown
     target: root

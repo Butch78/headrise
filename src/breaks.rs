@@ -18,7 +18,7 @@ const SLOUCH_SPAN: u64 = 60 * 60;
 /// A slouch that goes on counts again each time this long has passed.
 const SLOUCH_AGAIN: u64 = 5 * 60;
 /// And so does this long at the desk, however you sit.
-const AT_DESK: u64 = 30 * 60;
+pub const AT_DESK: u64 = 30 * 60;
 /// Being gone this long was a break in itself.
 const GONE: u64 = 5 * 60;
 /// Rest your eyes after this long at the desk, unless a stretch is about to come.
@@ -161,6 +161,8 @@ pub enum Show {
     Now,
     /// A rest for the eyes.
     Eyes,
+    /// A walk, after this many minutes at the desk.
+    Walk(u64),
 }
 
 /// The card on the screen. Taken down when dropped.
@@ -184,6 +186,9 @@ impl Stretch {
         let flag = |on: bool| if on { "1" } else { "0" };
         command.env("HEADRISE_NOW", flag(show == Show::Now));
         command.env("HEADRISE_EYES", flag(show == Show::Eyes));
+        if let Show::Walk(minutes) = show {
+            command.env("HEADRISE_WALK", minutes.to_string());
+        }
         self.showing = show;
         command.env("HEADRISE_SCREEN", screen().unwrap_or_default());
         let program = std::env::current_exe().map_err(|e| e.to_string())?;

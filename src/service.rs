@@ -3,14 +3,15 @@
 use crate::breaks::{self, Breaks, Show, Stretch};
 use crate::camera::Source;
 use crate::glow::{catch_stop, rest_unless, stopping, Glow};
-use crate::history::History;
+use crate::history::{random, History};
 use crate::monitor::{
-    advice, describe, dir, fullscreen, glance, notify, save, saved, saved_path, Glance, Monitor,
-    Stance,
+    advice, announce, describe, dir, fullscreen, glance, notify, save, saved, saved_path, Glance,
+    Monitor, Stance,
 };
 use crate::pose::Model;
 use crate::posture::{typical, Reading};
 use crate::progress::{Progress, Tally};
+use crate::walks::{Walks, CLEAR};
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, process};
@@ -19,7 +20,7 @@ use std::{fs, process};
 const LEARN_GLANCES: usize = 15;
 const LEARN_EVERY: u64 = 20;
 
-pub const ORDERS: [&str; 10] = [
+pub const ORDERS: [&str; 15] = [
     "pause",
     "resume",
     "learn-work",
@@ -30,11 +31,32 @@ pub const ORDERS: [&str; 10] = [
     "look-away",
     "eyes-on",
     "eyes-off",
+    "walk",
+    "walk-later",
+    "walk-skip",
+    "walks-on",
+    "walks-off",
 ];
 
-/// Eye breaks come by themselves unless this file exists.
-fn eyes_off() -> Result<PathBuf, String> {
-    Ok(saved_path()?.with_file_name("no-eye-breaks"))
+/// No need to welcome you back from lunch.
+const WELCOME: u64 = 60 * 60;
+
+/// Eye breaks and walks come by themselves unless a file with this name exists.
+const NO_EYES: &str = "no-eye-breaks";
+const NO_WALKS: &str = "no-walks";
+
+fn is_on(off: &str) -> Result<bool, String> {
+    Ok(!saved_path()?.with_file_name(off).exists())
+}
+
+fn switch(off: &str, on: bool) -> Result<bool, String> {
+    let path = saved_path()?.with_file_name(off);
+    if on {
+        let _ = fs::remove_file(path);
+    } else {
+        fs::write(path, "").map_err(|e| e.to_string())?;
+    }
+    Ok(on)
 }
 
 fn status_path() -> Result<PathBuf, String> {
@@ -90,6 +112,8 @@ struct Status {
     stance: &'static str,
     /// Eye breaks come by themselves.
     eyes: bool,
+    /// And so do walks.
+    walks: bool,
 }
 
 impl Status {
@@ -102,27 +126,28 @@ impl Status {
     }
 
     fn report(&self, state: &str, advice: &str, learned: usize) -> Result<(), String> {
-        self.report_with(state, advice, learned, None)
+        self.report_with(state, advice, learned, [None; 2])
     }
 
-    /// `stretch_in` is the seconds until the next stretch, if one is planned.
+    /// `next` is the seconds until the next stretch and the next walk, if they are planned.
     fn report_with(
         &self,
         state: &str,
         advice: &str,
         learned: usize,
-        stretch_in: Option<u64>,
+        next: [Option<u64>; 2],
     ) -> Result<(), String> {
         let pid = process::id();
         // A time of day, so the bar can count down by itself. 0 means none.
         let clock = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let stretch_at = stretch_in.map_or(0, |s| clock + s);
-        let (progress, stance, eyes) = (self.progress.json(), self.stance, self.eyes);
+        let [stretch_at, walk_at] = next.map(|s| s.map_or(0, |s| clock + s));
+        let (progress, stance) = (self.progress.json(), self.stance);
+        let (eyes, walks) = (self.eyes, self.walks);
         // Debug quoting is valid JSON here: every string is our own plain ASCII.
         let json = format!(
-            "{{\"state\":{state:?},\"stance\":{stance:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"stretchAt\":{stretch_at},\"eyes\":{eyes},{progress},\"pid\":{pid}}}\n"
+            "{{\"state\":{state:?},\"stance\":{stance:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"stretchAt\":{stretch_at},\"walkAt\":{walk_at},\"eyes\":{eyes},\"walksOn\":{walks},{progress},\"pid\":{pid}}}\n"
         );
         put(&status_path()?, &json)
     }
@@ -158,7 +183,9 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
         .ok();
     let mut status = Status::default();
     status.count(history.as_ref());
-    status.eyes = !eyes_off()?.exists();
+    status.eyes = is_on(NO_EYES)?;
+    status.walks = is_on(NO_WALKS)?;
+    let mut walks = Walks::default();
     let mut mode = Mode::Watching;
     println!("Glancing every {every}s for about 3s. Ctrl+C stops.");
     while !stopping() {
@@ -174,20 +201,26 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 Ok(()) => breaks.eyes_rested(began.elapsed().as_secs()),
                 Err(e) => eprintln!("could not show the eye break: {e}"),
             },
-            Some("eyes-on") => {
-                let _ = fs::remove_file(eyes_off()?);
-                status.eyes = true;
+            Some("eyes-on") => status.eyes = switch(NO_EYES, true)?,
+            Some("eyes-off") => status.eyes = switch(NO_EYES, false)?,
+            Some("walks-on") => status.walks = switch(NO_WALKS, true)?,
+            Some("walks-off") => status.walks = switch(NO_WALKS, false)?,
+            Some("walk") => {
+                let now = began.elapsed().as_secs();
+                match stretch.start(Show::Walk(walks.minutes(now))) {
+                    Ok(()) => walks.shown(now),
+                    Err(e) => eprintln!("could not show the walk: {e}"),
+                }
             }
-            Some("eyes-off") => {
-                fs::write(eyes_off()?, "").map_err(|e| e.to_string())?;
-                status.eyes = false;
-            }
+            Some("walk-later") => walks.later(began.elapsed().as_secs()),
+            Some("walk-skip") => walks.skip(began.elapsed().as_secs()),
             Some("stretch") => match stretch.start(Show::Now) {
                 Ok(()) => breaks.taken(began.elapsed().as_secs()),
                 Err(e) => eprintln!("could not show the stretch: {e}"),
             },
             _ => {}
         }
+        walks.on = status.walks;
         if matches!(mode, Mode::Paused) && save_now.is_none() {
             glow.set(false)?;
             status.report("paused", "", 0)?;
@@ -225,6 +258,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
             glow.set(false)?;
             let state = match stretch.showing {
                 Show::Eyes => "resting",
+                Show::Walk(_) => "walk",
                 _ => "stretching",
             };
             status.report(state, "", 0)?;
@@ -294,12 +328,35 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 // A busy camera usually means a call, which is time at the desk too.
                 let there = !matches!(seen, Glance::Away);
                 breaks.looked(now, there, monitor.state);
+                if let Some(away) = walks.looked(now, there) {
+                    println!("        WALKED {} min", away / 60);
+                    let saved = random(8).and_then(|visit| {
+                        history
+                            .as_ref()
+                            .map_or(Ok(()), |h| h.stretch(&visit, "walk", Some(true), None))
+                    });
+                    if let Err(e) = saved {
+                        eprintln!("could not write the history: {e}");
+                    }
+                    breaks.taken(now);
+                    breaks.looked(now, there, monitor.state);
+                    if walks.on && away < WELCOME {
+                        let text = format!("You were away for {} minutes.", away / 60);
+                        announce("Welcome back", &text);
+                    }
+                }
                 let text = if slipped {
                     advice(&monitor.why, monitor.stance)
                 } else {
                     ""
                 };
-                let next = breaks.next(now).map(|at| at - now);
+                let walk = walks.next(now);
+                // A walk takes the place of a stretch that would come at the same time.
+                let next = breaks.next(now).map(|at| match walk {
+                    Some(walk) if at + CLEAR > walk => walk + breaks::AT_DESK,
+                    _ => at,
+                });
+                let next = [next, walk].map(|t| t.map(|at| at - now));
                 status.stance = monitor.stance.name();
                 status.count(history.as_ref());
                 status.report_with(monitor.state, text, 0, next)?;
@@ -315,7 +372,21 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                     notify(text);
                     monitor.nudged(now);
                 }
-                if breaks.due(now, breaks::claude_for()) {
+                if walks.due(now) {
+                    if !matches!(seen, Glance::Seen(_)) || fullscreen() {
+                        walks.missed(now);
+                    } else if let Err(e) = stretch.start(Show::Walk(walks.minutes(now))) {
+                        eprintln!("could not show the walk: {e}");
+                        walks.missed(now);
+                    } else {
+                        println!("        WALK");
+                        walks.shown(now);
+                        breaks.taken(now);
+                        continue;
+                    }
+                } else if !walks.leaves_room(now) {
+                    // The walk comes first.
+                } else if breaks.due(now, breaks::claude_for()) {
                     // Only while you are there: a busy camera usually means a call.
                     if !matches!(seen, Glance::Seen(_)) || fullscreen() {
                         breaks.missed(now);
@@ -325,6 +396,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                     } else {
                         println!("        STRETCH");
                         breaks.taken(now);
+                        walks.after_a_break(now);
                         continue;
                     }
                 } else if status.eyes && breaks.eyes_due(now) {
@@ -336,6 +408,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                     } else {
                         println!("        LOOK AWAY");
                         breaks.eyes_rested(now);
+                        walks.after_a_break(now);
                         continue;
                     }
                 }
@@ -347,7 +420,10 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
         let watching = matches!(mode, Mode::Watching);
         rest_unless(wait, || {
             order_waiting()
-                || (watching && breaks.due(began.elapsed().as_secs(), breaks::claude_for()))
+                || (watching && {
+                    let now = began.elapsed().as_secs();
+                    walks.leaves_room(now) && breaks.due(now, breaks::claude_for())
+                })
         });
     }
     Ok(())

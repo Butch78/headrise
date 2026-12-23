@@ -108,6 +108,7 @@ impl Tally {
                 .max(),
             breaks: done(today),
             streak,
+            walks: 0,
         }
     }
 }
@@ -124,6 +125,7 @@ pub struct Progress {
     pub best: Option<u32>,
     pub breaks: u32,
     pub streak: u32,
+    pub walks: u32,
 }
 
 impl Progress {
@@ -132,14 +134,15 @@ impl Progress {
         let n = |v: Option<u32>| v.map_or(-1, i64::from);
         let week: Vec<String> = self.week.iter().map(|d| n(*d).to_string()).collect();
         format!(
-            "\"upright\":{},\"usual\":{},\"week\":[{}],\"longest\":{},\"best\":{},\"breaks\":{},\"goal\":{GOAL},\"streak\":{}",
+            "\"upright\":{},\"usual\":{},\"week\":[{}],\"longest\":{},\"best\":{},\"breaks\":{},\"goal\":{GOAL},\"streak\":{},\"walks\":{}",
             n(self.upright),
             n(self.usual),
             week.join(","),
             self.longest,
             n(self.best),
             self.breaks,
-            self.streak
+            self.streak,
+            self.walks
         )
     }
 }
