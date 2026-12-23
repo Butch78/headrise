@@ -15,6 +15,12 @@ const APART: u64 = 20 * 60;
 /// This many slouches within this time also bring one.
 const SLOUCHES: usize = 3;
 const SLOUCH_SPAN: u64 = 60 * 60;
+/// A slouch that goes on counts again each time this long has passed.
+const SLOUCH_AGAIN: u64 = 5 * 60;
+/// And so does this long at the desk, however you sit.
+const AT_DESK: u64 = 30 * 60;
+/// Being gone this long was a break in itself.
+const GONE: u64 = 5 * 60;
 /// Wait this long after a break that could not be shown.
 const RETRY: u64 = 60;
 
@@ -23,18 +29,40 @@ const RETRY: u64 = 60;
 pub struct Breaks {
     not_before: u64,
     slouches: Vec<u64>,
+    /// When the slouch going on now was last counted.
+    counted: Option<u64>,
+    /// When you sat down, and when you were last there.
+    desk: Option<(u64, u64)>,
 }
 
 impl Breaks {
     pub fn new(now: u64) -> Self {
         Self {
             not_before: now + APART,
-            slouches: Vec::new(),
+            ..Self::default()
         }
     }
 
-    pub fn slouched(&mut self, now: u64) {
-        self.slouches.push(now);
+    /// After every look. `there` means at the desk, `state` is the monitor's verdict.
+    pub fn looked(&mut self, now: u64, there: bool, state: &str) {
+        if there {
+            let since = match self.desk {
+                Some((since, last)) if now - last < GONE => since,
+                _ => now,
+            };
+            self.desk = Some((since, now));
+        }
+        match state {
+            "slipped" => {
+                if self.counted.is_none_or(|t| now - t >= SLOUCH_AGAIN) {
+                    self.slouches.push(now);
+                    self.counted = Some(now);
+                }
+            }
+            // Not sure yet, so the slouch is not over either.
+            "checking" => {}
+            _ => self.counted = None,
+        }
     }
 
     /// `claude` is how long Claude has been working, if it is.
@@ -46,6 +74,9 @@ impl Breaks {
             .count();
         now >= self.not_before
             && (recent >= SLOUCHES
+                || self
+                    .desk
+                    .is_some_and(|(since, last)| last - since >= AT_DESK)
                 || claude.is_some_and(|s| (CLAUDE_FOR..CLAUDE_STALE).contains(&s)))
     }
 
@@ -120,15 +151,47 @@ mod tests {
     #[test]
     fn repeated_slouching_brings_one_too() {
         let mut b = Breaks::new(0);
-        b.slouched(100);
-        b.slouched(2000);
+        for t in [100, 2000] {
+            b.looked(t, false, "slipped");
+            b.looked(t + 60, false, "good");
+        }
         assert!(!b.due(2100, None));
-        b.slouched(2200);
+        b.looked(2200, false, "slipped");
         assert!(b.due(2300, None));
         assert!(
             !b.due(100 + SLOUCH_SPAN, None),
             "the first one is too long ago"
         );
+    }
+
+    #[test]
+    fn one_long_slouch_counts_more_than_once() {
+        let mut b = Breaks::new(0);
+        for t in (1200..1800).step_by(60) {
+            b.looked(t, false, if t == 1320 { "checking" } else { "slipped" });
+            assert!(!b.due(t, None), "too early at {t}");
+        }
+        b.looked(1800, false, "slipped");
+        assert!(b.due(1800, None));
+    }
+
+    #[test]
+    fn half_an_hour_at_the_desk_brings_one() {
+        let sit = |b: &mut Breaks, from: u64, to: u64| {
+            for t in (from..=to).step_by(60) {
+                b.looked(t, true, "good");
+            }
+        };
+        let mut b = Breaks::new(0);
+        sit(&mut b, 0, AT_DESK - 60);
+        assert!(!b.due(AT_DESK - 60, None));
+        sit(&mut b, AT_DESK, AT_DESK);
+        assert!(b.due(AT_DESK, None));
+
+        let mut b = Breaks::new(0);
+        sit(&mut b, 0, 1200);
+        sit(&mut b, 1200 + GONE, 1200 + GONE + 600);
+        assert!(!b.due(1200 + GONE + 600, None), "went for a walk");
     }
 
     #[test]

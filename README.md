@@ -27,10 +27,11 @@ everything; if you added the Claude Code hooks, run `./claude-hooks.sh remove` f
 
 ## Stretch breaks
 
-A card in the corner of the screen offers three short stretches after three slouches in an hour, or
-while Claude Code has been working for 15 seconds or more. Ignore it and it goes away. *Stretch now*
-under the bar icon starts one at once. Breaks are at least 20 minutes apart, and wait while you are away, on a call or
-in a full screen app. For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
+A card in the corner of the screen offers three short stretches after 30 minutes at the desk, after
+three slouches in an hour, or while Claude Code has been working for 15 seconds or more. A slouch
+that goes on counts again every 5 minutes. Ignore the card and it goes away; *Stretch now* under the
+bar icon starts one at once. Breaks are at least 20 minutes apart, and wait while you are away, on a
+call or in a full screen app. For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
 `~/.claude/settings.json` and asks first.
 
 ## History

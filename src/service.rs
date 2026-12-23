@@ -195,7 +195,6 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 LEARN_EVERY.min(every)
             }
             (_, Some(monitor)) => {
-                let was_slipped = monitor.state == "slipped";
                 let (wait, due) = monitor.update(now, &seen);
                 println!("{}", describe(now, monitor, &seen));
                 let kept = history
@@ -205,9 +204,9 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                     eprintln!("could not write the history: {e}");
                 }
                 let slipped = monitor.state == "slipped";
-                if slipped && !was_slipped {
-                    breaks.slouched(now);
-                }
+                // A busy camera usually means a call, which is time at the desk too.
+                let there = !matches!(seen, Glance::Away);
+                breaks.looked(now, there, monitor.state);
                 let text = if slipped { advice(&monitor.why) } else { "" };
                 report(monitor.state, text, 0)?;
                 let quiet = slipped && fullscreen();
