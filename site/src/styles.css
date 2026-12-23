@@ -67,6 +67,14 @@ input[type="range"]::-moz-range-thumb { width: 32px; height: 32px; border: 0; bo
 .private, .breaks { display: grid; grid-template-columns: 1fr 1.15fr; gap: 1rem 3rem; padding-block: 4rem; border-top: 2px solid var(--chair); }
 .private h2 { grid-row: span 2; }
 
+.stretches { grid-column: 1 / -1; list-style: none; padding: 0; margin-top: 2.5rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; }
+.stretch { display: grid; gap: 0.4rem; align-content: start; }
+.stretch svg { width: 100%; margin-bottom: 0.75rem; border-bottom: 2px solid var(--ink); }
+.breaks .seconds { color: var(--ink); font-weight: 600; }
+.limb { fill: none; stroke: var(--ink); stroke-width: 30; stroke-linecap: round; stroke-linejoin: round; }
+.blade { fill: none; stroke: var(--wall); stroke-width: 4; stroke-linecap: round; }
+.move { fill: none; stroke: var(--glow); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+
 .install { background: var(--ink); color: var(--wall); border-radius: 20px; padding: clamp(1.75rem, 5vw, 4rem); display: grid; gap: 1.25rem; justify-items: start; margin-block: 2rem 4rem; }
 .install > * { min-width: 0; max-width: 100%; }
 .install p { max-width: 34em; }
@@ -86,6 +94,7 @@ footer { padding-block: 0 4rem; display: grid; gap: 0.35rem; color: var(--soft);
   .profile { max-width: 16rem; order: 1; }
   .try { order: 2; max-width: none; margin-top: 0; }
   .facts, .private, .breaks { padding-block: 3rem; }
+  .stretches { grid-template-columns: 1fr 1fr; gap: 2.25rem 1.25rem; margin-top: 1rem; }
   .glow { box-shadow: inset 0 0 50px 6px rgb(255 122 26 / 0.62), inset 0 0 14px 2px rgb(255 122 26 / 0.75); }
 }
 @media (prefers-reduced-motion: reduce) {

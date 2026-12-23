@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 import { Install } from "./Install.ts"
 import { PostureDemo } from "./PostureDemo.ts"
 import { AppRoute } from "./routes.ts"
+import { Stretches } from "./stretches.ts"
 
 const fact = <M>(h: Html.H<M>, title: string, text: string) =>
   h.div.class("fact").children(h.h3.children(title), h.p.children(text))
@@ -78,7 +79,8 @@ export const App = Html.component({
               "Add the ",
               h.a.attr("href", "https://github.com/talhacaglar/stretch-buddies").children("Stretch Buddies"),
               " plugin and a small character leads you through a stretch after three slouches in an hour. It waits while you are on a call."
-            )
+            ),
+            Stretches(h)
           ),
           Install(h, {})
         ),
