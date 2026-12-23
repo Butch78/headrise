@@ -11,9 +11,12 @@ plugin="$HOME/.config/omarchy/plugins/aylwardm.headrise"
 cargo build --release
 
 # Before version 1.1 this was called desk-stretch.
-systemctl --user stop headrise.service desk-stretch.service 2>/dev/null || true
+# One at a time: asked for both, systemctl stops neither if one does not exist.
+for old in headrise desk-stretch; do
+  systemctl --user stop "$old.service" 2>/dev/null || true
+done
 if pgrep -x 'headrise|desk-stretch' >/dev/null; then
-  echo "A monitor is still running in a terminal. Stop it there with Ctrl+C, then run this again." >&2
+  echo "A monitor is still running, probably in a terminal. Stop it with Ctrl+C, then run this again." >&2
   exit 1
 fi
 
