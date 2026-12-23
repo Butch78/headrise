@@ -23,12 +23,16 @@ Ui.BarWidget {
   /** When the next stretch is planned, in seconds since 1970. 0 when none is. */
   property real stretchAt: 0
   property real clock: 0
+  property string stance: "sitting"
+  /** How you are doing: percentages, breaks, minutes. -1 when there is not enough to go by. */
+  property var progress: ({})
   property bool heard: false
   property bool popupOpen: false
 
   readonly property bool running: status !== "off"
   readonly property string headline: status === "learning"
     ? strings.t("status.learning").arg(Commons.I18n.formatNumber(learned)).arg(Commons.I18n.formatNumber(learnOf))
+    : status === "good" && stance === "standing" ? strings.t("status.good.standing")
     : strings.t("status." + status)
   readonly property string detail: status === "slipped" ? advice
     : status === "starting" ? "" : strings.t("detail." + status)
@@ -63,6 +67,13 @@ Ui.BarWidget {
       learnOf = Math.max(0, parseInt(said.learnOf, 10) || 0)
       stretchAt = Math.max(0, Number(said.stretchAt) || 0)
       clock = Date.now() / 1000
+      stance = said.stance === "standing" ? "standing" : "sitting"
+      const number = (value) => typeof value === "number" && isFinite(value) ? Math.round(value) : -1
+      progress = {
+        upright: number(said.upright), usual: number(said.usual), best: number(said.best),
+        longest: number(said.longest), breaks: number(said.breaks), goal: number(said.goal), streak: number(said.streak),
+        week: Array.isArray(said.week) ? said.week.slice(0, 7).map(number) : []
+      }
       heard = true
     } catch (e) {
       // Not written yet; the next change brings it.
@@ -159,7 +170,92 @@ Ui.BarWidget {
         font.family: Style.font.family
         font.pixelSize: Style.font.body
       }
-      Item { width: 1; height: Style.space(2) }
+
+      component Line: Text {
+        width: parent.width
+        visible: text !== ""
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: Commons.Color.popups.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+      }
+
+      Item { width: 1; height: Style.space(4) }
+      Line {
+        text: {
+          const p = root.progress
+          if (!(p.goal > 0)) return ""
+          const n = Commons.I18n.formatNumber
+          return strings.t("progress.breaks").arg(n(p.breaks)).arg(n(p.goal))
+            + (p.streak > 1 ? strings.t("progress.streak").arg(n(p.streak)) : "")
+        }
+      }
+      Line {
+        text: {
+          const p = root.progress, n = Commons.I18n.formatNumber
+          if (!(p.upright >= 0)) return ""
+          return p.usual >= 0 ? strings.t("progress.upright.usual").arg(n(p.upright)).arg(n(p.usual))
+            : strings.t("progress.upright").arg(n(p.upright))
+        }
+      }
+      // Time upright on each of the last seven days, today on the right.
+      Row {
+        id: week
+        readonly property var days: root.progress.week || []
+        width: parent.width
+        height: visible ? Style.space(62) : 0
+        spacing: Style.space(6)
+        visible: days.some((day) => day >= 0)
+        Repeater {
+          model: week.days
+          Item {
+            id: day
+            required property int modelData
+            required property int index
+            readonly property bool today: index === week.days.length - 1
+            width: (week.width - week.spacing * 6) / 7
+            height: week.height
+            Rectangle {
+              id: track
+              width: parent.width
+              height: parent.height - letter.height - Style.space(3)
+              radius: Style.space(2)
+              color: Commons.Color.popups.text
+              opacity: 0.1
+            }
+            Rectangle {
+              visible: day.modelData >= 0
+              anchors.bottom: track.bottom
+              width: parent.width
+              height: Math.max(track.height * day.modelData / 100, 2)
+              radius: Style.space(2)
+              color: Commons.Color.popups.text
+              opacity: day.today ? 1 : 0.5
+            }
+            Text {
+              id: letter
+              anchors.bottom: parent.bottom
+              anchors.horizontalCenter: parent.horizontalCenter
+              textFormat: Text.PlainText
+              text: Qt.locale().dayName(new Date(Date.now() - (6 - day.index) * 86400000).getDay(), Locale.NarrowFormat)
+              color: Commons.Color.popups.text
+              opacity: day.today ? 1 : 0.6
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption || Style.font.body * 0.8
+            }
+          }
+        }
+      }
+      Line {
+        opacity: 0.75
+        text: {
+          const p = root.progress, n = Commons.I18n.formatNumber
+          if (!(p.longest >= 5)) return ""
+          return strings.t("progress.longest").arg(n(p.longest)) + (p.best >= 0 ? strings.t("progress.best").arg(n(p.best)) : "")
+        }
+      }
+      Item { width: 1; height: Style.space(4) }
       Ui.Button {
         width: parent.width
         bordered: true
@@ -175,22 +271,32 @@ Ui.BarWidget {
         text: strings.t("action.stretch")
         onClicked: root.order("stretch")
       }
-      Ui.Button {
+
+      // Each posture is only compared with itself, so a standing desk needs both.
+      component Pair: Row {
+        id: pair
+        property string sitting
+        property string standing
         width: parent.width
+        spacing: Style.space(6)
         visible: root.running
-        bordered: true
-        foreground: Commons.Color.popups.text
-        text: strings.t(root.status === "learning" ? "action.relearn" : "action.learn")
-        onClicked: root.order("learn-work")
+        Repeater {
+          model: [["posture.sitting", pair.sitting], ["posture.standing", pair.standing]]
+          Ui.Button {
+            required property var modelData
+            width: (pair.width - pair.spacing) / 2
+            bordered: true
+            foreground: Commons.Color.popups.text
+            text: strings.t(modelData[0])
+            onClicked: root.order(modelData[1])
+          }
+        }
       }
-      Ui.Button {
-        width: parent.width
-        visible: root.running
-        bordered: true
-        foreground: Commons.Color.popups.text
-        text: strings.t("action.save")
-        onClicked: root.order("save-now")
-      }
+
+      Line { visible: root.running; opacity: 0.75; text: strings.t("action.learn") }
+      Pair { sitting: "learn-work"; standing: "learn-standing" }
+      Line { visible: root.running; opacity: 0.75; text: strings.t("action.save") }
+      Pair { sitting: "save-now"; standing: "save-standing" }
     }
   }
 }

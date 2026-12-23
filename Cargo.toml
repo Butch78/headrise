@@ -1,6 +1,6 @@
 [package]
 name = "headrise"
-version = "1.4.1"
+version = "1.5.0"
 license-file = "LICENSE"
 edition = "2021"
 

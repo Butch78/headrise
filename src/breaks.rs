@@ -144,6 +144,8 @@ impl Stretch {
         let mut command = quickshell(&assets::stretch());
         command.env("HEADRISE_NOW", if now { "1" } else { "0" });
         command.env("HEADRISE_SCREEN", screen().unwrap_or_default());
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        command.env("HEADRISE_PROGRAM", program);
         self.card.open(command)
     }
 }

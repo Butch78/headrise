@@ -5,10 +5,11 @@ use crate::camera::Source;
 use crate::glow::{catch_stop, rest_unless, stopping, Glow};
 use crate::history::History;
 use crate::monitor::{
-    advice, describe, dir, fullscreen, glance, notify, save, saved, Glance, Monitor,
+    advice, describe, dir, fullscreen, glance, notify, save, saved, Glance, Monitor, Stance,
 };
 use crate::pose::Model;
 use crate::posture::{typical, Reading};
+use crate::progress::{Progress, Tally};
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, process};
@@ -17,7 +18,15 @@ use std::{fs, process};
 const LEARN_GLANCES: usize = 15;
 const LEARN_EVERY: u64 = 20;
 
-pub const ORDERS: [&str; 5] = ["pause", "resume", "learn-work", "save-now", "stretch"];
+pub const ORDERS: [&str; 7] = [
+    "pause",
+    "resume",
+    "learn-work",
+    "learn-standing",
+    "save-now",
+    "save-standing",
+    "stretch",
+];
 
 fn status_path() -> Result<PathBuf, String> {
     Ok(dir("XDG_RUNTIME_DIR", ".cache")?.join("headrise.json"))
@@ -65,33 +74,52 @@ fn take_order() -> Result<Option<String>, String> {
 }
 
 /// What the bar icon shows. Never holds a picture.
-fn report(state: &str, advice: &str, learned: usize) -> Result<(), String> {
-    report_with(state, advice, learned, None)
+#[derive(Default)]
+struct Status {
+    tally: Tally,
+    progress: Progress,
+    stance: &'static str,
 }
 
-/// `stretch_in` is the seconds until the next stretch, if one is planned.
-fn report_with(
-    state: &str,
-    advice: &str,
-    learned: usize,
-    stretch_in: Option<u64>,
-) -> Result<(), String> {
-    let pid = process::id();
-    // A time of day, so the bar can count down by itself. 0 means none.
-    let clock = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let stretch_at = stretch_in.map_or(0, |s| clock + s);
-    // Debug quoting is valid JSON here: every string is our own plain ASCII.
-    let json = format!(
-        "{{\"state\":{state:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"stretchAt\":{stretch_at},\"pid\":{pid}}}\n"
-    );
-    put(&status_path()?, &json)
+impl Status {
+    fn count(&mut self, history: Option<&History>) {
+        match history.map(|h| h.progress(&mut self.tally)) {
+            Some(Ok(progress)) => self.progress = progress,
+            Some(Err(e)) => eprintln!("could not read the history: {e}"),
+            None => {}
+        }
+    }
+
+    fn report(&self, state: &str, advice: &str, learned: usize) -> Result<(), String> {
+        self.report_with(state, advice, learned, None)
+    }
+
+    /// `stretch_in` is the seconds until the next stretch, if one is planned.
+    fn report_with(
+        &self,
+        state: &str,
+        advice: &str,
+        learned: usize,
+        stretch_in: Option<u64>,
+    ) -> Result<(), String> {
+        let pid = process::id();
+        // A time of day, so the bar can count down by itself. 0 means none.
+        let clock = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let stretch_at = stretch_in.map_or(0, |s| clock + s);
+        let (progress, stance) = (self.progress.json(), self.stance);
+        // Debug quoting is valid JSON here: every string is our own plain ASCII.
+        let json = format!(
+            "{{\"state\":{state:?},\"stance\":{stance:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"stretchAt\":{stretch_at},{progress},\"pid\":{pid}}}\n"
+        );
+        put(&status_path()?, &json)
+    }
 }
 
 enum Mode {
     Watching,
-    Learning(Vec<Reading>),
+    Learning(Stance, Vec<Reading>),
     Paused,
 }
 
@@ -103,7 +131,7 @@ pub fn run(source: &Source, model: &mut Model, every: u64) -> Result<(), String>
     let _ = take_order();
     let mut glow = Glow::default();
     let result = work(source, model, every, &mut glow);
-    let _ = report("off", "", 0);
+    let _ = Status::default().report("off", "", 0);
     result
 }
 
@@ -117,53 +145,61 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
     let mut history = History::open()
         .map_err(|e| eprintln!("no history: {e}"))
         .ok();
+    let mut status = Status::default();
+    status.count(history.as_ref());
     let mut mode = Mode::Watching;
     println!("Glancing every {every}s for about 3s. Ctrl+C stops.");
     while !stopping() {
-        let mut save_now = false;
+        let mut save_now = None;
         match take_order()?.as_deref() {
             Some("pause") => mode = Mode::Paused,
             Some("resume") => mode = Mode::Watching,
-            Some("learn-work") => mode = Mode::Learning(Vec::new()),
-            Some("save-now") => save_now = true,
+            Some("learn-work") => mode = Mode::Learning(Stance::Sitting, Vec::new()),
+            Some("learn-standing") => mode = Mode::Learning(Stance::Standing, Vec::new()),
+            Some("save-now") => save_now = Some(Stance::Sitting),
+            Some("save-standing") => save_now = Some(Stance::Standing),
             Some("stretch") => match stretch.start(true) {
                 Ok(()) => breaks.taken(began.elapsed().as_secs()),
                 Err(e) => eprintln!("could not show the stretch: {e}"),
             },
             _ => {}
         }
-        if matches!(mode, Mode::Paused) && !save_now {
+        if matches!(mode, Mode::Paused) && save_now.is_none() {
             glow.set(false)?;
-            report("paused", "", 0)?;
+            status.report("paused", "", 0)?;
             println!("Paused.");
             rest_unless(u64::MAX, order_waiting);
             continue;
         }
 
         // Read each time, so a posture saved by "headrise learn" is picked up.
-        let start = saved()?;
-        if start.is_none() && matches!(mode, Mode::Watching) {
-            mode = Mode::Learning(Vec::new());
+        let postures = saved()?;
+        if postures.is_empty() && matches!(mode, Mode::Watching) {
+            mode = Mode::Learning(Stance::Sitting, Vec::new());
         }
-        if let Some(start) = start {
-            if monitor
-                .as_ref()
-                .is_none_or(|m| m.start.to_line() != start.to_line())
-            {
-                monitor = Some(Monitor::new(start, every));
-                if let Some(Err(e)) = history.as_ref().map(|h| h.posture(&start)) {
+        let lines = |p: &[(Stance, Reading)]| -> Vec<_> {
+            p.iter().map(|(s, r)| (*s, r.to_line())).collect()
+        };
+        if monitor
+            .as_ref()
+            .is_none_or(|m| lines(&m.postures) != lines(&postures))
+        {
+            for (_, posture) in &postures {
+                if let Some(Err(e)) = history.as_ref().map(|h| h.posture(posture)) {
                     eprintln!("could not write the history: {e}");
                 }
             }
+            monitor = Monitor::new(postures, every);
         }
-        if let Mode::Learning(seen) = &mode {
+        if let Mode::Learning(stance, seen) = &mode {
+            status.stance = stance.name();
             glow.set(false)?;
-            report("learning", "", seen.len())?;
+            status.report("learning", "", seen.len())?;
         }
 
-        if !save_now && stretch.running() {
+        if save_now.is_none() && stretch.running() {
             glow.set(false)?;
-            report("stretching", "", 0)?;
+            status.report("stretching", "", 0)?;
             rest_unless(2, order_waiting);
             continue;
         }
@@ -172,12 +208,15 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
         if stopping() {
             break;
         }
-        if save_now {
+        if let Some(stance) = save_now {
             match &seen {
                 Glance::Seen(r) => {
-                    save(r)?;
-                    println!("Saved the posture you were in.");
-                    notify("Saved. This is now the posture I compare you with.");
+                    save(stance, r)?;
+                    println!("Saved your {} posture.", stance.name());
+                    notify(match stance {
+                        Stance::Sitting => "Saved. I compare your sitting with this now.",
+                        Stance::Standing => "Saved. I compare your standing with this now.",
+                    });
                     mode = Mode::Watching;
                 }
                 _ => notify("I could not see your eyes and both shoulders, so nothing was saved."),
@@ -187,7 +226,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
 
         let now = began.elapsed().as_secs();
         let wait = match (&mut mode, &mut monitor) {
-            (Mode::Learning(all), _) => {
+            (Mode::Learning(stance, all), _) => {
                 if let Glance::Seen(r) = &seen {
                     all.push(*r);
                 }
@@ -199,14 +238,19 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 );
                 if all.len() >= LEARN_GLANCES {
                     if let Some(usual) = typical(std::mem::take(all)) {
-                        save(&usual)?;
+                        save(*stance, &usual)?;
                     }
-                    println!("Learned your usual posture.");
-                    notify("I have learned how you usually sit. Watching from now on.");
+                    println!("Learned your usual {} posture.", stance.name());
+                    notify(match stance {
+                        Stance::Sitting => "I have learned how you usually sit. Watching from now on.",
+                        Stance::Standing => {
+                            "I have learned how you usually stand. I can tell the two apart by myself."
+                        }
+                    });
                     mode = Mode::Watching;
                     continue;
                 }
-                report("learning", "", all.len())?;
+                status.report("learning", "", all.len())?;
                 LEARN_EVERY.min(every)
             }
             (_, Some(monitor)) => {
@@ -222,9 +266,15 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 // A busy camera usually means a call, which is time at the desk too.
                 let there = !matches!(seen, Glance::Away);
                 breaks.looked(now, there, monitor.state);
-                let text = if slipped { advice(&monitor.why) } else { "" };
+                let text = if slipped {
+                    advice(&monitor.why, monitor.stance)
+                } else {
+                    ""
+                };
                 let next = breaks.next(now).map(|at| at - now);
-                report_with(monitor.state, text, 0, next)?;
+                status.stance = monitor.stance.name();
+                status.count(history.as_ref());
+                status.report_with(monitor.state, text, 0, next)?;
                 let quiet = slipped && fullscreen();
                 // "checking" leaves the glow as it is until the verdict is in.
                 if monitor.state != "checking" {

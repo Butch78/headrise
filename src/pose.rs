@@ -25,6 +25,7 @@ extern "C" {
 pub struct Model {
     raw: *mut c_void,
     input: Vec<i32>,
+    followed: Option<Region>,
 }
 
 fn message(err: &[c_char]) -> String {
@@ -99,6 +100,7 @@ impl Model {
         Ok(Self {
             raw,
             input: vec![0; SIDE * SIDE * 3],
+            followed: None,
         })
     }
 
@@ -131,6 +133,21 @@ impl Model {
         // the same person at different distances. Tighter ones were out by up to 20%.
         let last = self.run_on(frame, Region::around_eyes(&near, 13.0 * eyes, 0.4))?;
         Ok(upper_body_seen(&last).then_some(last))
+    }
+
+    /// A closer look at someone who is moving. Framed on the shoulders, so the head can tilt
+    /// without a shoulder leaving the picture, and it stays put if they are lost for a moment.
+    pub fn follow(&mut self, frame: &[u8], body: &Body) -> Result<Option<Body>, String> {
+        let width = (body[5].x - body[6].x).hypot(body[5].y - body[6].y);
+        if width >= 0.05 && upper_body_seen(body) {
+            let side = 2.2 * width;
+            self.followed = Some(Region {
+                x: (body[5].x + body[6].x - side) / 2.0,
+                y: (body[5].y + body[6].y) / 2.0 - side * 0.68,
+                side,
+            });
+        }
+        self.followed.map(|r| self.run_on(frame, r)).transpose()
     }
 
     fn run_on(&mut self, frame: &[u8], region: Region) -> Result<Body, String> {

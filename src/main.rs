@@ -2,13 +2,16 @@
 mod assets;
 mod breaks;
 mod camera;
+mod coach;
 mod glow;
 mod history;
 mod monitor;
 mod pose;
 mod posture;
+mod progress;
 mod reach;
 mod service;
+mod technique;
 
 use camera::{Frames, Source, FPS};
 use reach::{classify, Counter, Event, Pose};
@@ -22,12 +25,14 @@ Usage:
   headrise watch [--every N]  glance every N seconds (default 60) and nudge you when it slips
   headrise learn-work       learn how you usually sit from about 5 minutes of work
   headrise save-now         save how you are sitting right now
+  headrise learn-standing   the same for standing, if you have a standing desk
+  headrise save-standing    save how you are standing right now
   headrise pause | resume   camera off, and on again
   headrise stretch          take a stretch break now
   headrise glow             show the posture glow for 10 seconds
   headrise [test options]   live camera test
 
-learn-work, save-now, pause, resume and stretch talk to a monitor that is already running.
+learn-work, save-now, learn-standing, save-standing, pause, resume and stretch talk to a monitor that is already running.
 
 learn and watch take --device and --file. watch takes --file more than once: one video per glance.
 
@@ -63,6 +68,14 @@ fn run() -> Result<bool, String> {
     }
     if service::ORDERS.contains(&command.as_str()) {
         return service::order(&command).map(|()| true);
+    }
+    // Started by the stretch card, never by hand. The file is for trying it on a video.
+    if command == "coach" {
+        let source = match std::env::args().nth(2) {
+            Some(video) => Source::File(video),
+            None => Source::Camera("/dev/video0".into()),
+        };
+        return coach::run(&source, load_model).map(|()| true);
     }
     if command == "learn" || command == "watch" {
         return posture_command(&command);

@@ -3,23 +3,28 @@
 // website (site/src/silhouette.ts). `p` runs from 0, at rest, to 1, in the stretch.
 
 const list = [
-  { id: "neckTilt", title: "Neck tilt", seconds: 20, view: [0, 0, 300], text: "Lower one ear towards its shoulder. Keep both shoulders down." },
+  { id: "neckTilt", coached: true, title: "Neck tilt", seconds: 20, view: [0, 0, 300], text: "Lower one ear towards its shoulder. Keep both shoulders down." },
   { id: "chinTuck", title: "Chin tuck", seconds: 15, view: [26, 22, 412], text: "Draw your chin straight back. Hold for 3 seconds, let go, repeat." },
-  { id: "shoulderRoll", title: "Shoulder rolls", seconds: 15, view: [0, 0, 300], text: "Lift your shoulders to your ears, then roll them back and down." },
+  { id: "shoulderRoll", coached: true, title: "Shoulder rolls", seconds: 15, view: [0, 0, 300], text: "Lift your shoulders to your ears, then roll them back and down." },
   { id: "scapula", title: "Shoulder squeeze", seconds: 15, view: [-30, -14, 360], text: "Pull your elbows back and squeeze. Hold for 3 seconds, let go." },
-  { id: "chestOpen", title: "Chest opener", seconds: 12, view: [-30, -14, 360], text: "Hands behind your head, elbows wide, chest gently up." },
-  { id: "reachUp", title: "Reach up", seconds: 12, view: [-64, -86, 428], text: "Stretch both arms to the ceiling and breathe in deeply." }
+  { id: "chestOpen", coached: true, title: "Chest opener", seconds: 12, view: [-30, -14, 360], text: "Hands behind your head, elbows wide, chest gently up." },
+  { id: "reachUp", coached: true, title: "Reach up", seconds: 12, view: [-64, -86, 428], text: "Stretch both arms to the ceiling and breathe in deeply." }
 ]
 
 /** Height of every picture for a width of 1. */
 const ratio = 262 / 300
 
-/** `count` different stretches in a random order. */
-function pick(count) {
-  const left = list.slice()
+function shuffled(all) {
+  const left = all.slice()
   const out = []
-  while (out.length < count && left.length > 0) out.push(left.splice(Math.floor(Math.random() * left.length), 1)[0])
+  while (left.length > 0) out.push(left.splice(Math.floor(Math.random() * left.length), 1)[0])
   return out
+}
+
+/** Three stretches: two that the camera can coach, then one it cannot, so it can go off early. */
+function pick() {
+  const coached = shuffled(list.filter((s) => s.coached)), rest = shuffled(list.filter((s) => !s.coached))
+  return [coached[0], coached[1], rest[0]]
 }
 
 const ease = (x) => {
@@ -149,23 +154,7 @@ const ARMS = {
   ]
 }
 
-/** Paints one figure. `other` turns it round, for the second side of a stretch. */
-function draw(ctx, width, id, p, other, ink, paper, glow) {
-  const [left, top, across] = list.find((s) => s.id === id).view
-  const scale = width / across
-  ctx.reset()
-  ctx.scale(scale, scale)
-  ctx.translate(-left, -top)
-  if (other) {
-    ctx.translate(300, 0)
-    ctx.scale(-1, 1)
-  }
-  ctx.fillStyle = ink
-  ctx.strokeStyle = glow
-  ctx.lineWidth = 5 / scale
-  ctx.lineCap = "round"
-  ctx.lineJoin = "round"
-
+function figure(ctx, id, p) {
   if (id === "neckTilt") {
     shoulders(ctx, p)
     ctx.save()
@@ -174,38 +163,80 @@ function draw(ctx, width, id, p, other, ink, paper, glow) {
     ctx.translate(-150, -152)
     fill(ctx, FACE)
     ctx.restore()
-    arrow(ctx, "M184 14 A142 142 0 0 0 82 27", 82, 27, -0.88, 0.48)
   } else if (id === "chinTuck") {
     bust(ctx, 36 * (1 - p))
-    arrow(ctx, "M40 232 L92 232", 92, 232, 1, 0)
   } else if (id === "shoulderRoll") {
     ctx.save()
     ctx.translate(0, -20 * p)
     shoulders(ctx, 0)
     ctx.restore()
     fill(ctx, FACE)
-    arrow(ctx, "M18 186 A56 56 0 0 1 80 134", 80, 134, 1, 0.06)
-    arrow(ctx, "M282 186 A56 56 0 0 0 220 134", 220, 134, -1, 0.06)
   } else {
     fill(ctx, TORSO)
     fill(ctx, FACE)
     pair(ctx, mixAll(ARMS[id][0], ARMS[id][1], p))
-    if (id === "scapula") {
-      const x = 7 * p
-      ctx.strokeStyle = paper
-      ctx.lineWidth = 4 / scale
-      ctx.path = `M${119 + x} 204 C${113 + x} 222 ${116 + x} 240 ${128 + x} 254 M${181 - x} 204 C${187 - x} 222 ${184 - x} 240 ${172 - x} 254`
-      ctx.stroke()
-      ctx.strokeStyle = glow
-      ctx.lineWidth = 5 / scale
-      arrow(ctx, "M72 230 L106 230", 106, 230, 1, 0)
-      arrow(ctx, "M228 230 L194 230", 194, 230, -1, 0)
-    } else if (id === "chestOpen") {
-      arrow(ctx, "M42 50 L0 50", 0, 50, -1, 0)
-      arrow(ctx, "M258 50 L300 50", 300, 50, 1, 0)
-    } else {
-      pair(ctx, mixAll(ARMS.thumb[0], ARMS.thumb[1], p))
-      arrow(ctx, "M150 2 L150 -58", 150, -58, 0, -1)
+    if (id === "reachUp") pair(ctx, mixAll(ARMS.thumb[0], ARMS.thumb[1], p))
+  }
+}
+
+function arrows(ctx, id, p) {
+  if (id === "neckTilt") {
+    arrow(ctx, "M184 14 A142 142 0 0 0 82 27", 82, 27, -0.88, 0.48)
+  } else if (id === "chinTuck") {
+    arrow(ctx, "M40 232 L92 232", 92, 232, 1, 0)
+  } else if (id === "shoulderRoll") {
+    arrow(ctx, "M18 186 A56 56 0 0 1 80 134", 80, 134, 1, 0.06)
+    arrow(ctx, "M282 186 A56 56 0 0 0 220 134", 220, 134, -1, 0.06)
+  } else if (id === "scapula") {
+    arrow(ctx, "M72 230 L106 230", 106, 230, 1, 0)
+    arrow(ctx, "M228 230 L194 230", 194, 230, -1, 0)
+  } else if (id === "chestOpen") {
+    arrow(ctx, "M42 50 L0 50", 0, 50, -1, 0)
+    arrow(ctx, "M258 50 L300 50", 300, 50, 1, 0)
+  } else {
+    arrow(ctx, "M150 2 L150 -58", 150, -58, 0, -1)
+  }
+}
+
+/**
+ * Paints one stretch. `p` is how far into it the figure is; below 0 is towards the other side.
+ * `other` turns the arrows and the target round, for the second side of a stretch.
+ * `colors` holds ink and paper, and glow for the arrows and target for the shape to aim for, if wanted.
+ */
+function draw(ctx, width, id, p, other, colors) {
+  const [left, top, across] = list.find((s) => s.id === id).view
+  const scale = width / across
+  const turned = (turn, paint) => {
+    ctx.save()
+    if (turn) {
+      ctx.translate(300, 0)
+      ctx.scale(-1, 1)
     }
+    paint()
+    ctx.restore()
+  }
+  ctx.reset()
+  ctx.scale(scale, scale)
+  ctx.translate(-left, -top)
+  ctx.lineCap = "round"
+  ctx.lineJoin = "round"
+
+  if (colors.target) {
+    ctx.fillStyle = colors.target
+    turned(other, () => figure(ctx, id, 1))
+  }
+  ctx.fillStyle = colors.ink
+  turned(p < 0, () => figure(ctx, id, Math.abs(p)))
+  if (id === "scapula") {
+    const x = 7 * p
+    ctx.strokeStyle = colors.paper
+    ctx.lineWidth = 4 / scale
+    ctx.path = `M${119 + x} 204 C${113 + x} 222 ${116 + x} 240 ${128 + x} 254 M${181 - x} 204 C${187 - x} 222 ${184 - x} 240 ${172 - x} 254`
+    ctx.stroke()
+  }
+  if (colors.glow) {
+    ctx.strokeStyle = colors.glow
+    ctx.lineWidth = 5 / scale
+    turned(other, () => arrows(ctx, id, p))
   }
 }

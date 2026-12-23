@@ -2,6 +2,9 @@
 //! Rows carry the device and a random id, so histories from several devices can be put together.
 use crate::monitor::{saved_path, Glance};
 use crate::posture::Reading;
+use crate::progress::{Progress, Tally};
+use crate::technique::Quality;
+use std::collections::BTreeMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fs::{self, File, OpenOptions};
 use std::io::Read;
@@ -94,6 +97,20 @@ impl Db {
 
     /// Runs one statement. Returns the first column of its first row, if it has one.
     fn run(&self, sql: &str, values: &[Value]) -> Result<Option<String>, String> {
+        let mut first = None;
+        self.each(sql, values, |row| {
+            first.get_or_insert_with(|| row(0));
+        })?;
+        Ok(first.flatten())
+    }
+
+    /// Runs one statement and hands over each row, as a way to read its columns.
+    fn each(
+        &self,
+        sql: &str,
+        values: &[Value],
+        mut take: impl FnMut(&dyn Fn(c_int) -> Option<String>),
+    ) -> Result<(), String> {
         let sql = CString::new(sql).map_err(|e| e.to_string())?;
         let mut q = null_mut();
         // SAFETY: the texts in `values` outlive the statement, which is finalized below.
@@ -111,14 +128,16 @@ impl Db {
                     Value::Null => 0,
                 };
             }
-            let result = match sqlite3_step(q) {
-                ROW => {
-                    let text = sqlite3_column_text(q, 0);
-                    Ok((!text.is_null())
-                        .then(|| CStr::from_ptr(text).to_string_lossy().into_owned()))
+            let column = |n: c_int| {
+                let text = sqlite3_column_text(q, n);
+                (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned())
+            };
+            let result = loop {
+                match sqlite3_step(q) {
+                    ROW => take(&column),
+                    DONE => break Ok(()),
+                    _ => break Err(self.error()),
                 }
-                DONE => Ok(None),
-                _ => Err(self.error()),
             };
             sqlite3_finalize(q);
             result
@@ -126,12 +145,17 @@ impl Db {
     }
 }
 
-fn random(bytes: usize) -> Result<String, String> {
+pub fn random(bytes: usize) -> Result<String, String> {
     let mut raw = vec![0; bytes];
     File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut raw))
         .map_err(|e| e.to_string())?;
     Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// SQL for the number of the local day. Julian days begin at noon, hence the half.
+fn day(time: &str) -> String {
+    format!("CAST(julianday({time}, 'localtime') + 0.5 AS INTEGER)")
 }
 
 fn now() -> i64 {
@@ -196,6 +220,80 @@ impl History {
         self.db
             .run(sql, &[Value::Int(now()), a, b, c, d, e, f])
             .map(|_| ())
+    }
+
+    /// One finished stretch. `confirmed` is None where there was nothing for the camera to judge.
+    pub fn stretch(
+        &self,
+        visit: &str,
+        name: &str,
+        confirmed: Option<bool>,
+        quality: Option<Quality>,
+    ) -> Result<(), String> {
+        let real = |v: Option<f32>| v.map_or(Value::Null, Value::Real);
+        self.db
+            .run(
+                "INSERT INTO stretches VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                &[
+                    Value::Text(&random(16)?),
+                    Value::Text(&self.device),
+                    Value::Text(visit),
+                    Value::Int(now()),
+                    Value::Text(name),
+                    confirmed.map_or(Value::Null, |c| Value::Int(i64::from(c))),
+                    real(quality.and_then(|q| q.uneven)),
+                    real(quality.and_then(|q| q.wobble)),
+                ],
+            )
+            .map(|_| ())
+    }
+
+    /// Your usual quality for a stretch, from up to ten times before this break. None before the third.
+    pub fn usual(&self, name: &str, visit: &str) -> Result<Option<Quality>, String> {
+        let mut usual = None;
+        self.db.each(
+            "SELECT count(*), avg(uneven), avg(wobble) FROM (SELECT uneven, wobble FROM stretches
+             WHERE stretch = ? AND visit <> ? AND confirmed = 1 ORDER BY at DESC LIMIT 10)",
+            &[Value::Text(name), Value::Text(visit)],
+            |row| {
+                let number = |n| row(n).and_then(|t| t.parse::<f32>().ok());
+                if number(0) >= Some(3.0) {
+                    usual = Some(Quality {
+                        uneven: number(1),
+                        wobble: number(2),
+                    });
+                }
+            },
+        )?;
+        Ok(usual)
+    }
+
+    /// Brings the tally up to date and says how you are doing.
+    pub fn progress(&self, tally: &mut Tally) -> Result<Progress, String> {
+        let number = |t: Option<String>| t.and_then(|t| t.parse::<i64>().ok()).unwrap_or(0);
+        self.db.each(
+            &format!(
+                "SELECT {}, at, state FROM checks WHERE at > ? ORDER BY at",
+                day("at / 1000, 'unixepoch'")
+            ),
+            &[Value::Int(tally.newest())],
+            |row| tally.add(number(row(0)), number(row(1)), &row(2).unwrap_or_default()),
+        )?;
+        let mut breaks = BTreeMap::new();
+        // A break counts with two stretches done. One the camera should have seen but did not is left out.
+        self.db.each(
+            &format!(
+                "SELECT day, count(*) FROM (SELECT min({}) AS day FROM stretches
+                 WHERE confirmed IS NOT 0 GROUP BY visit HAVING count(*) >= 2) GROUP BY day",
+                day("at / 1000, 'unixepoch'")
+            ),
+            &[],
+            |row| {
+                breaks.insert(number(row(0)), number(row(1)) as u32);
+            },
+        )?;
+        let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
+        Ok(tally.progress(today, &breaks))
     }
 
     /// Being away is written once, not every minute until you are back.
@@ -267,6 +365,29 @@ mod tests {
             ),
             "2"
         );
+        let q = |uneven| {
+            Some(Quality {
+                uneven: Some(uneven),
+                wobble: None,
+            })
+        };
+        for (visit, name, confirmed) in [
+            ("a", "neckTilt", Some(true)),
+            ("a", "chinTuck", None),
+            ("b", "neckTilt", Some(true)),
+            ("b", "reachUp", Some(false)),
+            ("c", "neckTilt", Some(true)),
+        ] {
+            h.stretch(visit, name, confirmed, q(2.0)).unwrap();
+        }
+        let p = h.progress(&mut Tally::default()).unwrap();
+        assert_eq!(
+            (p.breaks, p.streak),
+            (1, 0),
+            "only the first has two that count"
+        );
+        assert_eq!(h.usual("neckTilt", "c").unwrap(), None);
+        assert_eq!(h.usual("neckTilt", "d").unwrap(), q(2.0));
         let device = h.device.clone();
         drop(h);
         let again = History::at(&path).unwrap();

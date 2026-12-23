@@ -54,8 +54,39 @@ pub fn glance(source: &Source, model: &mut Model) -> Result<Glance, String> {
     })
 }
 
+/// With a standing desk there are two good postures, and each is only compared with itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stance {
+    Sitting,
+    Standing,
+}
+
+impl Stance {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sitting => "sitting",
+            Self::Standing => "standing",
+        }
+    }
+}
+
+pub type Postures = Vec<(Stance, Reading)>;
+
+/// The saved posture you are in: the one whose eye height is nearest. Slouching moves the eyes
+/// much less than sitting down does.
+fn nearest(postures: &Postures, now: &Reading) -> Option<(Stance, Reading)> {
+    let off = |r: &Reading| (r.eye_y - now.eye_y).abs();
+    postures
+        .iter()
+        .min_by(|a, b| off(&a.1).total_cmp(&off(&b.1)))
+        .copied()
+}
+
 /// Decides when to look next and when to speak up. Times are seconds on any steady clock.
 pub struct Monitor {
+    pub postures: Postures,
+    pub stance: Stance,
+    /// The posture for this stance.
     pub start: Reading,
     every: u64,
     bad: u32,
@@ -65,19 +96,28 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn new(start: Reading, every: u64) -> Self {
-        Self {
+    /// None without any saved posture.
+    pub fn new(postures: Postures, every: u64) -> Option<Self> {
+        let (stance, start) = *postures.first()?;
+        Some(Self {
+            postures,
+            stance,
             start,
             every,
             bad: 0,
             last_nudge: None,
             state: "starting",
             why: Vec::new(),
-        }
+        })
     }
 
     /// Takes in a glance. Returns seconds until the next one, and whether a nudge is due.
     pub fn update(&mut self, now: u64, glance: &Glance) -> (u64, bool) {
+        if let Glance::Seen(r) = glance {
+            if let Some(found) = nearest(&self.postures, r) {
+                (self.stance, self.start) = found;
+            }
+        }
         let ease = if self.bad >= CONFIRM { RECOVERED } else { 1.0 };
         self.why = match glance {
             Glance::Seen(r) => problems(&self.start, r, ease),
@@ -111,8 +151,11 @@ impl Monitor {
     }
 }
 
-pub fn advice(why: &[&str]) -> &'static str {
+pub fn advice(why: &[&str], stance: Stance) -> &'static str {
     match why.first() {
+        Some(w) if w.contains("lower") && stance == Stance::Standing => {
+            "You are sinking. Stand tall, with your weight on both feet."
+        }
         Some(w) if w.contains("forward") => {
             "Your head is poking forward. Draw your chin back over your shoulders."
         }
@@ -191,7 +234,7 @@ pub fn learn(source: &Source, model: &mut Model) -> Result<(), String> {
         Glance::Away => return Err("I could not see your eyes and both shoulders. Move back or tilt the camera, then try again".into()),
         Glance::NoCamera => return Err("no picture arrived (is another app using the camera?)".into()),
     };
-    save(&reading)?;
+    save(Stance::Sitting, &reading)?;
     println!(
         "Saved your posture (six numbers, no picture) to {}",
         saved_path()?.display()
@@ -199,17 +242,30 @@ pub fn learn(source: &Source, model: &mut Model) -> Result<(), String> {
     Ok(())
 }
 
-pub fn save(reading: &Reading) -> Result<(), String> {
-    let path = saved_path()?;
+fn path_for(stance: Stance) -> Result<PathBuf, String> {
+    let sitting = saved_path()?;
+    Ok(match stance {
+        Stance::Sitting => sitting,
+        Stance::Standing => sitting.with_file_name("posture-standing"),
+    })
+}
+
+pub fn save(stance: Stance, reading: &Reading) -> Result<(), String> {
+    let path = path_for(stance)?;
     fs::create_dir_all(path.parent().unwrap_or(&path))
         .and_then(|()| fs::write(&path, reading.to_line()))
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-pub fn saved() -> Result<Option<Reading>, String> {
-    Ok(fs::read_to_string(saved_path()?)
-        .ok()
-        .and_then(|s| Reading::from_line(&s)))
+pub fn saved() -> Result<Postures, String> {
+    let mut found = Vec::new();
+    for stance in [Stance::Sitting, Stance::Standing] {
+        let text = fs::read_to_string(path_for(stance)?).ok();
+        if let Some(r) = text.and_then(|s| Reading::from_line(&s)) {
+            found.push((stance, r));
+        }
+    }
+    Ok(found)
 }
 
 /// One line per glance, with the numbers behind the verdict.
@@ -219,9 +275,10 @@ pub fn describe(seconds: u64, monitor: &Monitor, seen: &Glance) -> String {
         _ => String::new(),
     };
     format!(
-        "{:>3}m{:02}s  {:<9} {numbers}  {}",
+        "{:>3}m{:02}s  {:<8}  {:<9} {numbers}  {}",
         seconds / 60,
         seconds % 60,
+        monitor.stance.name(),
         monitor.state,
         monitor.why.join(", ")
     )
@@ -229,15 +286,15 @@ pub fn describe(seconds: u64, monitor: &Monitor, seen: &Glance) -> String {
 
 /// Runs the monitor over video files, one per glance, without waiting.
 pub fn replay(sources: &[Source], model: &mut Model, every: u64) -> Result<(), String> {
-    let start = saved()?.ok_or("no saved posture yet: run \"headrise learn\" first")?;
-    let mut monitor = Monitor::new(start, every);
+    let mut monitor = Monitor::new(saved()?, every)
+        .ok_or("no saved posture yet: run \"headrise learn\" first")?;
     let mut now = 0;
     for source in sources {
         let seen = glance(source, model)?;
         let (wait, due) = monitor.update(now, &seen);
         println!("{}", describe(now, &monitor, &seen));
         if due {
-            println!("        NUDGE: {}", advice(&monitor.why));
+            println!("        NUDGE: {}", advice(&monitor.why, monitor.stance));
             monitor.nudged(now);
         }
         now += wait;
@@ -264,7 +321,34 @@ mod tests {
         let Glance::Seen(start) = seen(0.4) else {
             unreachable!()
         };
-        Monitor::new(start, 60)
+        Monitor::new(vec![(Stance::Sitting, start)], 60).unwrap()
+    }
+
+    /// Measured on a real standing desk: sitting, slouching, standing.
+    #[test]
+    fn standing_up_is_not_creeping_towards_the_screen() {
+        let real = |eye_y, neck, head, width| Reading {
+            eye_y,
+            neck,
+            head,
+            width,
+            tilt: 3.0,
+            offset: 0.0,
+        };
+        let (sit, stand) = (
+            real(0.515, 0.177, 0.057, 0.348),
+            real(0.465, 0.21, 0.068, 0.395),
+        );
+        let up = Glance::Seen(real(0.471, 0.216, 0.07, 0.392));
+        let mut one = Monitor::new(vec![(Stance::Sitting, sit)], 60).unwrap();
+        one.update(0, &up);
+        assert_eq!(one.state, "checking");
+        let mut both =
+            Monitor::new(vec![(Stance::Sitting, sit), (Stance::Standing, stand)], 60).unwrap();
+        both.update(0, &up);
+        assert_eq!((both.state, both.stance), ("good", Stance::Standing));
+        both.update(60, &Glance::Seen(real(0.602, 0.128, 0.051, 0.298)));
+        assert_eq!((both.state, both.stance), ("checking", Stance::Sitting));
     }
 
     #[test]

@@ -1,37 +1,112 @@
 import QtQuick
 import "figures.js" as Figures
 
-// A stretch break: an invitation, a few stretches with a countdown, and a word at the end.
+// A stretch break: an invitation, three stretches, and how you are doing at the end.
+// The coach is a program that watches through the camera: `order` is a line for it, and `hear`
+// takes in a line from it. Without it, or with the camera off, a clock counts each stretch down.
 // Plain Qt Quick, so it can be drawn without a desktop. shell.qml puts it on the screen.
 Rectangle {
   id: root
 
   /** Skips the invitation, for a break you asked for. */
   property bool now: false
-  property var stretches: Figures.pick(3)
+  property var stretches: Figures.pick()
   property string phase: now ? "stretch" : "invite"
   property int step: 0
   /** Seconds into the current stretch. */
   property real clock: 0
   signal finished()
+  signal order(string line)
+
+  /** How this stretch is led: "" until the coach has answered, then "live" or "clock". */
+  property string lead: ""
+  property bool coachReady: false
+  property bool cameraOn: false
+  property var live: ({})
+  property var progress: ({})
+  property int completed: 0
 
   readonly property color ink: "#12302c"
   readonly property color soft: "#48625d"
   readonly property color paper: "#e4ebe8"
   readonly property color line: "#a9beb8"
+  readonly property color aim: "#c0d0ca"
   readonly property color glow: "#ff7a1a"
 
   readonly property var current: stretches[Math.min(step, stretches.length - 1)]
   readonly property bool stretching: phase === "stretch"
-  readonly property bool otherSide: stretching && current.id === "neckTilt" && clock >= current.seconds / 2
+  readonly property bool watched: stretching && lead === "live"
+  readonly property bool otherSide: stretching && current.id === "neckTilt"
+    && (watched ? live.right : clock >= current.seconds / 2)
 
+  function begin() {
+    lead = ""
+    clock = 0
+    live = {}
+    if (coachReady) order("start " + current.id)
+  }
+  function byTheClock() {
+    if (!stretching || lead === "clock") return
+    lead = "clock"
+    countdown.restart()
+  }
   function next() {
+    countdown.stop()
     if (step + 1 < stretches.length) {
       step += 1
-      countdown.restart()
+      begin()
     } else {
       phase = "done"
     }
+  }
+  function toggleCamera() {
+    cameraOn = !cameraOn
+    order("camera " + (cameraOn ? "on" : "off"))
+    if (!cameraOn) byTheClock()
+  }
+
+  function hear(line) {
+    let said
+    try {
+      said = JSON.parse(line)
+    } catch (e) {
+      return
+    }
+    if (said.camera !== undefined) {
+      progress = said
+      if (!coachReady) {
+        cameraOn = said.camera
+        coachReady = true
+        if (stretching && lead === "") order("start " + current.id)
+      }
+    } else if (said.guided) {
+      byTheClock()
+    } else if (said.live && stretching && lead !== "clock") {
+      live = said
+      lead = "live"
+      if (said.done) {
+        completed += 1
+        next()
+      }
+    }
+  }
+
+  onPhaseChanged: {
+    if (phase === "stretch") begin()
+    if (phase === "done") order("end")
+  }
+  Component.onCompleted: if (stretching) begin()
+
+  function summary() {
+    const lines = []
+    if (progress.breaks > 0) {
+      lines.push(`${progress.breaks} of ${progress.goal} breaks today${progress.streak > 1 ? `, ${progress.streak} days in a row` : ""}.`)
+    }
+    if (progress.upright >= 0) {
+      lines.push(`Upright ${progress.upright}% of today${progress.usual >= 0 ? `, usually ${progress.usual}%` : ""}.`)
+    }
+    if (progress.praise) lines.push(progress.praise)
+    return lines.length > 0 ? lines.join("\n") : "Headrise is watching your posture again."
   }
 
   width: 420
@@ -77,12 +152,17 @@ Rectangle {
     from: 0
     to: root.current.seconds
     duration: root.current.seconds * 1000
-    running: root.stretching
-    onFinished: root.next()
+    onFinished: {
+      root.order("finished " + root.current.id)
+      root.completed += 1
+      root.next()
+    }
   }
+  // The camera takes a second or two to start. If nothing comes back, carry on without it.
+  Timer { interval: 8000; running: root.stretching && root.lead === ""; onTriggered: root.byTheClock() }
   // An invitation nobody answers goes away by itself.
   Timer { interval: 45000; running: root.phase === "invite"; onTriggered: root.finished() }
-  Timer { interval: 3500; running: root.phase === "done"; onTriggered: root.finished() }
+  Timer { interval: 8000; running: root.phase === "done"; onTriggered: root.finished() }
 
   Column {
     id: column
@@ -91,22 +171,59 @@ Rectangle {
     width: parent.width - 48
     spacing: 10
 
-    Words {
-      text: root.stretching ? `${root.step + 1} of ${root.stretches.length}` : "Headrise"
-      font { pixelSize: 15; variableAxes: ({ wght: 650 }) }
+    Item {
+      width: parent.width
+      height: heading.implicitHeight
+      Words {
+        id: heading
+        text: root.stretching ? `${root.step + 1} of ${root.stretches.length}` : "Headrise"
+        font { pixelSize: 15; variableAxes: ({ wght: 650 }) }
+      }
+      Row {
+        anchors.right: parent.right
+        spacing: 7
+        visible: root.coachReady && root.phase !== "done"
+        Rectangle {
+          anchors.verticalCenter: parent.verticalCenter
+          width: 9; height: 9; radius: 5
+          color: root.watched ? root.glow : "transparent"
+          border { width: root.watched ? 0 : 2; color: root.cameraOn ? root.soft : root.line }
+        }
+        Words {
+          width: implicitWidth
+          text: root.watched ? "Camera on" : root.cameraOn ? "Coaching on" : "Coaching off"
+          font { pixelSize: 15; underline: hover.hovered; variableAxes: ({ wght: 650 }) }
+        }
+        TapHandler { onTapped: root.toggleCamera() }
+        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+      }
     }
 
     Canvas {
       id: figure
       readonly property string which: root.stretching ? root.current.id : "chinTuck"
-      readonly property real p: root.stretching ? Figures.pose(which, root.clock, root.current.seconds) : root.phase === "done" ? 1 : 0
+      // On the last page the head sits the higher, the more upright today was.
+      property real p: {
+        if (root.watched) return which === "neckTilt" ? root.live.pose : Math.min(Math.max(root.live.pose, 0), 1.1)
+        if (root.stretching) return root.lead === "" ? 0 : Figures.pose(which, root.clock, root.current.seconds) * (root.otherSide ? -1 : 1)
+        if (root.phase === "invite") return 0
+        return root.progress.upright >= 0 ? root.progress.upright / 100 : 1
+      }
+      Behavior on p { enabled: root.watched || root.phase === "done"; NumberAnimation { duration: root.watched ? 120 : 900; easing.type: Easing.OutCubic } }
       readonly property bool other: root.otherSide
       width: parent.width
       height: Math.round(width * Figures.ratio)
       onWhichChanged: requestPaint()
       onPChanged: requestPaint()
       onOtherChanged: requestPaint()
-      onPaint: Figures.draw(getContext("2d"), width, which, p, other, root.ink, root.paper, root.phase === "stretch" ? root.glow : "transparent")
+      readonly property bool inIt: root.watched && root.live.good
+      onInItChanged: requestPaint()
+      onPaint: Figures.draw(getContext("2d"), width, which, p, other, {
+        ink: root.ink,
+        paper: root.paper,
+        glow: root.stretching && !inIt ? root.glow : "",
+        target: root.watched ? root.aim : ""
+      })
     }
 
     // The desk line under the figure, which fills up as the time goes by.
@@ -119,8 +236,8 @@ Rectangle {
         visible: root.stretching
         height: parent.height
         radius: 2
-        color: root.ink
-        width: parent.width * Math.min(root.clock / root.current.seconds, 1)
+        color: figure.inIt ? root.glow : root.ink
+        width: parent.width * Math.min(root.watched ? root.live.progress : root.clock / root.current.seconds, 1)
       }
     }
 
@@ -132,24 +249,34 @@ Rectangle {
       Words {
         id: title
         width: parent.width - 60
-        text: root.phase === "invite" ? "Time to stretch" : root.phase === "done" ? "Nicely done" : root.current.title
+        text: root.phase === "invite" ? "Time to stretch" : root.phase === "done" ? (root.completed > 0 ? "Nicely done" : "Maybe next time") : root.current.title
         color: root.ink
         font { pixelSize: 28; letterSpacing: -0.6; variableAxes: ({ wght: 720 }) }
       }
       Words {
         visible: root.stretching
         horizontalAlignment: Text.AlignRight
-        text: Math.max(Math.ceil(root.current.seconds - root.clock), 0)
+        text: root.watched ? (root.current.id === "shoulderRoll" ? `${root.live.left} ×` : root.live.left)
+          : root.lead === "" ? "" : Math.max(Math.ceil(root.current.seconds - root.clock), 0)
         color: root.ink
         font { pixelSize: 28; variableAxes: ({ wght: 720 }) }
       }
     }
 
     Words {
-      height: 50
+      height: 72
+      // Read from further back while you stretch.
+      color: root.watched ? root.ink : root.soft
+      font { pixelSize: root.watched ? 20 : 17; variableAxes: ({ wght: root.watched ? 600 : 400 }) }
       text: {
-        if (root.phase === "invite") return `${root.stretches.length} stretches at your desk, ${root.stretches.reduce((sum, s) => sum + s.seconds, 0)} seconds in all.`
-        if (root.phase === "done") return "Sit tall. Headrise is watching again."
+        if (root.phase === "invite") {
+          const goal = root.progress.goal ? ` ${root.progress.breaks} of ${root.progress.goal} breaks done today.` : ""
+          return "Three stretches, about a minute." + goal
+            + (root.cameraOn ? " The camera helps with your technique. No pictures are kept." : "")
+        }
+        if (root.phase === "done") return root.summary()
+        if (root.watched && root.live.tip) return root.live.tip
+        if (root.lead === "" && root.cameraOn && root.current.coached) return "Starting the camera..."
         return root.otherSide ? "Now the other side. Slowly, without forcing it." : root.current.text
       }
     }
@@ -163,7 +290,14 @@ Rectangle {
         width: (parent.width - 10) / 2
         main: !root.stretching
         label: root.stretching ? "Skip" : "Start"
-        onChosen: root.stretching ? root.next() : root.phase = "stretch"
+        onChosen: {
+          if (!root.stretching) {
+            root.phase = "stretch"
+            return
+          }
+          root.order("skip")
+          root.next()
+        }
       }
       Choice {
         width: (parent.width - 10) / 2

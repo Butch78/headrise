@@ -16,3 +16,15 @@ CREATE TABLE IF NOT EXISTS postures (
   at INTEGER NOT NULL,
   eye_y REAL, neck REAL, head REAL, width REAL, tilt REAL, offset REAL
 );
+-- One row per finished stretch. Stays on this device.
+CREATE TABLE IF NOT EXISTS stretches (
+  id TEXT PRIMARY KEY,
+  device TEXT NOT NULL,
+  visit TEXT NOT NULL,          -- the same for every stretch of one break
+  at INTEGER NOT NULL,
+  stretch TEXT NOT NULL,
+  confirmed INTEGER,            -- 1 the camera saw it, 0 it should have but did not, NULL not judged
+  uneven REAL,                  -- difference between your two sides
+  wobble REAL                   -- movement while holding still
+);
+CREATE INDEX IF NOT EXISTS stretches_at ON stretches (at);

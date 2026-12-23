@@ -21,6 +21,8 @@ everything; if you added the Claude Code hooks, run `./claude-hooks.sh remove` f
 ## Use
 
 - **Click the icon** for the status and the next stretch, to pause, or to teach it your posture again.
+- **A standing desk** needs a second posture: choose *Standing* under *Learn from the next 5 minutes*
+  while you stand. Headrise then tells sitting from standing by itself.
 - **Right click** to pause or resume. Paused means the camera is off.
 - `headrise --help` lists the commands, including a live camera test.
 - `journalctl --user -u headrise` shows the numbers behind each look.
@@ -31,7 +33,18 @@ A card in the corner of the screen offers three short stretches after 30 minutes
 three slouches in an hour, or while Claude Code has been working for 15 seconds or more. A slouch
 that goes on counts again every 5 minutes. Ignore the card and it goes away; *Stretch now* under the
 bar icon starts one at once. Breaks are at least 20 minutes apart, and wait while you are away, on a
-call or in a full screen app. For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
+call or in a full screen app.
+
+The camera coaches four of the six stretches while you do them: the figure follows you, a pale shape
+shows where to go, and the time only runs while you are in position. It is on for those stretches
+only, no pictures are kept, and *Coaching on* at the top of the card turns it off. A front camera
+cannot judge the chin tuck and the shoulder squeeze, so a clock counts those down.
+
+The menu shows how much of today you were upright, the last seven days, and your breaks against a goal
+of four a day. A break counts once two stretches are done. Days with less than two hours at the desk do
+not end a streak.
+
+For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
 `~/.claude/settings.json` and asks first.
 
 ## History

@@ -1,12 +1,13 @@
 {
   "tooltip.hints": "Right click: pause or resume",
   "status.good": "Sitting well",
+  "status.good.standing": "Standing well",
   "status.checking": "Checking...",
   "status.slipped": "Time to sit up",
   "status.away": "Can't see you",
   "status.no-camera": "Camera busy or unplugged",
   "status.paused": "Paused, camera off",
-  "status.learning": "Learning how you sit: %1 of %2",
+  "status.learning": "Learning your posture: %1 of %2",
   "status.stretching": "Stretching",
   "status.off": "Not running",
   "status.starting": "Starting...",
@@ -24,7 +25,14 @@
   "action.pause": "Pause",
   "action.resume": "Resume",
   "action.start": "Start",
+  "progress.breaks": "%1 of %2 breaks today",
+  "progress.streak": ", %1-day streak",
+  "progress.upright": "Upright %1% of today",
+  "progress.upright.usual": "Upright %1% of today, usually %2%",
+  "progress.longest": "Longest upright: %1 min",
+  "progress.best": ". Best day: %1%",
+  "posture.sitting": "Sitting",
+  "posture.standing": "Standing",
   "action.learn": "Learn from the next 5 minutes",
-  "action.relearn": "Start learning again",
-  "action.save": "Save how I'm sitting now"
+  "action.save": "Save how I am right now"
 }
