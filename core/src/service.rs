@@ -1,42 +1,19 @@
-//! The monitor as it runs all day: glances, shows the glow, and takes orders from the bar icon.
-//! It talks to the bar through two small files in the runtime folder, which is emptied at logout.
-use crate::breaks::{self, Breaks, Show, Stretch};
-use crate::camera::Source;
-use crate::glow::{catch_stop, rest_unless, stopping, Glow};
-use crate::history::{random, History};
-use crate::monitor::{
-    advice, announce, describe, dir, fullscreen, glance, notify, save, saved, saved_path, Glance,
-    Monitor, Stance,
-};
+//! The monitor as it runs all day: glances, asks for the glow and the cards, and takes orders.
+use crate::breaks::{Breaks, AT_DESK};
+use crate::desktop::{Desktop, Order, Show, Source, Status};
+use crate::history::History;
+use crate::monitor::{advice, describe, glance, save, saved, Glance, Monitor, Stance};
+use crate::os::{kept, random};
 use crate::pose::Model;
 use crate::posture::{typical, Reading};
-use crate::progress::{Progress, Tally};
+use crate::progress::Tally;
 use crate::walks::{Walks, CLEAR};
-use std::path::PathBuf;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use std::{fs, process};
+use std::time::{Duration, Instant};
+use std::{fs, thread};
 
 /// Learning from work: this many clear glances, this many seconds apart (about 5 minutes).
 const LEARN_GLANCES: usize = 15;
 const LEARN_EVERY: u64 = 20;
-
-pub const ORDERS: [&str; 15] = [
-    "pause",
-    "resume",
-    "learn-work",
-    "learn-standing",
-    "save-now",
-    "save-standing",
-    "stretch",
-    "look-away",
-    "eyes-on",
-    "eyes-off",
-    "walk",
-    "walk-later",
-    "walk-skip",
-    "walks-on",
-    "walks-off",
-];
 
 /// No need to welcome you back from lunch.
 const WELCOME: u64 = 60 * 60;
@@ -46,11 +23,11 @@ const NO_EYES: &str = "no-eye-breaks";
 const NO_WALKS: &str = "no-walks";
 
 fn is_on(off: &str) -> Result<bool, String> {
-    Ok(!saved_path()?.with_file_name(off).exists())
+    Ok(!kept(off)?.exists())
 }
 
 fn switch(off: &str, on: bool) -> Result<bool, String> {
-    let path = saved_path()?.with_file_name(off);
+    let path = kept(off)?;
     if on {
         let _ = fs::remove_file(path);
     } else {
@@ -59,97 +36,49 @@ fn switch(off: &str, on: bool) -> Result<bool, String> {
     Ok(on)
 }
 
-fn status_path() -> Result<PathBuf, String> {
-    Ok(dir("XDG_RUNTIME_DIR", ".cache")?.join("headrise.json"))
+fn count(status: &mut Status, tally: &mut Tally, history: Option<&History>) {
+    match history.map(|h| h.progress(tally)) {
+        Some(Ok(progress)) => status.progress = progress,
+        Some(Err(e)) => eprintln!("could not read the history: {e}"),
+        None => {}
+    }
 }
 
-fn order_path() -> Result<PathBuf, String> {
-    Ok(dir("XDG_RUNTIME_DIR", ".cache")?.join("headrise.order"))
+/// For the times when nothing is planned.
+fn report(
+    desktop: &mut dyn Desktop,
+    status: &mut Status,
+    state: &'static str,
+    learned: usize,
+) -> Result<(), String> {
+    status.state = state;
+    status.advice = "";
+    status.learned = learned;
+    status.stretch_in = None;
+    status.walk_in = None;
+    desktop.report(status)
 }
 
-/// Replaces a file in one step, so a reader never sees half of it.
-fn put(path: &PathBuf, text: &str) -> Result<(), String> {
-    let new = path.with_extension("new");
-    fs::write(&new, text)
-        .and_then(|()| fs::rename(&new, path))
-        .map_err(|e| format!("{}: {e}", path.display()))
+fn notify(desktop: &dyn Desktop, text: &str) {
+    desktop.announce("Posture check", text);
 }
 
-/// The process id of a monitor that is running now.
-fn running() -> Option<u32> {
-    let status = fs::read_to_string(status_path().ok()?).ok()?;
-    let pid: u32 = status
-        .split("\"pid\":")
-        .nth(1)?
-        .split([',', '}'])
-        .next()?
-        .parse()
-        .ok()?;
-    let name = fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
-    (name.trim() == "headrise" && pid != process::id()).then_some(pid)
+/// One card at a time: a second one waits for its next turn.
+fn show(desktop: &mut dyn Desktop, showing: &mut Show, card: Show) -> Result<(), String> {
+    if !desktop.card_showing() {
+        *showing = card;
+        desktop.show_card(card)?;
+    }
+    Ok(())
 }
 
-/// Passes an order from the command line or the bar icon to the running monitor.
-pub fn order(word: &str) -> Result<(), String> {
-    running().ok_or("the monitor is not running")?;
-    put(&order_path()?, word)
-}
-
-fn take_order() -> Result<Option<String>, String> {
-    let path = order_path()?;
-    let Ok(word) = fs::read_to_string(&path) else {
-        return Ok(None);
-    };
-    let _ = fs::remove_file(&path);
-    Ok(Some(word.trim().to_string()))
-}
-
-/// What the bar icon shows. Never holds a picture.
-#[derive(Default)]
-struct Status {
-    tally: Tally,
-    progress: Progress,
-    stance: &'static str,
-    /// Eye breaks come by themselves.
-    eyes: bool,
-    /// And so do walks.
-    walks: bool,
-}
-
-impl Status {
-    fn count(&mut self, history: Option<&History>) {
-        match history.map(|h| h.progress(&mut self.tally)) {
-            Some(Ok(progress)) => self.progress = progress,
-            Some(Err(e)) => eprintln!("could not read the history: {e}"),
-            None => {}
+/// Sleeps, but wakes early for an order, to stop, or when `wake` says so.
+fn rest(desktop: &dyn Desktop, seconds: u64, wake: impl Fn() -> bool) {
+    for _ in 0..seconds.saturating_mul(5) {
+        if desktop.stopping() || desktop.order_waiting() || wake() {
+            return;
         }
-    }
-
-    fn report(&self, state: &str, advice: &str, learned: usize) -> Result<(), String> {
-        self.report_with(state, advice, learned, [None; 2])
-    }
-
-    /// `next` is the seconds until the next stretch and the next walk, if they are planned.
-    fn report_with(
-        &self,
-        state: &str,
-        advice: &str,
-        learned: usize,
-        next: [Option<u64>; 2],
-    ) -> Result<(), String> {
-        let pid = process::id();
-        // A time of day, so the bar can count down by itself. 0 means none.
-        let clock = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        let [stretch_at, walk_at] = next.map(|s| s.map_or(0, |s| clock + s));
-        let (progress, stance) = (self.progress.json(), self.stance);
-        let (eyes, walks) = (self.eyes, self.walks);
-        // Debug quoting is valid JSON here: every string is our own plain ASCII.
-        let json = format!(
-            "{{\"state\":{state:?},\"stance\":{stance:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"stretchAt\":{stretch_at},\"walkAt\":{walk_at},\"eyes\":{eyes},\"walksOn\":{walks},{progress},\"pid\":{pid}}}\n"
-        );
-        put(&status_path()?, &json)
+        thread::sleep(Duration::from_millis(200));
     }
 }
 
@@ -159,73 +88,85 @@ enum Mode {
     Paused,
 }
 
-pub fn run(source: &Source, model: &mut Model, every: u64) -> Result<(), String> {
-    if let Some(pid) = running() {
-        return Err(format!("the monitor is already running (process {pid})"));
-    }
-    catch_stop();
-    let _ = take_order();
-    let mut glow = Glow::default();
-    let result = work(source, model, every, &mut glow);
-    let _ = Status::default().report("off", "", 0);
+/// Until the desktop says to stop.
+pub fn run(
+    source: &dyn Source,
+    model: &mut Model,
+    every: u64,
+    desktop: &mut dyn Desktop,
+) -> Result<(), String> {
+    let result = work(source, model, every, desktop);
+    let mut off = Status {
+        learn_of: LEARN_GLANCES,
+        ..Status::default()
+    };
+    let _ = report(desktop, &mut off, "off", 0);
     result
 }
 
-fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Result<(), String> {
+fn work(
+    source: &dyn Source,
+    model: &mut Model,
+    every: u64,
+    desktop: &mut dyn Desktop,
+) -> Result<(), String> {
     let began = Instant::now();
-    let order_waiting = || order_path().is_ok_and(|p| p.exists());
     let mut monitor: Option<Monitor> = None;
     let mut breaks = Breaks::new(0);
-    let mut stretch = Stretch::default();
+    let mut showing = Show::default();
     // Looking back is a bonus: without it the monitor still does its job.
     let mut history = History::open()
         .map_err(|e| eprintln!("no history: {e}"))
         .ok();
-    let mut status = Status::default();
-    status.count(history.as_ref());
-    status.eyes = is_on(NO_EYES)?;
-    status.walks = is_on(NO_WALKS)?;
+    let mut tally = Tally::default();
+    let mut status = Status {
+        learn_of: LEARN_GLANCES,
+        eyes: is_on(NO_EYES)?,
+        walks: is_on(NO_WALKS)?,
+        ..Status::default()
+    };
+    count(&mut status, &mut tally, history.as_ref());
     let mut walks = Walks::default();
     let mut mode = Mode::Watching;
     println!("Glancing every {every}s for about 3s. Ctrl+C stops.");
-    while !stopping() {
+    while !desktop.stopping() {
         let mut save_now = None;
-        match take_order()?.as_deref() {
-            Some("pause") => mode = Mode::Paused,
-            Some("resume") => mode = Mode::Watching,
-            Some("learn-work") => mode = Mode::Learning(Stance::Sitting, Vec::new()),
-            Some("learn-standing") => mode = Mode::Learning(Stance::Standing, Vec::new()),
-            Some("save-now") => save_now = Some(Stance::Sitting),
-            Some("save-standing") => save_now = Some(Stance::Standing),
-            Some("look-away") => match stretch.start(Show::Eyes) {
+        match desktop.take_order()? {
+            Some(Order::Pause) => mode = Mode::Paused,
+            Some(Order::Resume) => mode = Mode::Watching,
+            Some(Order::LearnSitting) => mode = Mode::Learning(Stance::Sitting, Vec::new()),
+            Some(Order::LearnStanding) => mode = Mode::Learning(Stance::Standing, Vec::new()),
+            Some(Order::SaveSitting) => save_now = Some(Stance::Sitting),
+            Some(Order::SaveStanding) => save_now = Some(Stance::Standing),
+            Some(Order::LookAway) => match show(desktop, &mut showing, Show::Eyes) {
                 Ok(()) => breaks.eyes_rested(began.elapsed().as_secs()),
                 Err(e) => eprintln!("could not show the eye break: {e}"),
             },
-            Some("eyes-on") => status.eyes = switch(NO_EYES, true)?,
-            Some("eyes-off") => status.eyes = switch(NO_EYES, false)?,
-            Some("walks-on") => status.walks = switch(NO_WALKS, true)?,
-            Some("walks-off") => status.walks = switch(NO_WALKS, false)?,
-            Some("walk") => {
+            Some(Order::EyesOn) => status.eyes = switch(NO_EYES, true)?,
+            Some(Order::EyesOff) => status.eyes = switch(NO_EYES, false)?,
+            Some(Order::WalksOn) => status.walks = switch(NO_WALKS, true)?,
+            Some(Order::WalksOff) => status.walks = switch(NO_WALKS, false)?,
+            Some(Order::Walk) => {
                 let now = began.elapsed().as_secs();
-                match stretch.start(Show::Walk(walks.minutes(now))) {
+                match show(desktop, &mut showing, Show::Walk(walks.minutes(now))) {
                     Ok(()) => walks.shown(now),
                     Err(e) => eprintln!("could not show the walk: {e}"),
                 }
             }
-            Some("walk-later") => walks.later(began.elapsed().as_secs()),
-            Some("walk-skip") => walks.skip(began.elapsed().as_secs()),
-            Some("stretch") => match stretch.start(Show::Now) {
+            Some(Order::WalkLater) => walks.later(began.elapsed().as_secs()),
+            Some(Order::WalkSkip) => walks.skip(began.elapsed().as_secs()),
+            Some(Order::Stretch) => match show(desktop, &mut showing, Show::Now) {
                 Ok(()) => breaks.taken(began.elapsed().as_secs()),
                 Err(e) => eprintln!("could not show the stretch: {e}"),
             },
-            _ => {}
+            None => {}
         }
         walks.on = status.walks;
         if matches!(mode, Mode::Paused) && save_now.is_none() {
-            glow.set(false)?;
-            status.report("paused", "", 0)?;
+            desktop.glow(false)?;
+            report(desktop, &mut status, "paused", 0)?;
             println!("Paused.");
-            rest_unless(u64::MAX, order_waiting);
+            rest(desktop, u64::MAX, || false);
             continue;
         }
 
@@ -250,24 +191,24 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
         }
         if let Mode::Learning(stance, seen) = &mode {
             status.stance = stance.name();
-            glow.set(false)?;
-            status.report("learning", "", seen.len())?;
+            desktop.glow(false)?;
+            report(desktop, &mut status, "learning", seen.len())?;
         }
 
-        if save_now.is_none() && stretch.running() {
-            glow.set(false)?;
-            let state = match stretch.showing {
+        if save_now.is_none() && desktop.card_showing() {
+            desktop.glow(false)?;
+            let state = match showing {
                 Show::Eyes => "resting",
                 Show::Walk(_) => "walk",
                 _ => "stretching",
             };
-            status.report(state, "", 0)?;
-            rest_unless(2, order_waiting);
+            report(desktop, &mut status, state, 0)?;
+            rest(desktop, 2, || false);
             continue;
         }
 
         let seen = glance(source, model)?;
-        if stopping() {
+        if desktop.stopping() {
             break;
         }
         if let Some(stance) = save_now {
@@ -275,13 +216,19 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 Glance::Seen(r) => {
                     save(stance, r)?;
                     println!("Saved your {} posture.", stance.name());
-                    notify(match stance {
-                        Stance::Sitting => "Saved. I compare your sitting with this now.",
-                        Stance::Standing => "Saved. I compare your standing with this now.",
-                    });
+                    notify(
+                        desktop,
+                        match stance {
+                            Stance::Sitting => "Saved. I compare your sitting with this now.",
+                            Stance::Standing => "Saved. I compare your standing with this now.",
+                        },
+                    );
                     mode = Mode::Watching;
                 }
-                _ => notify("I could not see your eyes and both shoulders, so nothing was saved."),
+                _ => notify(
+                    desktop,
+                    "I could not see your eyes and both shoulders, so nothing was saved.",
+                ),
             }
             continue;
         }
@@ -303,7 +250,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                         save(*stance, &usual)?;
                     }
                     println!("Learned your usual {} posture.", stance.name());
-                    notify(match stance {
+                    notify(desktop, match stance {
                         Stance::Sitting => "I have learned how you usually sit. Watching from now on.",
                         Stance::Standing => {
                             "I have learned how you usually stand. I can tell the two apart by myself."
@@ -312,7 +259,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                     mode = Mode::Watching;
                     continue;
                 }
-                status.report("learning", "", all.len())?;
+                report(desktop, &mut status, "learning", all.len())?;
                 LEARN_EVERY.min(every)
             }
             (_, Some(monitor)) => {
@@ -342,7 +289,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                     breaks.looked(now, there, monitor.state);
                     if walks.on && away < WELCOME {
                         let text = format!("You were away for {} minutes.", away / 60);
-                        announce("Welcome back", &text);
+                        desktop.announce("Welcome back", &text);
                     }
                 }
                 let text = if slipped {
@@ -353,29 +300,35 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 let walk = walks.next(now);
                 // A walk takes the place of a stretch that would come at the same time.
                 let next = breaks.next(now).map(|at| match walk {
-                    Some(walk) if at + CLEAR > walk => walk + breaks::AT_DESK,
+                    Some(walk) if at + CLEAR > walk => walk + AT_DESK,
                     _ => at,
                 });
-                let next = [next, walk].map(|t| t.map(|at| at - now));
                 status.stance = monitor.stance.name();
-                status.count(history.as_ref());
-                status.report_with(monitor.state, text, 0, next)?;
-                let quiet = slipped && fullscreen();
+                count(&mut status, &mut tally, history.as_ref());
+                status.state = monitor.state;
+                status.advice = text;
+                status.learned = 0;
+                status.stretch_in = next.map(|at| at - now);
+                status.walk_in = walk.map(|at| at - now);
+                desktop.report(&status)?;
+                let quiet = slipped && desktop.fullscreen();
                 // "checking" leaves the glow as it is until the verdict is in.
                 if monitor.state != "checking" {
-                    if let Err(e) = glow.set(slipped && !quiet) {
+                    if let Err(e) = desktop.glow(slipped && !quiet) {
                         eprintln!("could not show the glow: {e}");
                     }
                 }
                 if due && !quiet {
                     println!("        NUDGE: {text}");
-                    notify(text);
+                    notify(desktop, text);
                     monitor.nudged(now);
                 }
                 if walks.due(now) {
-                    if !matches!(seen, Glance::Seen(_)) || fullscreen() {
+                    if !matches!(seen, Glance::Seen(_)) || desktop.fullscreen() {
                         walks.missed(now);
-                    } else if let Err(e) = stretch.start(Show::Walk(walks.minutes(now))) {
+                    } else if let Err(e) =
+                        show(desktop, &mut showing, Show::Walk(walks.minutes(now)))
+                    {
                         eprintln!("could not show the walk: {e}");
                         walks.missed(now);
                     } else {
@@ -386,11 +339,11 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                     }
                 } else if !walks.leaves_room(now) {
                     // The walk comes first.
-                } else if breaks.due(now, breaks::claude_for()) {
+                } else if breaks.due(now, desktop.agent_working()) {
                     // Only while you are there: a busy camera usually means a call.
-                    if !matches!(seen, Glance::Seen(_)) || fullscreen() {
+                    if !matches!(seen, Glance::Seen(_)) || desktop.fullscreen() {
                         breaks.missed(now);
-                    } else if let Err(e) = stretch.start(Show::Invite) {
+                    } else if let Err(e) = show(desktop, &mut showing, Show::Invite) {
                         eprintln!("could not show the stretch: {e}");
                         breaks.missed(now);
                     } else {
@@ -400,9 +353,9 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                         continue;
                     }
                 } else if status.eyes && breaks.eyes_due(now) {
-                    if !matches!(seen, Glance::Seen(_)) || fullscreen() {
+                    if !matches!(seen, Glance::Seen(_)) || desktop.fullscreen() {
                         breaks.eyes_missed(now);
-                    } else if let Err(e) = stretch.start(Show::Eyes) {
+                    } else if let Err(e) = show(desktop, &mut showing, Show::Eyes) {
                         eprintln!("could not show the eye break: {e}");
                         breaks.eyes_missed(now);
                     } else {
@@ -418,12 +371,9 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
         };
         // A break that falls due is worth waking early for; learning is not interrupted.
         let watching = matches!(mode, Mode::Watching);
-        rest_unless(wait, || {
-            order_waiting()
-                || (watching && {
-                    let now = began.elapsed().as_secs();
-                    walks.leaves_room(now) && breaks.due(now, breaks::claude_for())
-                })
+        rest(desktop, wait, || {
+            let now = began.elapsed().as_secs();
+            watching && walks.leaves_room(now) && breaks.due(now, desktop.agent_working())
         });
     }
     Ok(())

@@ -1,8 +1,18 @@
+[workspace]
+members = ["core"]
+
+[workspace.package]
+version = "1.9.0"
+edition = "2021"
+
 [package]
 name = "headrise"
-version = "1.9.0"
+version.workspace = true
 license-file = "LICENSE"
-edition = "2021"
+edition.workspace = true
+
+[dependencies]
+headrise-core = { path = "core" }
 
 [profile.release]
 debug = 1

@@ -1,14 +1,13 @@
 //! The posture monitor: learns how you want to sit, then glances through the camera now and then.
 //! The camera is off between glances, which also leaves it free for calls.
-use crate::camera::{Frames, Source};
+use crate::desktop::Source;
+use crate::os::kept;
 use crate::pose::Model;
 use crate::posture::{measure, median, problems, turned, Reading, RECOVERED};
 use crate::reach::{classify, Pose};
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::Duration;
-use std::{env, fs, thread};
+use std::fs;
+use std::path::PathBuf;
 
 /// Frames skipped while the camera adjusts its exposure (1 s).
 const WARM_UP: usize = 10;
@@ -34,8 +33,8 @@ pub enum Glance {
     NoCamera,
 }
 
-pub fn glance(source: &Source, model: &mut Model) -> Result<Glance, String> {
-    let mut frames = Frames::open(source)?;
+pub fn glance(source: &dyn Source, model: &mut Model) -> Result<Glance, String> {
+    let mut frames = source.open()?;
     let mut good = VecDeque::new();
     let mut n = 0;
     while n < WARM_UP + LOOK {
@@ -195,89 +194,10 @@ pub fn advice(why: &[&str], stance: Stance) -> &'static str {
     }
 }
 
-pub fn fullscreen() -> bool {
-    let out = Command::new("hyprctl")
-        .args(["activewindow", "-j"])
-        .output();
-    out.is_ok_and(|o| {
-        let text = String::from_utf8_lossy(&o.stdout).into_owned();
-        // 1 is only maximised; 2 and 3 are real full screen.
-        ["\"fullscreen\": 2", "\"fullscreen\": 3"]
-            .iter()
-            .any(|s| text.contains(s))
-    })
-}
-
-/// The name of the screen in use.
-pub fn screen() -> Option<String> {
-    let out = Command::new("hyprctl")
-        .args(["activeworkspace", "-j"])
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    let name = text.split("\"monitor\": \"").nth(1)?.split('"').next()?;
-    Some(name.to_string())
-}
-
-pub fn notify(text: &str) {
-    announce("Posture check", text);
-}
-
-pub fn announce(title: &str, text: &str) {
-    let sent = Command::new("omarchy")
-        .args([
-            "notification",
-            "send",
-            "--app-name",
-            "Headrise",
-            "-t",
-            "8000",
-            title,
-            text,
-        ])
-        .status();
-    if !sent.is_ok_and(|s| s.success()) {
-        eprintln!("could not show a notification");
-    }
-}
-
-pub fn dir(var: &str, fallback: &str) -> Result<PathBuf, String> {
-    match env::var_os(var).filter(|v| !v.is_empty()) {
-        Some(v) => Ok(v.into()),
-        None => Ok(Path::new(&env::var_os("HOME").ok_or("HOME is not set")?).join(fallback)),
-    }
-}
-
-pub fn saved_path() -> Result<PathBuf, String> {
-    Ok(dir("XDG_STATE_HOME", ".local/state")?.join("headrise/posture"))
-}
-
-pub fn learn(source: &Source, model: &mut Model) -> Result<(), String> {
-    if matches!(source, Source::Camera(_)) {
-        println!("Sit the way you want to sit, looking at your screen, arms down.");
-        for n in (1..=5).rev() {
-            println!("Camera on in {n}...");
-            thread::sleep(Duration::from_secs(1));
-        }
-    }
-    let reading = match glance(source, model)? {
-        Glance::Seen(r) => r,
-        Glance::Away => return Err("I could not see your eyes and both shoulders. Move back or tilt the camera, then try again".into()),
-        Glance::NoCamera => return Err("no picture arrived (is another app using the camera?)".into()),
-    };
-    save(Stance::Sitting, &reading)?;
-    println!(
-        "Saved your posture (six numbers, no picture) to {}",
-        saved_path()?.display()
-    );
-    Ok(())
-}
-
-fn path_for(stance: Stance) -> Result<PathBuf, String> {
-    let sitting = saved_path()?;
-    Ok(match stance {
-        Stance::Sitting => sitting,
-        Stance::Standing => sitting.with_file_name("posture-standing"),
+pub fn path_for(stance: Stance) -> Result<PathBuf, String> {
+    kept(match stance {
+        Stance::Sitting => "posture",
+        Stance::Standing => "posture-standing",
     })
 }
 
@@ -313,24 +233,6 @@ pub fn describe(seconds: u64, monitor: &Monitor, seen: &Glance) -> String {
         monitor.state,
         monitor.why.join(", ")
     )
-}
-
-/// Runs the monitor over video files, one per glance, without waiting.
-pub fn replay(sources: &[Source], model: &mut Model, every: u64) -> Result<(), String> {
-    let mut monitor = Monitor::new(saved()?, every)
-        .ok_or("no saved posture yet: run \"headrise learn\" first")?;
-    let mut now = 0;
-    for source in sources {
-        let seen = glance(source, model)?;
-        let (wait, due) = monitor.update(now, &seen);
-        println!("{}", describe(now, &monitor, &seen));
-        if due {
-            println!("        NUDGE: {}", advice(&monitor.why, monitor.stance));
-            monitor.nudged(now);
-        }
-        now += wait;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

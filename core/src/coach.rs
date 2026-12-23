@@ -1,16 +1,42 @@
-//! Leads a stretch break together with the card on the screen, which starts this program and talks
-//! to it line by line. The camera is on only during a stretch that it can judge.
+//! Leads a stretch break together with the card on the screen: the card asks, and this answers with
+//! what it sees. The camera is on only during a stretch that it can judge.
 //! No picture is kept: only how each stretch went is saved.
-use crate::camera::{Frames, Source, FPS};
-use crate::history::{random, History};
-use crate::monitor::saved_path;
+use crate::desktop::{Frames, Source, FPS};
+use crate::history::History;
+use crate::os::{kept, random};
 use crate::pose::Model;
-use crate::progress::Tally;
+use crate::progress::{Progress, Tally};
 use crate::technique::{Judge, Kind, Quality, Shown};
-use std::io::{stdin, stdout, BufRead, Write};
+use std::fs;
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use std::{fs, thread};
+use std::sync::mpsc::{Receiver, TryRecvError};
+
+/// What the card asks for. Stretches go by their names.
+pub enum Ask {
+    Start(String),
+    /// The card counted this one down by itself.
+    Finished(String),
+    Skip,
+    Camera(bool),
+    End,
+}
+
+/// What the card gets to hear.
+pub enum Say {
+    /// How you are doing, at the start and once the break is `over`.
+    Summary {
+        camera: bool,
+        over: bool,
+        praise: &'static str,
+        progress: Progress,
+    },
+    /// The camera is no help for this one: count it down.
+    Clock,
+    Live(Shown),
+}
+
+/// Fails once the card is gone, which ends the coaching.
+pub type Tell<'a> = &'a mut dyn FnMut(Say) -> Result<(), String>;
 
 /// Frames skipped while the camera adjusts its exposure.
 const WARM_UP: u32 = FPS / 2;
@@ -19,34 +45,15 @@ const BETTER: f32 = 0.8;
 
 /// Coaching is on unless this file exists.
 fn off_switch() -> Result<PathBuf, String> {
-    Ok(saved_path()?.with_file_name("no-coaching"))
-}
-
-/// Fails once the card is gone, which ends the program.
-fn say(line: &str) -> Result<(), String> {
-    writeln!(stdout(), "{{{line}}}")
-        .and_then(|()| stdout().flush())
-        .map_err(|e| e.to_string())
-}
-
-fn listen() -> Receiver<String> {
-    let (send, receive) = channel();
-    thread::spawn(move || {
-        for line in stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            if send.send(line).is_err() {
-                break;
-            }
-        }
-    });
-    receive
+    kept("no-coaching")
 }
 
 struct Coach<'a> {
-    source: &'a Source,
+    source: &'a dyn Source,
+    tell: Tell<'a>,
     load: fn() -> Result<Model, String>,
     model: Option<Model>,
-    frames: Option<Frames>,
+    frames: Option<Box<dyn Frames>>,
     judge: Option<(String, Kind, Judge)>,
     camera: bool,
     /// The camera is busy or unplugged, which is not your fault.
@@ -56,10 +63,15 @@ struct Coach<'a> {
     praise: &'static str,
 }
 
-pub fn run(source: &Source, load: fn() -> Result<Model, String>) -> Result<(), String> {
-    let orders = listen();
+pub fn run(
+    source: &dyn Source,
+    load: fn() -> Result<Model, String>,
+    asked: &Receiver<Ask>,
+    tell: Tell,
+) -> Result<(), String> {
     let mut coach = Coach {
         source,
+        tell,
         load,
         model: None,
         frames: None,
@@ -74,45 +86,43 @@ pub fn run(source: &Source, load: fn() -> Result<Model, String>) -> Result<(), S
     };
     coach.sum_up(false)?;
     loop {
-        let order = if coach.judge.is_some() {
-            match orders.try_recv() {
-                Ok(order) => Some(order),
+        let ask = if coach.judge.is_some() {
+            match asked.try_recv() {
+                Ok(ask) => Some(ask),
                 Err(TryRecvError::Empty) => None,
                 Err(TryRecvError::Disconnected) => return Ok(()),
             }
         } else {
-            match orders.recv() {
-                Ok(order) => Some(order),
+            match asked.recv() {
+                Ok(ask) => Some(ask),
                 Err(_) => return Ok(()),
             }
         };
-        match order {
+        match ask {
             None => coach.look()?,
-            Some(order) if order == "end" => return coach.sum_up(true),
-            Some(order) => coach.obey(&order)?,
+            Some(Ask::End) => return coach.sum_up(true),
+            Some(ask) => coach.obey(ask)?,
         }
     }
 }
 
 impl Coach<'_> {
-    fn obey(&mut self, order: &str) -> Result<(), String> {
-        let (word, name) = order.split_once(' ').unwrap_or((order, ""));
-        match word {
-            "start" => match Kind::from_name(name) {
+    fn obey(&mut self, ask: Ask) -> Result<(), String> {
+        match ask {
+            Ask::Start(name) => match Kind::from_name(&name) {
                 Some(kind) if self.camera && self.open() => {
-                    self.judge = Some((name.to_string(), kind, Judge::new(kind)));
+                    self.judge = Some((name, kind, Judge::new(kind)));
                 }
                 _ => self.leave_it_to_the_clock()?,
             },
-            // The card counted this one down by itself.
-            "finished" => {
-                let missed = Kind::from_name(name).is_some_and(Kind::plain_to_see)
+            Ask::Finished(name) => {
+                let missed = Kind::from_name(&name).is_some_and(Kind::plain_to_see)
                     && self.camera
                     && !self.blind;
-                self.save(name, missed.then_some(false), None);
+                self.save(&name, missed.then_some(false), None);
             }
-            "camera" => {
-                self.camera = name == "on";
+            Ask::Camera(on) => {
+                self.camera = on;
                 let switch = off_switch()?;
                 let _ = if self.camera {
                     fs::remove_file(switch)
@@ -124,8 +134,7 @@ impl Coach<'_> {
                     self.frames = None;
                 }
             }
-            // "skip"
-            _ => self.judge = None,
+            Ask::Skip | Ask::End => self.judge = None,
         }
         Ok(())
     }
@@ -133,7 +142,7 @@ impl Coach<'_> {
     fn leave_it_to_the_clock(&mut self) -> Result<(), String> {
         self.judge = None;
         self.frames = None;
-        say("\"guided\":true")
+        (self.tell)(Say::Clock)
     }
 
     /// Turns the camera on. False if it is busy or missing.
@@ -141,11 +150,11 @@ impl Coach<'_> {
         if self.frames.is_some() {
             return true;
         }
-        let mut start = || -> Result<Frames, String> {
+        let mut start = || -> Result<Box<dyn Frames>, String> {
             if self.model.is_none() {
                 self.model = Some((self.load)()?);
             }
-            let mut frames = Frames::open(self.source)?;
+            let mut frames = self.source.open()?;
             for _ in 0..WARM_UP {
                 frames.next()?.ok_or("no picture arrived")?;
             }
@@ -183,7 +192,7 @@ impl Coach<'_> {
             self.praise_for(&name, quality);
             self.save(&name, Some(true), Some(quality));
         }
-        tell(&s)?;
+        (self.tell)(Say::Live(s))?;
         if s.lost && !s.done {
             return self.leave_it_to_the_clock();
         }
@@ -221,18 +230,11 @@ impl Coach<'_> {
             .as_ref()
             .and_then(|h| h.progress(&mut Tally::default()).ok())
             .unwrap_or_default();
-        say(&format!(
-            "\"camera\":{},\"over\":{over},\"praise\":{:?},{}",
-            self.camera,
-            self.praise,
-            progress.json()
-        ))
+        (self.tell)(Say::Summary {
+            camera: self.camera,
+            over,
+            praise: self.praise,
+            progress,
+        })
     }
-}
-
-fn tell(s: &Shown) -> Result<(), String> {
-    say(&format!(
-        "\"live\":true,\"seen\":{},\"pose\":{:.3},\"good\":{},\"right\":{},\"tip\":{:?},\"progress\":{:.3},\"left\":{},\"times\":{},\"done\":{}",
-        s.seen, s.pose, s.good, s.right, s.tip, s.progress, s.left, s.times, s.done
-    ))
 }

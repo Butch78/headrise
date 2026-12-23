@@ -1,21 +1,17 @@
 //! Watches posture through the webcam, and tests what the camera can see.
 mod assets;
-mod breaks;
+mod by_hand;
 mod camera;
-mod coach;
+mod card;
 mod glow;
-mod history;
-mod monitor;
-mod pose;
-mod posture;
-mod progress;
-mod reach;
-mod service;
-mod technique;
-mod walks;
+mod json;
+mod omarchy;
 
-use camera::{Frames, Source, FPS};
-use reach::{classify, Counter, Event, Pose};
+use camera::Source;
+use headrise_core::desktop::{Desktop as _, Source as _, FPS};
+use headrise_core::reach::{classify, Counter, Event, Pose};
+use headrise_core::{pose, posture, service};
+use omarchy::Omarchy;
 use std::io::{stdout, IsTerminal, Write};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -68,11 +64,11 @@ fn run() -> Result<bool, String> {
         return glow::demo().map(|()| true);
     }
     if command == "claude-start" || command == "claude-stop" {
-        breaks::claude(command == "claude-start");
+        omarchy::claude(command == "claude-start");
         return Ok(true);
     }
-    if service::ORDERS.contains(&command.as_str()) {
-        return service::order(&command).map(|()| true);
+    if omarchy::is_order(&command) {
+        return omarchy::order(&command).map(|()| true);
     }
     // Started by the stretch card, never by hand. The file is for trying it on a video.
     if command == "coach" {
@@ -80,7 +76,7 @@ fn run() -> Result<bool, String> {
             Some(video) => Source::File(video),
             None => Source::Camera("/dev/video0".into()),
         };
-        return coach::run(&source, load_model).map(|()| true);
+        return card::coach(&source, load_model).map(|()| true);
     }
     if command == "learn" || command == "watch" {
         return posture_command(&command);
@@ -122,7 +118,7 @@ fn run() -> Result<bool, String> {
         );
     }
     let tty = stdout().is_terminal();
-    let mut frames = Frames::open(&source)?;
+    let mut frames = source.open()?;
     let mut counter = Counter::default();
     let mut posture = posture::Watcher::default();
     // Leaves time to settle after pressing Enter.
@@ -229,9 +225,18 @@ fn posture_command(command: &str) -> Result<bool, String> {
     }
     let mut model = load_model()?;
     match command {
-        "learn" => monitor::learn(&files[0], &mut model)?,
-        _ if matches!(files[0], Source::File(_)) => monitor::replay(&files, &mut model, every)?,
-        _ => service::run(&files[0], &mut model, every)?,
+        "learn" => by_hand::learn(&files[0], &mut model)?,
+        _ if matches!(files[0], Source::File(_)) => by_hand::replay(&files, &mut model, every)?,
+        _ => {
+            if let Some(pid) = omarchy::running() {
+                return Err(format!("the monitor is already running (process {pid})"));
+            }
+            glow::catch_stop();
+            let mut desktop = Omarchy::default();
+            // One left from before is not for this monitor.
+            let _ = desktop.take_order();
+            service::run(&files[0], &mut model, every, &mut desktop)?
+        }
     }
     Ok(true)
 }

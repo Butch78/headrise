@@ -1,15 +1,13 @@
 //! Keeps the result of each check in a small SQLite file, so there is something to look back on.
 //! Rows carry the device and a random id, so histories from several devices can be put together.
-use crate::monitor::{saved_path, Glance};
+use crate::monitor::Glance;
+use crate::os::{c_path, host_name, kept, private_file, random};
 use crate::posture::Reading;
 use crate::progress::{Progress, Tally};
 use crate::technique::Quality;
 use std::collections::BTreeMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use std::fs::{self, File, OpenOptions};
-use std::io::Read;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
 use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -72,7 +70,7 @@ impl Drop for Db {
 
 impl Db {
     fn open(path: &Path) -> Result<Self, String> {
-        let name = CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+        let name = c_path(path)?;
         let mut db = Self(null_mut());
         let ok = unsafe { sqlite3_open(name.as_ptr(), &mut db.0) } == 0;
         if !ok {
@@ -145,14 +143,6 @@ impl Db {
     }
 }
 
-pub fn random(bytes: usize) -> Result<String, String> {
-    let mut raw = vec![0; bytes];
-    File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut raw))
-        .map_err(|e| e.to_string())?;
-    Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
-}
-
 /// SQL for the number of the local day. Julian days begin at noon, hence the half.
 fn day(time: &str) -> String {
     format!("CAST(julianday({time}, 'localtime') + 0.5 AS INTEGER)")
@@ -179,7 +169,7 @@ pub struct History {
 
 impl History {
     pub fn open() -> Result<Self, String> {
-        let path = saved_path()?.with_file_name("history.db");
+        let path = kept("history.db")?;
         Self::at(&path).map_err(|e| format!("{}: {e}", path.display()))
     }
 
@@ -188,20 +178,14 @@ impl History {
             fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         }
         // When you are at your desk is nobody else's business. SQLite copies this to its side files.
-        OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .open(path)
-            .map_err(|e| e.to_string())?;
+        private_file(path)?;
         let db = Db::open(path)?;
         db.script(TABLES)?;
         let device = match db.run("SELECT name FROM device", &[])? {
             Some(name) => name,
             None => {
                 // Many machines share a host name, so add something of our own.
-                let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
-                let name = format!("{}-{}", host.trim(), random(3)?);
+                let name = format!("{}-{}", host_name(), random(3)?);
                 db.run("INSERT INTO device VALUES (?)", &[Value::Text(&name)])?;
                 name
             }

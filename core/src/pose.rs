@@ -1,5 +1,5 @@
 //! Runs the MoveNet pose model on one frame.
-use crate::camera::{HEIGHT, WIDTH};
+use crate::desktop::{HEIGHT, WIDTH};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 
 const SIDE: usize = 192;

@@ -1,10 +1,8 @@
 //! Reads frames from the webcam (or a video file) through ffmpeg. Nothing is written to disk.
+use headrise_core::desktop::{self, FPS, HEIGHT, WIDTH};
 use std::io::{ErrorKind, Read};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
-pub const FPS: u32 = 10;
-pub const WIDTH: usize = 960;
-pub const HEIGHT: usize = 720;
 const FRAME_BYTES: usize = WIDTH * HEIGHT * 3;
 
 pub enum Source {
@@ -12,14 +10,20 @@ pub enum Source {
     File(String),
 }
 
-pub struct Frames {
+impl desktop::Source for Source {
+    fn open(&self) -> Result<Box<dyn desktop::Frames>, String> {
+        Ok(Box::new(Frames::open(self)?))
+    }
+}
+
+struct Frames {
     ffmpeg: Child,
     pipe: ChildStdout,
     buf: Vec<u8>,
 }
 
 impl Frames {
-    pub fn open(source: &Source) -> Result<Self, String> {
+    fn open(source: &Source) -> Result<Self, String> {
         let mut cmd = Command::new("ffmpeg");
         // Webcams often send a few damaged frames as they start, and ffmpeg reports each one.
         let level = if matches!(source, Source::Camera(_)) {
@@ -67,9 +71,10 @@ impl Frames {
             buf: vec![0; FRAME_BYTES],
         })
     }
+}
 
-    /// The next frame, or None when the video ends or the camera stops.
-    pub fn next(&mut self) -> Result<Option<&[u8]>, String> {
+impl desktop::Frames for Frames {
+    fn next(&mut self) -> Result<Option<&[u8]>, String> {
         match self.pipe.read_exact(&mut self.buf) {
             Ok(()) => Ok(Some(&self.buf)),
             Err(e) if e.kind() == ErrorKind::UnexpectedEof => Ok(None),

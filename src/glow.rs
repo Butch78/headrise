@@ -33,21 +33,6 @@ pub fn stopping() -> bool {
     STOP.load(Ordering::Relaxed)
 }
 
-/// Sleeps, but wakes early when asked to stop.
-pub fn rest(seconds: u64) {
-    rest_unless(seconds, || false);
-}
-
-/// Sleeps, but wakes early when asked to stop or when `wake` says so.
-pub fn rest_unless(seconds: u64, wake: impl Fn() -> bool) {
-    for _ in 0..seconds.saturating_mul(5) {
-        if stopping() || wake() {
-            return;
-        }
-        thread::sleep(Duration::from_millis(200));
-    }
-}
-
 /// A Quickshell program that is not started yet.
 pub fn quickshell(file: &Path) -> Command {
     let mut command = Command::new("quickshell");
@@ -122,7 +107,11 @@ pub fn demo() -> Result<(), String> {
     println!("Glow around the screen for 10 seconds. You can keep clicking and typing.");
     let mut glow = Glow::default();
     glow.set(true)?;
-    rest(10);
+    for _ in 0..50 {
+        if !stopping() {
+            thread::sleep(Duration::from_millis(200));
+        }
+    }
     if !stopping() && !glow.window.running() {
         return Err(format!(
             "the glow did not stay up. To see why, run: quickshell -p {}",

@@ -1,6 +1,6 @@
 //! Judges a stretch from the tracked points, one frame at a time: whether you are in it, how far,
 //! and the one thing most worth correcting. Lengths are in shoulder widths, angles in degrees.
-use crate::camera::FPS;
+use crate::desktop::FPS;
 use crate::pose::{Body, Point};
 
 const SEEN: f32 = 0.3;

@@ -1,10 +1,4 @@
-//! Decides when a stretch break is due, and shows it. The card is a small Quickshell program
-//! (stretch/shell.qml) that closes itself when the break is over.
-use crate::assets;
-use crate::glow::{quickshell, Window};
-use crate::monitor::{dir, screen};
-use std::fs;
-use std::path::PathBuf;
+//! Decides when a stretch break or a rest for the eyes is due.
 
 /// Claude must have been working this long, so quick prompts never bring a break.
 const CLAUDE_FOR: u64 = 15;
@@ -128,72 +122,6 @@ impl Breaks {
 
     pub fn missed(&mut self, now: u64) {
         self.not_before = now + RETRY;
-    }
-}
-
-fn claude_path() -> Result<PathBuf, String> {
-    Ok(dir("XDG_RUNTIME_DIR", ".cache")?.join("headrise.claude"))
-}
-
-/// Called by Claude Code's hooks. Never fails: a hook that fails can hold up a prompt.
-pub fn claude(working: bool) {
-    if let Ok(path) = claude_path() {
-        let _ = if working {
-            fs::write(path, "")
-        } else {
-            fs::remove_file(path)
-        };
-    }
-}
-
-/// How long Claude has been working on the latest prompt.
-pub fn claude_for() -> Option<u64> {
-    let started = fs::metadata(claude_path().ok()?).ok()?.modified().ok()?;
-    Some(started.elapsed().ok()?.as_secs())
-}
-
-/// Which card to show.
-#[derive(Clone, Copy, Default, PartialEq)]
-pub enum Show {
-    #[default]
-    Invite,
-    /// The stretches at once, without an invitation.
-    Now,
-    /// A rest for the eyes.
-    Eyes,
-    /// A walk, after this many minutes at the desk.
-    Walk(u64),
-}
-
-/// The card on the screen. Taken down when dropped.
-#[derive(Default)]
-pub struct Stretch {
-    card: Window,
-    pub showing: Show,
-}
-
-impl Stretch {
-    /// True from the invitation until the card is gone.
-    pub fn running(&mut self) -> bool {
-        self.card.running()
-    }
-
-    pub fn start(&mut self, show: Show) -> Result<(), String> {
-        if self.running() {
-            return Ok(());
-        }
-        let mut command = quickshell(&assets::stretch());
-        let flag = |on: bool| if on { "1" } else { "0" };
-        command.env("HEADRISE_NOW", flag(show == Show::Now));
-        command.env("HEADRISE_EYES", flag(show == Show::Eyes));
-        if let Show::Walk(minutes) = show {
-            command.env("HEADRISE_WALK", minutes.to_string());
-        }
-        self.showing = show;
-        command.env("HEADRISE_SCREEN", screen().unwrap_or_default());
-        let program = std::env::current_exe().map_err(|e| e.to_string())?;
-        command.env("HEADRISE_PROGRAM", program);
-        self.card.open(command)
     }
 }
 

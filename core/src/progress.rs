@@ -128,25 +128,6 @@ pub struct Progress {
     pub walks: u32,
 }
 
-impl Progress {
-    /// The fields of a JSON object, without its braces. -1 stands for not known.
-    pub fn json(&self) -> String {
-        let n = |v: Option<u32>| v.map_or(-1, i64::from);
-        let week: Vec<String> = self.week.iter().map(|d| n(*d).to_string()).collect();
-        format!(
-            "\"upright\":{},\"usual\":{},\"week\":[{}],\"longest\":{},\"best\":{},\"breaks\":{},\"goal\":{GOAL},\"streak\":{},\"walks\":{}",
-            n(self.upright),
-            n(self.usual),
-            week.join(","),
-            self.longest,
-            n(self.best),
-            self.breaks,
-            self.streak,
-            self.walks
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

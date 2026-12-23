@@ -86,6 +86,17 @@ secrets of the repository. `site/publish.sh` does the same by hand, and `site/pu
 it down. In a fork, change the `name` in `site/alchemy.run.ts` and the address in
 `.github/workflows/site.yml` first.
 
+## How it is built
+
+- `core/` is everything that is the same on every system: finding you in the picture, judging posture
+  and stretches, timing the breaks, the history. `core/src/desktop.rs` lists what it needs from the
+  system it runs on.
+- `src/` is Headrise for Omarchy. It gives the core a camera (ffmpeg), the glow and the cards
+  (Quickshell, in `glow/` and `stretch/`), notifications and the bar icon (`plugin/`).
+
+Another system needs its own version of `src/`, and a few functions in `core/src/os.rs` that only
+know Unix so far. `cargo test --workspace` runs the tests of both.
+
 ## Limits
 
 One front camera sees your head and shoulders, not your back. It compares you with the posture you
