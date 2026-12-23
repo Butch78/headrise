@@ -1,0 +1,231 @@
+//! Watches posture through the webcam, and tests what the camera can see.
+mod assets;
+mod camera;
+mod glow;
+mod monitor;
+mod pose;
+mod posture;
+mod reach;
+mod service;
+
+use camera::{Frames, Source, FPS};
+use reach::{classify, Counter, Event, Pose};
+use std::io::{stdout, IsTerminal, Write};
+use std::process::ExitCode;
+use std::time::Instant;
+
+const HELP: &str = "\
+Usage:
+  desk-stretch learn            save how you are sitting, after a countdown
+  desk-stretch watch [--every N]  glance every N seconds (default 60) and nudge you when it slips
+  desk-stretch learn-work       learn how you usually sit from about 5 minutes of work
+  desk-stretch save-now         save how you are sitting right now
+  desk-stretch pause | resume   camera off, and on again
+  desk-stretch glow             show the posture glow for 10 seconds
+  desk-stretch [test options]   live camera test
+
+learn-work, save-now, pause and resume talk to a monitor that is already running.
+
+learn and watch take --device and --file. watch takes --file more than once: one video per glance.
+
+Test options: [--seconds N] [--device /dev/videoN] [--file VIDEO] [--posture] [--points]
+
+  --seconds N   stop after N seconds (default 30)
+  --device DEV  webcam to use (default /dev/video0)
+  --file VIDEO  read a video instead of the webcam
+  --posture     also learn how you sit at the start, and say when that slips
+  --points      print the tracked points for every frame
+
+The test exits with 0 if it saw a reach, 1 if not, 2 on an error.";
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(e) => {
+            eprintln!("desk-stretch: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run() -> Result<bool, String> {
+    let command = std::env::args().nth(1).unwrap_or_default();
+    if command == "glow" {
+        return glow::demo().map(|()| true);
+    }
+    if service::ORDERS.contains(&command.as_str()) {
+        return service::order(&command).map(|()| true);
+    }
+    if command == "learn" || command == "watch" {
+        return posture_command(&command);
+    }
+    let mut source = Source::Camera("/dev/video0".into());
+    let (mut seconds, mut points, mut watch) = (30u32, false, false);
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        let mut value = || args.next().ok_or(format!("{arg} needs a value"));
+        match arg.as_str() {
+            "--seconds" => {
+                seconds = value()?
+                    .parse()
+                    .map_err(|_| "--seconds needs a whole number")?
+            }
+            "--device" => source = Source::Camera(value()?),
+            "--file" => source = Source::File(value()?),
+            "--posture" => watch = true,
+            "--points" => points = true,
+            "-h" | "--help" => {
+                println!("{HELP}");
+                return Ok(true);
+            }
+            _ => return Err(format!("unknown option {arg}\n{HELP}")),
+        }
+    }
+
+    let mut model = load_model()?;
+    let live = matches!(source, Source::Camera(_));
+    if live {
+        println!("Camera on for {seconds}s. Sit so your head and shoulders show.");
+        println!(
+            "{}",
+            if watch {
+                "Sit tall, the way you want to sit, and hold still until I say so."
+            } else {
+                "Then reach both arms overhead."
+            }
+        );
+    }
+    let tty = stdout().is_terminal();
+    let mut frames = Frames::open(&source)?;
+    let mut counter = Counter::default();
+    let mut posture = posture::Watcher::default();
+    // Leaves time to settle after pressing Enter.
+    let settle = if live { 2 * FPS } else { 0 };
+    let (mut n, mut spent) = (0u32, 0f64);
+    let mut last = None;
+    while n < seconds.saturating_mul(FPS) {
+        let Some(rgb) = frames.next()? else { break };
+        let start = Instant::now();
+        let body = model.run(rgb)?;
+        spent += start.elapsed().as_secs_f64();
+        n += 1;
+        let time = f64::from(n) / f64::from(FPS);
+        let pose = classify(&body);
+        if points {
+            let list: Vec<String> = body[..11]
+                .iter()
+                .map(|p| format!("{:.2},{:.2}({:.1})", p.x, p.y, p.score))
+                .collect();
+            println!("{time:6.1}s {pose:?} {}", list.join(" "));
+        } else if tty {
+            print!("\r\x1b[K{time:5.1}s  {}", describe(pose));
+            let _ = stdout().flush();
+        } else if last != Some(pose) {
+            println!("{time:5.1}s  {}", describe(pose));
+        }
+        last = Some(pose);
+        if let Some(event) = counter.update(pose) {
+            report(&event, counter.reaches, tty);
+        }
+        if watch && pose == Pose::Down && n > settle {
+            let close = model.zoom(rgb, &body)?;
+            if let Some(event) = close.and_then(|b| posture.update(&b)) {
+                if tty {
+                    print!("\r\x1b[K");
+                }
+                match event {
+                    posture::Event::Learned => {
+                        println!("{time:5.1}s  Got your posture. Now slouch, lean, or carry on.")
+                    }
+                    posture::Event::Slipped(why) => {
+                        println!("{time:5.1}s  POSTURE: {}", why.join(", "))
+                    }
+                    posture::Event::Recovered => {
+                        println!("{time:5.1}s  Posture is back to where you started.")
+                    }
+                }
+            }
+        }
+    }
+    drop(frames);
+    if let Some(event) = counter.finish() {
+        report(&event, counter.reaches, tty);
+    }
+    if n == 0 {
+        return Err("no picture arrived (is another app using the camera?)".into());
+    }
+    if tty {
+        print!("\r\x1b[K");
+    }
+    if live {
+        println!("Camera off.");
+    }
+    if watch && !posture.learned() {
+        println!(
+            "I never got a steady view of your eyes and shoulders, so posture was not checked."
+        );
+    }
+    println!(
+        "Saw {} overhead reach(es) in {:.1}s of video. Model time: {:.1} ms per frame.",
+        counter.reaches,
+        f64::from(n) / f64::from(FPS),
+        spent * 1000.0 / f64::from(n)
+    );
+    Ok(counter.reaches > 0)
+}
+
+fn load_model() -> Result<pose::Model, String> {
+    let path = assets::model();
+    pose::Model::load(&path.to_string_lossy())
+        .map_err(|e| format!("could not load the pose model: {e}"))
+}
+
+fn posture_command(command: &str) -> Result<bool, String> {
+    let (mut device, mut files, mut every) = ("/dev/video0".to_string(), Vec::new(), 60u64);
+    let mut args = std::env::args().skip(2);
+    while let Some(arg) = args.next() {
+        let mut value = || args.next().ok_or(format!("{arg} needs a value"));
+        match arg.as_str() {
+            "--device" => device = value()?,
+            "--file" => files.push(Source::File(value()?)),
+            "--every" if command == "watch" => {
+                every = value()?
+                    .parse()
+                    .ok()
+                    .filter(|n| *n >= 5)
+                    .ok_or("--every needs 5 or more seconds")?
+            }
+            _ => return Err(format!("unknown option {arg}\n{HELP}")),
+        }
+    }
+    if files.is_empty() {
+        files.push(Source::Camera(device));
+    }
+    let mut model = load_model()?;
+    match command {
+        "learn" => monitor::learn(&files[0], &mut model)?,
+        _ if matches!(files[0], Source::File(_)) => monitor::replay(&files, &mut model, every)?,
+        _ => service::run(&files[0], &mut model, every)?,
+    }
+    Ok(true)
+}
+
+fn describe(pose: Pose) -> &'static str {
+    match pose {
+        Pose::NotVisible => "I can't see your head and shoulders",
+        Pose::Down => "arms down",
+        Pose::OneArm => "one arm up",
+        Pose::BothArms => "both arms up",
+    }
+}
+
+fn report(event: &Event, count: u32, tty: bool) {
+    if tty {
+        print!("\r\x1b[K");
+    }
+    match event {
+        Event::Started => println!("OVERHEAD REACH #{count}"),
+        Event::Ended(frames) => println!("  held for {:.1}s", f64::from(*frames) / f64::from(FPS)),
+    }
+}

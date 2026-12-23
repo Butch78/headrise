@@ -1,0 +1,34 @@
+# desk-stretch
+
+A posture monitor for [Omarchy](https://omarchy.org). About once a minute it takes a 3 second look
+through your webcam. If you have slouched, crept towards the screen or leaned over, a soft orange
+glow appears around the screen until you sit back up.
+
+Everything runs on your machine. Frames stay in memory, and only six numbers describing your
+posture are saved.
+
+## Install
+
+Needs Omarchy 4, a webcam, Rust and ffmpeg.
+
+    ./install.sh
+
+It builds the program, starts it at login and adds a seat icon to the bar. With no saved posture it
+first spends about 5 minutes learning how you usually sit. `./uninstall.sh` removes everything.
+
+## Use
+
+- **Click the icon** for the status, to pause, or to teach it your posture again.
+- **Right click** to pause or resume. Paused means the camera is off.
+- `desk-stretch --help` lists the commands, including a live camera test.
+- `journalctl --user -u desk-stretch` shows the numbers behind each look.
+
+## Limits
+
+One front camera sees your head and shoulders, not your back. It compares you with the posture you
+taught it and cannot tell whether that posture was good. It is not medical advice.
+
+## Credits
+
+Pose tracking is Google's MoveNet (Apache 2.0), run with ONNX Runtime (MIT). `setup.sh` downloads
+both and checks them. The idea comes from Noodle and Stretch Buddies.
