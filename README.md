@@ -20,7 +20,7 @@ everything; if you added the Claude Code hooks, run `./claude-hooks.sh remove` f
 
 ## Use
 
-- **Click the icon** for the status, to pause, or to teach it your posture again.
+- **Click the icon** for the status and the next stretch, to pause, or to teach it your posture again.
 - **Right click** to pause or resume. Paused means the camera is off.
 - `headrise --help` lists the commands, including a live camera test.
 - `journalctl --user -u headrise` shows the numbers behind each look.

@@ -18,6 +18,8 @@
   "detail.learning": "Just work as usual. This takes about 5 minutes.",
   "detail.stretching": "Checks carry on when you finish.",
   "detail.off": "Start it to watch your posture.",
+  "stretch.next": "Next stretch in about %1 min",
+  "stretch.soon": "Next stretch any moment now",
   "action.stretch": "Stretch now",
   "action.pause": "Pause",
   "action.resume": "Resume",

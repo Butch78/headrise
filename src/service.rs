@@ -10,7 +10,7 @@ use crate::monitor::{
 use crate::pose::Model;
 use crate::posture::{typical, Reading};
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, process};
 
 /// Learning from work: this many clear glances, this many seconds apart (about 5 minutes).
@@ -66,10 +66,25 @@ fn take_order() -> Result<Option<String>, String> {
 
 /// What the bar icon shows. Never holds a picture.
 fn report(state: &str, advice: &str, learned: usize) -> Result<(), String> {
+    report_with(state, advice, learned, None)
+}
+
+/// `stretch_in` is the seconds until the next stretch, if one is planned.
+fn report_with(
+    state: &str,
+    advice: &str,
+    learned: usize,
+    stretch_in: Option<u64>,
+) -> Result<(), String> {
     let pid = process::id();
+    // A time of day, so the bar can count down by itself. 0 means none.
+    let clock = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let stretch_at = stretch_in.map_or(0, |s| clock + s);
     // Debug quoting is valid JSON here: every string is our own plain ASCII.
     let json = format!(
-        "{{\"state\":{state:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"pid\":{pid}}}\n"
+        "{{\"state\":{state:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"stretchAt\":{stretch_at},\"pid\":{pid}}}\n"
     );
     put(&status_path()?, &json)
 }
@@ -208,7 +223,8 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 let there = !matches!(seen, Glance::Away);
                 breaks.looked(now, there, monitor.state);
                 let text = if slipped { advice(&monitor.why) } else { "" };
-                report(monitor.state, text, 0)?;
+                let next = breaks.next(now).map(|at| at - now);
+                report_with(monitor.state, text, 0, next)?;
                 let quiet = slipped && fullscreen();
                 // "checking" leaves the glow as it is until the verdict is in.
                 if monitor.state != "checking" {

@@ -20,6 +20,9 @@ Ui.BarWidget {
   property string advice: ""
   property int learned: 0
   property int learnOf: 0
+  /** When the next stretch is planned, in seconds since 1970. 0 when none is. */
+  property real stretchAt: 0
+  property real clock: 0
   property bool heard: false
   property bool popupOpen: false
 
@@ -29,6 +32,10 @@ Ui.BarWidget {
     : strings.t("status." + status)
   readonly property string detail: status === "slipped" ? advice
     : status === "starting" ? "" : strings.t("detail." + status)
+
+  readonly property int stretchIn: Math.ceil((stretchAt - clock) / 60)
+  readonly property string nextStretch: stretchAt <= 0 ? ""
+    : stretchIn > 0 ? strings.t("stretch.next").arg(Commons.I18n.formatNumber(stretchIn)) : strings.t("stretch.soon")
 
   function close() { popupOpen = false }
 
@@ -54,6 +61,8 @@ Ui.BarWidget {
       advice = String(said.advice || "").slice(0, 200)
       learned = Math.max(0, parseInt(said.learned, 10) || 0)
       learnOf = Math.max(0, parseInt(said.learnOf, 10) || 0)
+      stretchAt = Math.max(0, Number(said.stretchAt) || 0)
+      clock = Date.now() / 1000
       heard = true
     } catch (e) {
       // Not written yet; the next change brings it.
@@ -79,12 +88,22 @@ Ui.BarWidget {
     onTriggered: statusFile.reload()
   }
 
+  // Counts down only while someone can see it.
+  Timer {
+    interval: 5000
+    repeat: true
+    triggeredOnStart: true
+    running: root.popupOpen
+    onTriggered: root.clock = Date.now() / 1000
+  }
+
   Ui.WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
     text: root.status === "slipped" ? "\u{F0480}"
       : root.status === "paused" || root.status === "off" ? "\u{F0CC4}"
+      : root.status === "stretching" ? "\u{F117C}"
       : root.status === "learning" ? "\u{F1180}" : "\u{F0CC3}"
     active: root.status === "slipped"
     dimmed: root.status === "paused" || root.status === "off" || root.status === "away" || root.status === "no-camera"
@@ -122,7 +141,6 @@ Ui.BarWidget {
       Text {
         width: parent.width
         visible: text !== ""
-        bottomPadding: Style.space(6)
         textFormat: Text.PlainText
         text: root.detail
         wrapMode: Text.WordWrap
@@ -131,6 +149,17 @@ Ui.BarWidget {
         font.family: Style.font.family
         font.pixelSize: Style.font.body
       }
+      Text {
+        width: parent.width
+        visible: text !== ""
+        textFormat: Text.PlainText
+        text: root.nextStretch
+        wrapMode: Text.WordWrap
+        color: Commons.Color.popups.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+      }
+      Item { width: 1; height: Style.space(2) }
       Ui.Button {
         width: parent.width
         bordered: true

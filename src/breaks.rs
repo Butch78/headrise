@@ -80,6 +80,20 @@ impl Breaks {
                 || claude.is_some_and(|s| (CLAUDE_FOR..CLAUDE_STALE).contains(&s)))
     }
 
+    /// When the next one comes if you stay at the desk. Claude or slouching can bring it sooner.
+    pub fn next(&self, now: u64) -> Option<u64> {
+        let (since, last) = self.desk?;
+        if now - last >= GONE {
+            return None;
+        }
+        let at = if self.due(self.not_before.max(now), None) {
+            now
+        } else {
+            since + AT_DESK
+        };
+        Some(at.max(self.not_before))
+    }
+
     pub fn taken(&mut self, now: u64) {
         *self = Self::new(now);
     }
@@ -173,6 +187,8 @@ mod tests {
         }
         b.looked(1800, false, "slipped");
         assert!(b.due(1800, None));
+        b.looked(1800, true, "slipped");
+        assert_eq!(b.next(1800), Some(1800), "sooner than the half hour");
     }
 
     #[test]
@@ -187,9 +203,12 @@ mod tests {
         assert!(!b.due(AT_DESK - 60, None));
         sit(&mut b, AT_DESK, AT_DESK);
         assert!(b.due(AT_DESK, None));
+        assert_eq!(b.next(AT_DESK), Some(AT_DESK));
 
         let mut b = Breaks::new(0);
         sit(&mut b, 0, 1200);
+        assert_eq!(b.next(1200), Some(AT_DESK));
+        assert_eq!(b.next(1200 + GONE), None);
         sit(&mut b, 1200 + GONE, 1200 + GONE + 600);
         assert!(!b.due(1200 + GONE + 600, None), "went for a walk");
     }
