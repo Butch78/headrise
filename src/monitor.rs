@@ -144,7 +144,7 @@ pub fn notify(text: &str) {
             "notification",
             "send",
             "--app-name",
-            "Posture",
+            "Headrise",
             "-t",
             "8000",
             "Posture check",
@@ -164,7 +164,7 @@ pub fn dir(var: &str, fallback: &str) -> Result<PathBuf, String> {
 }
 
 fn saved_path() -> Result<PathBuf, String> {
-    Ok(dir("XDG_STATE_HOME", ".local/state")?.join("desk-stretch/posture"))
+    Ok(dir("XDG_STATE_HOME", ".local/state")?.join("headrise/posture"))
 }
 
 pub fn learn(source: &Source, model: &mut Model) -> Result<(), String> {
@@ -218,7 +218,7 @@ pub fn describe(seconds: u64, monitor: &Monitor, seen: &Glance) -> String {
 
 /// Runs the monitor over video files, one per glance, without waiting.
 pub fn replay(sources: &[Source], model: &mut Model, every: u64) -> Result<(), String> {
-    let start = saved()?.ok_or("no saved posture yet: run \"desk-stretch learn\" first")?;
+    let start = saved()?.ok_or("no saved posture yet: run \"headrise learn\" first")?;
     let mut monitor = Monitor::new(start, every);
     let mut now = 0;
     for source in sources {

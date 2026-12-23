@@ -2,7 +2,7 @@
 use std::path::{Path, PathBuf};
 
 fn beside(name: &str) -> Option<PathBuf> {
-    // <folder>/bin/desk-stretch
+    // <folder>/bin/headrise
     let path = std::env::current_exe().ok()?.parent()?.parent()?.join(name);
     path.exists().then_some(path)
 }

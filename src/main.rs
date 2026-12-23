@@ -1,5 +1,6 @@
 //! Watches posture through the webcam, and tests what the camera can see.
 mod assets;
+mod breaks;
 mod camera;
 mod glow;
 mod monitor;
@@ -16,13 +17,13 @@ use std::time::Instant;
 
 const HELP: &str = "\
 Usage:
-  desk-stretch learn            save how you are sitting, after a countdown
-  desk-stretch watch [--every N]  glance every N seconds (default 60) and nudge you when it slips
-  desk-stretch learn-work       learn how you usually sit from about 5 minutes of work
-  desk-stretch save-now         save how you are sitting right now
-  desk-stretch pause | resume   camera off, and on again
-  desk-stretch glow             show the posture glow for 10 seconds
-  desk-stretch [test options]   live camera test
+  headrise learn            save how you are sitting, after a countdown
+  headrise watch [--every N]  glance every N seconds (default 60) and nudge you when it slips
+  headrise learn-work       learn how you usually sit from about 5 minutes of work
+  headrise save-now         save how you are sitting right now
+  headrise pause | resume   camera off, and on again
+  headrise glow             show the posture glow for 10 seconds
+  headrise [test options]   live camera test
 
 learn-work, save-now, pause and resume talk to a monitor that is already running.
 
@@ -43,7 +44,7 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
         Err(e) => {
-            eprintln!("desk-stretch: {e}");
+            eprintln!("headrise: {e}");
             ExitCode::from(2)
         }
     }
@@ -53,6 +54,10 @@ fn run() -> Result<bool, String> {
     let command = std::env::args().nth(1).unwrap_or_default();
     if command == "glow" {
         return glow::demo().map(|()| true);
+    }
+    if command == "claude-start" || command == "claude-stop" {
+        breaks::claude(command == "claude-start");
+        return Ok(true);
     }
     if service::ORDERS.contains(&command.as_str()) {
         return service::order(&command).map(|()| true);

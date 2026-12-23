@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 
-// The posture glow, on every screen. desk-stretch starts this when you slouch and stops it when
+// The posture glow, on every screen. headrise starts this when you slouch and stops it when
 // you sit up. Clicks and keys go straight through to the apps underneath.
 ShellRoot {
   Variants {
@@ -17,7 +17,7 @@ ShellRoot {
       anchors { top: true; bottom: true; left: true; right: true }
       color: "transparent"
       exclusionMode: ExclusionMode.Ignore
-      WlrLayershell.namespace: "desk-posture-glow"
+      WlrLayershell.namespace: "headrise-glow"
       WlrLayershell.layer: WlrLayer.Overlay
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {}

@@ -1,4 +1,4 @@
-# desk-stretch
+# Headrise
 
 A posture monitor for [Omarchy](https://omarchy.org). About once a minute it takes a 3 second look
 through your webcam. If you have slouched, crept towards the screen or leaned over, a soft orange
@@ -14,14 +14,23 @@ Needs Omarchy 4, a webcam, Rust and ffmpeg.
     ./install.sh
 
 It builds the program, starts it at login and adds a seat icon to the bar. With no saved posture it
-first spends about 5 minutes learning how you usually sit. `./uninstall.sh` removes everything.
+first spends about 5 minutes learning how you usually sit. `./uninstall.sh` removes
+everything; if you added the Claude Code hooks, run `./claude-hooks.sh remove` first.
 
 ## Use
 
 - **Click the icon** for the status, to pause, or to teach it your posture again.
 - **Right click** to pause or resume. Paused means the camera is off.
-- `desk-stretch --help` lists the commands, including a live camera test.
-- `journalctl --user -u desk-stretch` shows the numbers behind each look.
+- `headrise --help` lists the commands, including a live camera test.
+- `journalctl --user -u headrise` shows the numbers behind each look.
+
+## Stretch breaks
+
+With the [Stretch Buddies](https://github.com/talhacaglar/stretch-buddies) plugin installed, a buddy
+comes to lead a stretch after three slouches in an hour, or while Claude Code has been working for
+15 seconds or more. Breaks are at least 20 minutes apart, and wait while you are away, on a call or
+in a full screen app. For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
+`~/.claude/settings.json` and asks first.
 
 ## Limits
 

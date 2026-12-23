@@ -5,15 +5,15 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as Ui
 
-// Shows what the desk-stretch monitor last saw, and passes it orders. The monitor keeps a small
+// Shows what the headrise monitor last saw, and passes it orders. The monitor keeps a small
 // status file in the runtime folder; this only reads it, so it never touches the camera itself.
 Ui.BarWidget {
   id: root
-  moduleName: "aylwardm.posture"
+  moduleName: "aylwardm.headrise"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  readonly property string program: Quickshell.env("HOME") + "/.local/share/desk-stretch/bin/desk-stretch"
+  readonly property string program: Quickshell.env("HOME") + "/.local/share/headrise/bin/headrise"
   readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "off", "starting"]
 
   property string status: "off"
@@ -40,7 +40,7 @@ Ui.BarWidget {
   function start() {
     close()
     status = "starting"
-    Quickshell.execDetached(["systemctl", "--user", "start", "desk-stretch.service"])
+    Quickshell.execDetached(["systemctl", "--user", "start", "headrise.service"])
   }
   function toggle() {
     if (!running) start()
@@ -64,7 +64,7 @@ Ui.BarWidget {
 
   FileView {
     id: statusFile
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/desk-posture.json"
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/headrise.json"
     watchChanges: true
     printErrors: false
     onLoaded: root.read(text())

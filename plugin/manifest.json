@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "id": "aylwardm.posture",
-  "name": "Posture",
-  "version": "1.0.0",
+  "id": "aylwardm.headrise",
+  "name": "Headrise",
+  "version": "1.1.0",
   "author": "aylwardm",
-  "description": "Shows how you are sitting, and pauses or teaches the desk-stretch posture monitor.",
+  "description": "Shows how you are sitting, and pauses or teaches the Headrise posture monitor.",
   "kinds": [
     "bar-widget"
   ],
@@ -12,7 +12,7 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "Posture",
+    "displayName": "Headrise",
     "description": "Click: status and controls. Right click: pause or resume.",
     "category": "Productivity",
     "allowMultiple": false,

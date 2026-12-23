@@ -1,6 +1,6 @@
 [package]
-name = "desk-stretch"
-version = "0.1.0"
+name = "headrise"
+version = "1.1.0"
 edition = "2021"
 
 [profile.release]

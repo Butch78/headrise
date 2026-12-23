@@ -47,7 +47,7 @@ Pose *pose_new(const char *model, char *err, size_t n) {
     p->api = api;
     OrtSessionOptions *opts = NULL;
     OrtAllocator *alloc = NULL;
-    int bad = failed(api, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "desk-stretch", &p->env), err, n) ||
+    int bad = failed(api, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "headrise", &p->env), err, n) ||
               failed(api, api->CreateSessionOptions(&opts), err, n) ||
               failed(api, api->SetIntraOpNumThreads(opts, 2), err, n) ||
               failed(api, api->CreateSession(p->env, model, opts, &p->session), err, n) ||
