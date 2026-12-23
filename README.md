@@ -68,3 +68,9 @@ taught it and cannot tell whether that posture was good. It is not medical advic
 
 Pose tracking is Google's MoveNet (Apache 2.0), run with ONNX Runtime (MIT). `setup.sh` downloads
 both and checks them. The idea comes from Noodle and Stretch Buddies.
+
+## License
+
+[MITNC-1.0](LICENSE): MIT terms for everyone except Anthropic. It is source-available, not open source
+as the OSI defines it. MoveNet and ONNX Runtime are not part of this repository and keep their own
+licenses.
