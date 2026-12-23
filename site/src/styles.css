@@ -1,0 +1,94 @@
+@import "@fontsource-variable/schibsted-grotesk";
+
+:root {
+  --wall: #e4ebe8;
+  --ink: #12302c;
+  --soft: #48625d;
+  --chair: #a9beb8;
+  --glow: #ff7a1a;
+  color-scheme: light;
+  font-family: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--wall);
+  scroll-behavior: smooth;
+}
+* { box-sizing: border-box; margin: 0; }
+body { overflow-x: hidden; }
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.08; letter-spacing: -0.025em; }
+h1 { font-size: clamp(2.6rem, 6vw, 4.75rem); font-weight: 750; }
+h2 { font-size: clamp(1.7rem, 3.2vw, 2.5rem); font-weight: 700; }
+h3 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+p { max-width: 34em; text-wrap: pretty; }
+
+.bar, main, footer { width: min(72rem, 100% - 3rem); margin-inline: auto; }
+.bar { display: flex; justify-content: space-between; align-items: center; padding-block: 1.75rem; }
+.name { font-weight: 750; font-size: 1.35rem; letter-spacing: -0.02em; text-decoration: none; }
+
+/* The same light the app draws, around the visitor's own window. */
+.glow {
+  position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 90px 12px rgb(255 122 26 / 0.62), inset 0 0 22px 3px rgb(255 122 26 / 0.75);
+  transition: opacity 700ms ease;
+}
+.glow.on { opacity: 1; }
+
+.demo { display: grid; grid-template-columns: 1.15fr 1fr; gap: 3rem; align-items: center; padding-block: 2rem 6rem; }
+.pitch { display: grid; gap: 1.5rem; }
+.lead { font-size: 1.25rem; color: var(--soft); }
+.try { display: grid; gap: 0.6rem; max-width: 26rem; margin-top: 0.75rem; }
+.try label { font-weight: 650; }
+.verdict { color: var(--soft); }
+input[type="range"] { appearance: none; width: 100%; height: 2.75rem; background: none; cursor: grab; }
+input[type="range"]:active { cursor: grabbing; }
+input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: var(--chair); }
+input[type="range"]::-moz-range-track { height: 8px; border-radius: 8px; background: var(--chair); }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; margin-top: -12px; border-radius: 50%; background: var(--ink); }
+input[type="range"]::-moz-range-thumb { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--ink); }
+
+.sitter { width: 100%; max-width: 30rem; justify-self: center; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.chair, .desk { stroke: var(--chair); stroke-width: 12; }
+.rest { stroke: var(--chair); stroke-width: 26; }
+.learned { stroke: var(--soft); stroke-width: 2.5; stroke-dasharray: 2 9; }
+.body { stroke: var(--ink); stroke-width: 58; }
+.neck { stroke: var(--ink); stroke-width: 26; }
+.leg { stroke: var(--ink); stroke-width: 38; }
+.arm { stroke: var(--ink); stroke-width: 22; }
+.arm-edge { stroke: var(--wall); stroke-width: 32; }
+.head { fill: var(--ink); }
+
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.75rem 3rem; padding-block: 4rem; border-top: 2px solid var(--ink); }
+.facts h2 { grid-column: 1 / -1; }
+.fact { display: grid; gap: 0.5rem; align-content: start; }
+.fact p, .breaks p, .private p { color: var(--soft); }
+.private, .breaks { display: grid; grid-template-columns: 1fr 1.15fr; gap: 1rem 3rem; padding-block: 4rem; border-top: 2px solid var(--chair); }
+.private h2 { grid-row: span 2; }
+
+.install { background: var(--ink); color: var(--wall); border-radius: 20px; padding: clamp(1.75rem, 5vw, 4rem); display: grid; gap: 1.25rem; justify-items: start; margin-block: 2rem 4rem; }
+.install > * { min-width: 0; max-width: 100%; }
+.install p { max-width: 34em; }
+.install pre { width: 100%; overflow-x: auto; padding: 1.25rem; border-radius: 10px; background: #0a201d; font: 0.95rem/1.8 ui-monospace, "JetBrains Mono", monospace; }
+.install :focus-visible { outline-color: var(--wall); }
+.install button { font: inherit; font-weight: 650; color: var(--ink); background: var(--wall); border: 0; border-radius: 10px; padding: 0.7rem 1.25rem; cursor: pointer; }
+.install button:hover { background: #fff; }
+.later { color: var(--chair); }
+
+footer { padding-block: 0 4rem; display: grid; gap: 0.35rem; color: var(--soft); font-size: 1rem; }
+.missing { min-height: 100vh; display: grid; gap: 1rem; align-content: center; }
+
+@media (max-width: 52rem) {
+  .demo, .facts, .private, .breaks { grid-template-columns: 1fr; }
+  .demo { gap: 1.5rem; padding-bottom: 3.5rem; }
+  .pitch { display: contents; }
+  .sitter { max-width: 16rem; order: 1; }
+  .try { order: 2; max-width: none; margin-top: 0; }
+  .facts, .private, .breaks { padding-block: 3rem; }
+  .glow { box-shadow: inset 0 0 50px 6px rgb(255 122 26 / 0.62), inset 0 0 14px 2px rgb(255 122 26 / 0.75); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto; }
+  .glow { transition: none; }
+}

@@ -54,6 +54,11 @@ its camera. The monitor itself still has no internet access; a separate program 
 
 It is written with [Effect](https://effect.website) and deployed with [Alchemy](https://alchemy.run).
 
+## Website
+
+`site/` is the Headrise home page, built with Effect UI. `site/publish.sh` puts it on your own
+Cloudflare account, and `site/publish.sh remove` takes it down.
+
 ## Limits
 
 One front camera sees your head and shoulders, not your back. It compares you with the posture you
