@@ -6,6 +6,9 @@ After=graphical-session.target
 [Service]
 ExecStart=%h/.local/share/headrise/bin/headrise watch
 Environment=PATH=/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
+Environment=ORT_DISABLE_TELEMETRY=1
+# No internet for the monitor or anything it starts; local sockets only.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
 Restart=on-failure
 RestartSec=15
 Nice=10

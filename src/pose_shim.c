@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 // Thin wrapper over the ONNX Runtime C API for one model: MoveNet single-pose.
 // In: 192x192 RGB as int32. Out: 17 keypoints of (y, x, confidence).
 #include <onnxruntime_c_api.h>
@@ -38,6 +39,8 @@ void pose_free(Pose *p) {
 }
 
 Pose *pose_new(const char *model, char *err, size_t n) {
+    // ONNX Runtime reports usage to Microsoft unless this is set before it starts.
+    setenv("ORT_DISABLE_TELEMETRY", "1", 1);
     const OrtApi *api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
     Pose *p = api ? calloc(1, sizeof *p) : NULL;
     if (!p) {
@@ -48,6 +51,7 @@ Pose *pose_new(const char *model, char *err, size_t n) {
     OrtSessionOptions *opts = NULL;
     OrtAllocator *alloc = NULL;
     int bad = failed(api, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "headrise", &p->env), err, n) ||
+              failed(api, api->DisableTelemetryEvents(p->env), err, n) ||
               failed(api, api->CreateSessionOptions(&opts), err, n) ||
               failed(api, api->SetIntraOpNumThreads(opts, 2), err, n) ||
               failed(api, api->CreateSession(p->env, model, opts, &p->session), err, n) ||

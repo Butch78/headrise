@@ -5,7 +5,8 @@ through your webcam. If you have slouched, crept towards the screen or leaned ov
 glow appears around the screen until you sit back up.
 
 Everything runs on your machine. Frames stay in memory, and only six numbers describing your
-posture are saved.
+posture are saved. ONNX Runtime, which runs the pose tracking, reports usage to Microsoft by default;
+Headrise turns that off, and the background service cannot open internet connections.
 
 ## Install
 
