@@ -11,9 +11,9 @@ describe("PostureDemo", () => {
   it.effect("stops glowing when the visitor sits up", () =>
     Effect.gen(function*() {
       const s = yield* HtmlScene.make(PostureDemo, {})
-      s.expect(status).toHaveText("Slouching. The glow is on.")
+      s.expect(status).toHaveText("Ear in front of shoulder. The glow is on.")
         .type(slider, "95")
-        .expect(status).toHaveText("Sitting well. The glow is off.")
+        .expect(status).toHaveText("Ear over shoulder. The glow is off.")
     }))
 })
 

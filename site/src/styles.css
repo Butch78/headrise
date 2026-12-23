@@ -49,18 +49,18 @@ input[type="range"]::-moz-range-track { height: 8px; border-radius: 8px; backgro
 input[type="range"]::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; margin-top: -12px; border-radius: 50%; background: var(--ink); }
 input[type="range"]::-moz-range-thumb { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--ink); }
 
-.sitter { width: 100%; max-width: 30rem; justify-self: center; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.chair, .desk { stroke: var(--chair); stroke-width: 12; }
-.rest { stroke: var(--chair); stroke-width: 26; }
-.learned { stroke: var(--soft); stroke-width: 2.5; stroke-dasharray: 2 9; }
-.body { stroke: var(--ink); stroke-width: 58; }
-.neck { stroke: var(--ink); stroke-width: 26; }
-.leg { stroke: var(--ink); stroke-width: 38; }
-.arm { stroke: var(--ink); stroke-width: 22; }
-.arm-edge { stroke: var(--wall); stroke-width: 32; }
-.head { fill: var(--ink); }
+.profile { width: 100%; max-width: 30rem; justify-self: center; }
+.skin { fill: var(--ink); }
+.plumb { fill: none; stroke: #7c9a93; stroke-width: 3; stroke-dasharray: 3 10; stroke-linecap: round; }
+.gap { stroke: var(--glow); stroke-width: 5; opacity: 0; transition: opacity 300ms ease; }
+.gap.on { opacity: 1; }
+.ear, .shoulder { fill: var(--wall); stroke: var(--ink); stroke-width: 4; }
+.ear { transition: fill 300ms ease; }
+.ear.on { fill: var(--glow); }
+.mark { fill: var(--wall); font-size: 19px; font-weight: 600; }
 
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.75rem 3rem; padding-block: 4rem; border-top: 2px solid var(--ink); }
+.facts + .facts { border-top-color: var(--chair); }
 .facts h2 { grid-column: 1 / -1; }
 .fact { display: grid; gap: 0.5rem; align-content: start; }
 .fact p, .breaks p, .private p { color: var(--soft); }
@@ -83,12 +83,12 @@ footer { padding-block: 0 4rem; display: grid; gap: 0.35rem; color: var(--soft);
   .demo, .facts, .private, .breaks { grid-template-columns: 1fr; }
   .demo { gap: 1.5rem; padding-bottom: 3.5rem; }
   .pitch { display: contents; }
-  .sitter { max-width: 16rem; order: 1; }
+  .profile { max-width: 16rem; order: 1; }
   .try { order: 2; max-width: none; margin-top: 0; }
   .facts, .private, .breaks { padding-block: 3rem; }
   .glow { box-shadow: inset 0 0 50px 6px rgb(255 122 26 / 0.62), inset 0 0 14px 2px rgb(255 122 26 / 0.75); }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto; }
-  .glow { transition: none; }
+  .glow, .gap, .ear { transition: none; }
 }
