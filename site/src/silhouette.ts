@@ -61,6 +61,55 @@ export const shoulders = <M>(h: Html.H<M>, neck = NECK) =>
     `${neck.left} C130 166 112 170 84 178 C52 187 40 206 36 300 H264 C260 206 248 187 216 178 C188 170 170 166 170 150 ${neck.right} Z`
   )
 
+/** Neck, shoulders and chest without the arms, for figures that draw their own. */
+export const torso = <M>(h: Html.H<M>) =>
+  h.path.class("skin").attr(
+    "d",
+    "M130 118 V150 C130 166 112 170 84 178 C70 182 62 186 58 194 C56 222 72 246 77 276 C80 300 82 320 82 340 " +
+      "H218 C218 320 220 300 223 276 C228 246 244 222 242 194 C238 186 230 182 216 178 C188 170 170 166 170 150 V118 Z"
+  )
+
+type Joint = readonly [x: number, y: number, radius: number]
+
+/** Points along a smooth curve (Catmull-Rom) that passes through every joint. */
+const smooth = (joints: ReadonlyArray<Joint>): ReadonlyArray<Joint> => {
+  const at = (i: number) => joints[Math.min(Math.max(i, 0), joints.length - 1)]!
+  const steps = 10
+  return joints.slice(1).flatMap((_, i) =>
+    Array.from({ length: steps + (i === joints.length - 2 ? 1 : 0) }, (_, step): Joint => {
+      const t = step / steps
+      const axis = (n: 0 | 1 | 2) => {
+        const [a, b, c, d] = [at(i - 1)[n], at(i)[n], at(i + 1)[n], at(i + 2)[n]]
+        return (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3) / 2
+      }
+      return [axis(0), axis(1), axis(2)]
+    })
+  )
+}
+
+// An arm or a thumb: the outline either side of a curve through its joints, with round ends.
+const limb = <M>(h: Html.H<M>, joints: ReadonlyArray<Joint>) => {
+  const line = smooth(joints)
+  const side = (sign: 1 | -1) =>
+    line.map(([x, y, r], i) => {
+      const [x1, y1] = line[Math.max(i - 1, 0)]!
+      const [x2, y2] = line[Math.min(i + 1, line.length - 1)]!
+      const length = Math.hypot(x2 - x1, y2 - y1)
+      return `${(x - sign * r * (y2 - y1) / length).toFixed(1)} ${(y + sign * r * (x2 - x1) / length).toFixed(1)}`
+    })
+  const ends = [joints[0]!, joints[joints.length - 1]!]
+  return [
+    h.path.class("skin").attr("d", `M${[...side(1), ...side(-1).reverse()].join(" L")} Z`),
+    ...ends.map(([x, y, r]) => h.circle.class("skin").attrs({ cx: String(x), cy: String(y), r: String(r) }))
+  ]
+}
+
+/** The same limbs on both sides of the body. They are given for the left of the picture. */
+export const pair = <M>(h: Html.H<M>, ...limbs: ReadonlyArray<ReadonlyArray<Joint>>) =>
+  [limbs, limbs.map((joints) => joints.map(([x, y, r]): Joint => [300 - x, y, r]))]
+    .flat()
+    .flatMap((joints) => limb(h, joints))
+
 /** A line showing a movement, with its arrowhead at the end pointing along `dx, dy`. */
 export const arrow = <M>(h: Html.H<M>, d: string, [x, y]: readonly [number, number], [dx, dy]: readonly [number, number]) => {
   const leg = (turn: number) => {

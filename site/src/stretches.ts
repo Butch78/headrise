@@ -1,8 +1,10 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { arrow, bust, face, shoulders, TILT } from "./silhouette.ts"
+import { arrow, bust, face, pair, shoulders, TILT, torso } from "./silhouette.ts"
 
 const FRONT = "0 0 300 262"
+/** Wider, with room for the elbows. */
+const ARMS_OUT = "-30 -14 360 314"
 
 const card = <M>(
   h: Html.H<M>,
@@ -37,26 +39,30 @@ export const Stretches = <M>(h: Html.H<M>) =>
       arrow(h, "M18 186 A56 56 0 0 1 80 134", [80, 134], [1, 0.06]),
       arrow(h, "M282 186 A56 56 0 0 0 220 134", [220, 134], [-1, 0.06])
     ]),
-    card(h, "Shoulder blade squeeze", 15, "Pull your elbows back and squeeze. Hold for 3 seconds, let go.", FRONT, (h) => [
-      shoulders(h),
+    card(h, "Shoulder blade squeeze", 15, "Pull your elbows back and squeeze. Hold for 3 seconds, let go.", ARMS_OUT, (h) => [
+      torso(h),
       face(h),
-      h.path.class("blade").attr("d", "M118 198 C112 216 116 234 130 246 M182 198 C188 216 184 234 170 246"),
-      arrow(h, "M60 222 H102", [102, 222], [1, 0]),
-      arrow(h, "M240 222 H198", [198, 222], [-1, 0])
+      ...pair(h, [[82, 204, 24], [58, 226, 24], [34, 276, 18], [16, 322, 15]]),
+      h.path.class("blade").attr("d", "M126 204 C120 222 123 240 135 254 M174 204 C180 222 177 240 165 254"),
+      arrow(h, "M78 230 H112", [112, 230], [1, 0]),
+      arrow(h, "M222 230 H188", [188, 230], [-1, 0])
     ]),
-    card(h, "Chest opener", 12, "Hands behind your head, elbows wide, chest gently up.", FRONT, (h) => [
-      h.path.class("limb").attr("d", "M66 200 L42 108 L122 80 M234 200 L258 108 L178 80"),
-      shoulders(h),
+    card(h, "Chest opener", 12, "Hands behind your head, elbows wide, chest gently up.", ARMS_OUT, (h) => [
+      torso(h),
       face(h),
-      arrow(h, "M74 54 H28", [28, 54], [-1, 0]),
-      arrow(h, "M226 54 H272", [272, 54], [1, 0])
+      ...pair(h, [[84, 208, 24], [48, 168, 21], [16, 124, 16], [12, 102, 14], [32, 92, 15], [72, 82, 13], [116, 74, 10]]),
+      arrow(h, "M42 50 H0", [0, 50], [-1, 0]),
+      arrow(h, "M258 50 H300", [300, 50], [1, 0])
     ]),
-    card(h, "Reach up", 12, "Stretch both arms to the ceiling and breathe in deeply.", FRONT, (h) => [
-      h.g.attr("transform", "translate(0 58)").children(
-        h.path.class("limb").attr("d", "M68 204 L62 86 L104 -28 M232 204 L238 86 L196 -28"),
-        shoulders(h),
-        face(h)
+    card(h, "Reach up", 12, "Stretch both arms to the ceiling and breathe in deeply.", "-64 -86 428 374", (h) => [
+      torso(h),
+      face(h),
+      ...pair(
+        h,
+        [[84, 210, 24], [62, 164, 21], [50, 116, 18], [46, 80, 14], [51, 44, 15], [63, -8, 9], [69, -34, 12], [75, -56, 9], [78, -72, 5]],
+        // The thumb.
+        [[70, -24, 7], [82, -34, 5], [88, -48, 4]]
       ),
-      arrow(h, "M150 68 V18", [150, 18], [0, -1])
+      arrow(h, "M150 2 V-58", [150, -58], [0, -1])
     ])
   )
