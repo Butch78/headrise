@@ -12,33 +12,44 @@ const EASE: f32 = 0.85;
 const LOST: u32 = 12 * FPS;
 
 const HOLD: f32 = 10.0;
-const SIDE_HOLD: f32 = 8.0;
-const ROLLS: f32 = 5.0;
+const SIDE_HOLD: f32 = 6.0;
 
-// First guesses, from the size of these movements in general. Not yet tuned on real stretches.
-const LEAN: f32 = 15.0; // head against the shoulder line
+// Set from one recording of all six stretches, three of them also done wrong on purpose. The
+// numbers beside each limit are what it showed.
+const LEAN: f32 = 14.0; // head against the shoulder line: 21 to 30, and 3 when the whole body leans
 const TOO_FAR: f32 = 42.0;
-const SLANT: f32 = 9.0; // shoulder line against the horizon
-const LIFTED: f32 = 0.08; // shoulders towards the eyes
-const REACH: f32 = 1.0; // wrists above the shoulders
-const STRAIGHT: f32 = 145.0; // elbow
-const WIDE: f32 = 1.7; // from elbow to elbow
-const LEVEL: f32 = 0.22; // one arm above the other
+const SLANT: f32 = 15.0; // shoulder line against the horizon: 10 in a good tilt, 32 in a lean
+const REACH: f32 = 1.1; // wrists above the shoulders: 1.45, and 0.7 with bent elbows
+const STRAIGHT: f32 = 140.0; // elbow: 160, and 60 bent
+const WIDE: f32 = 1.8; // from elbow to elbow: 2.0 and more, and 1.5 pointing forward
+const LEVEL: f32 = 0.22; // one arm above the other: up to 0.13
+
+/// A stretch done several times over: how much smaller something must get, as a share of its size
+/// at rest, for how long, and how many times.
+struct Repeat {
+    limit: f32,
+    full: f32,
+    hold: f32,
+    times: u32,
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
     NeckTilt,
     ShoulderRoll,
+    ChinTuck,
+    Squeeze,
     ReachUp,
     ChestOpen,
 }
 
 impl Kind {
-    /// None for a stretch that goes straight back, which a front camera cannot judge.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "neckTilt" => Some(Self::NeckTilt),
             "shoulderRoll" => Some(Self::ShoulderRoll),
+            "chinTuck" => Some(Self::ChinTuck),
+            "scapula" => Some(Self::Squeeze),
             "reachUp" => Some(Self::ReachUp),
             "chestOpen" => Some(Self::ChestOpen),
             _ => None,
@@ -47,7 +58,40 @@ impl Kind {
 
     /// Small movements of the head and shoulders need the closer look.
     pub fn close_up(self) -> bool {
-        matches!(self, Self::NeckTilt | Self::ShoulderRoll)
+        !matches!(self, Self::ReachUp | Self::ChestOpen)
+    }
+
+    /// Whether missing it means that you did not do it. The two that go straight back are small
+    /// movements, and get the benefit of the doubt.
+    pub fn plain_to_see(self) -> bool {
+        !matches!(self, Self::ChinTuck | Self::Squeeze)
+    }
+
+    fn repeat(self) -> Option<Repeat> {
+        match self {
+            // The gap between eyes and shoulders: 33 to 65% smaller, and under 20% in most chin tucks.
+            Self::ShoulderRoll => Some(Repeat {
+                limit: 0.2,
+                full: 0.35,
+                hold: 0.0,
+                times: 5,
+            }),
+            // The face, as it moves away from the camera: 8 to 15% smaller.
+            Self::ChinTuck => Some(Repeat {
+                limit: 0.05,
+                full: 0.12,
+                hold: 2.0,
+                times: 3,
+            }),
+            // The shoulders, as they are drawn back: 13 to 16% narrower.
+            Self::Squeeze => Some(Repeat {
+                limit: 0.08,
+                full: 0.15,
+                hold: 2.0,
+                times: 3,
+            }),
+            _ => None,
+        }
     }
 }
 
@@ -61,9 +105,10 @@ pub struct Shown {
     /// The side to go to is your right one.
     pub right: bool,
     pub tip: &'static str,
-    /// 0 to 1, and what is left: seconds, or rolls.
+    /// 0 to 1, and what is left: times over, or seconds.
     pub progress: f32,
     pub left: u32,
+    pub times: bool,
     pub done: bool,
     pub lost: bool,
 }
@@ -101,9 +146,9 @@ impl Spread {
 /// One frame's measurements for one kind of stretch.
 #[derive(Clone, Copy)]
 struct Measure {
-    /// The movement itself: angle, height or width.
+    /// The movement itself: angle, height, width or size.
     main: f32,
-    /// What is wrong with the way it is done, if anything: slant, bent elbow, one arm lower.
+    /// What is wrong with the way it is done, if anything: slant, or one arm lower.
     side: f32,
     /// Everything else the stretch needs is in place.
     ready: bool,
@@ -121,28 +166,48 @@ fn angle(a: Point, b: Point, c: Point) -> f32 {
         .to_degrees()
 }
 
-fn measure(kind: Kind, body: &Body) -> Option<Measure> {
-    let (eye_l, eye_r) = (seen(body, 1)?, seen(body, 2)?);
+/// Shoulder width, while the arms are down. Raising them brings the shoulders together.
+fn width(body: &Body) -> Option<(f32, bool)> {
     let (left, right) = (seen(body, 5)?, seen(body, 6)?);
     let width = (left.x - right.x).hypot(left.y - right.y);
-    if width < 0.05 {
-        return None;
-    }
+    let down = |shoulder: Point, i: usize| seen(body, i).is_none_or(|e| e.y > shoulder.y);
+    (width >= 0.05).then_some((width, down(left, 7) && down(right, 8)))
+}
+
+/// `rest` is the shoulder width at rest, which arm stretches are measured in.
+fn measure(kind: Kind, body: &Body, rest: f32) -> Option<Measure> {
+    let (eye_l, eye_r) = (seen(body, 1)?, seen(body, 2)?);
+    let (left, right) = (seen(body, 5)?, seen(body, 6)?);
+    let (width, _) = width(body)?;
+    let face = (eye_l.x - eye_r.x).hypot(eye_l.y - eye_r.y);
+    let plain = |main: f32| Measure {
+        main,
+        side: 0.0,
+        ready: true,
+    };
     // Your left is on the right of the picture. Positive means that your left side is lower.
     let slope = |l: Point, r: Point| (l.y - r.y).atan2(l.x - r.x).to_degrees();
     let slant = slope(left, right);
-    let above = |shoulder: Point, p: Point| (shoulder.y - p.y) / width;
+    let above = |shoulder: Point, p: Point| (shoulder.y - p.y) / rest;
+    // Hanging arms are often behind the desk, where a guess at the elbows is good enough.
+    let arms = matches!(kind, Kind::ReachUp | Kind::ChestOpen);
+    if arms && above(left, body[7]).max(above(right, body[8])) < 0.0 {
+        return Some(Measure {
+            main: 0.0,
+            side: 0.0,
+            ready: false,
+        });
+    }
     Some(match kind {
         Kind::NeckTilt => Measure {
             main: slope(eye_l, eye_r) - slant,
             side: slant,
             ready: true,
         },
-        Kind::ShoulderRoll => Measure {
-            main: ((left.y + right.y) - (eye_l.y + eye_r.y)) / 2.0 / width,
-            side: 0.0,
-            ready: true,
-        },
+        Kind::ShoulderRoll => plain(((left.y + right.y) - (eye_l.y + eye_r.y)) / 2.0 / width),
+        // Against each other, so that rolling the chair changes neither.
+        Kind::ChinTuck => plain(face / width),
+        Kind::Squeeze => plain(width / face.max(0.01)),
         Kind::ReachUp => {
             let (elbow_l, elbow_r) = (seen(body, 7)?, seen(body, 8)?);
             match (seen(body, 9), seen(body, 10)) {
@@ -160,7 +225,7 @@ fn measure(kind: Kind, body: &Body) -> Option<Measure> {
                     let (l, r) = (above(left, elbow_l), above(right, elbow_r));
                     let up = elbow_l.y < eye_l.y && elbow_r.y < eye_r.y;
                     Measure {
-                        main: if up { REACH * 1.2 } else { l.min(r) },
+                        main: if up { REACH * 1.3 } else { l.min(r) },
                         side: l - r,
                         ready: up,
                     }
@@ -182,12 +247,27 @@ fn measure(kind: Kind, body: &Body) -> Option<Measure> {
                         })
                     });
             Measure {
-                main: (elbow_l.x - elbow_r.x).abs() / width,
+                main: (elbow_l.x - elbow_r.x).abs() / rest,
                 side: l - r,
                 ready: tucked && l.min(r) > 0.05,
             }
         }
     })
+}
+
+/// How something is when you are not stretching: the mean of the first second, and slowly
+/// adjusted from then on.
+#[derive(Default)]
+struct Rest {
+    n: u32,
+    size: f32,
+}
+
+impl Rest {
+    fn add(&mut self, x: f32) {
+        self.n = (self.n + 1).min(2 * FPS);
+        self.size += (x - self.size) / self.n as f32;
+    }
 }
 
 /// Follows one stretch from start to finish.
@@ -199,10 +279,12 @@ pub struct Judge {
     held: u32,
     second: bool,
     first_left: bool,
-    /// The lowest the shoulders have been, and how many times they went up and down.
-    rest: f32,
-    up: bool,
-    rolls: u32,
+    /// Shoulder width with the arms down.
+    width: Rest,
+    /// For a stretch done several times: its size at rest, whether you are in it, and the count.
+    rest: Rest,
+    into: bool,
+    times: u32,
     idle: u32,
     unseen: u32,
     holds: [Spread; 2],
@@ -218,9 +300,10 @@ impl Judge {
             held: 0,
             second: false,
             first_left: true,
-            rest: 0.0,
-            up: false,
-            rolls: 0,
+            width: Rest::default(),
+            rest: Rest::default(),
+            into: false,
+            times: 0,
             idle: 0,
             unseen: 0,
             holds: [Spread::default(); 2],
@@ -230,7 +313,13 @@ impl Judge {
 
     pub fn frame(&mut self, body: Option<&Body>) -> Shown {
         self.idle += 1;
-        let Some(new) = body.and_then(|b| measure(self.kind, b)) else {
+        if let Some((width, down)) = body.and_then(width) {
+            if down || self.width.n == 0 {
+                self.width.add(width);
+            }
+        }
+        let rest = self.width.size;
+        let Some(new) = body.and_then(|b| measure(self.kind, b, rest)) else {
             self.unseen += 1;
             // A dropped frame or two is not worth a word.
             if self.unseen > FPS / 2 {
@@ -258,8 +347,8 @@ impl Judge {
         let ease = if self.good { EASE } else { 1.0 };
         match self.kind {
             Kind::NeckTilt => self.neck(m, ease),
-            Kind::ShoulderRoll => self.roll(m),
             Kind::ReachUp | Kind::ChestOpen => self.arms(m, ease),
+            _ => self.repeated(m),
         }
     }
 
@@ -295,30 +384,75 @@ impl Judge {
         self.shown(true, m.main / 25.0, tip)
     }
 
-    fn roll(&mut self, m: Measure) -> Shown {
-        self.rest = self.rest.max(m.main);
-        let lift = self.rest - m.main;
-        if self.up && lift < LIFTED / 2.0 {
-            self.up = false;
-            self.rolls += 1;
-            self.idle = 0;
-        } else if lift >= LIFTED {
-            self.up = true;
-        }
-        self.good = self.up;
-        let tip = if self.up {
-            "Now back and down."
-        } else if self.rolls > 0 {
-            "Good. Up to your ears again."
-        } else {
-            "Lift your shoulders to your ears."
+    fn repeated(&mut self, m: Measure) -> Shown {
+        let Some(r) = self.kind.repeat() else {
+            return Shown::default();
         };
-        self.shown(true, lift / 0.15, tip)
+        // Nobody holds one of these for so long: you must have sat differently since the start.
+        if self.held > 12 * FPS {
+            self.rest = Rest::default();
+            self.into = false;
+            self.held = 0;
+        }
+        // Halfway into the next one is no longer at rest.
+        let way = 1.0 - m.main / self.rest.size;
+        if self.rest.n < FPS || (!self.into && way < r.limit / 2.0) {
+            self.rest.add(m.main);
+        }
+        let less = 1.0 - m.main / self.rest.size;
+        let settled = self.rest.n >= FPS;
+        if self.into && less < r.limit / 2.0 {
+            if self.held as f32 >= r.hold * FPS as f32 {
+                self.times += 1;
+            }
+            self.into = false;
+            self.held = 0;
+        } else if settled && less >= r.limit {
+            self.into = true;
+        }
+        if self.into {
+            self.held += 1;
+            self.idle = 0;
+        }
+        self.good = self.into;
+        let enough = self.held as f32 >= r.hold * FPS as f32;
+        let [start, stay, leave, again] = match self.kind {
+            Kind::ChinTuck => [
+                "Draw your chin straight back.",
+                "Good. Hold it there.",
+                "And let go.",
+                "Good. Chin back again.",
+            ],
+            Kind::Squeeze => [
+                "Pull your elbows back and squeeze.",
+                "Good. Keep squeezing.",
+                "And let go.",
+                "Good. Elbows back again.",
+            ],
+            _ => [
+                "Lift your shoulders to your ears.",
+                "",
+                "Now back and down.",
+                "Good. Up to your ears again.",
+            ],
+        };
+        let tip = match (self.into, enough) {
+            (true, true) => leave,
+            (true, false) => stay,
+            _ if self.times > 0 => again,
+            _ if !settled => "Sit tall and relax for a moment.",
+            _ => start,
+        };
+        self.shown(true, (less / r.full).max(0.0), tip)
     }
 
     fn arms(&mut self, m: Measure, ease: f32) -> Shown {
         let reach = self.kind == Kind::ReachUp;
-        let (limit, rest) = if reach { (REACH, 0.3) } else { (WIDE, 1.0) };
+        let (limit, rest, full) = if reach {
+            (REACH, 0.4, 1.4)
+        } else {
+            (WIDE, 1.1, 2.0)
+        };
         let far = m.main >= limit * ease;
         let level = m.side.abs() <= LEVEL / ease;
         self.good = far && level && m.ready;
@@ -337,7 +471,7 @@ impl Judge {
             (false, _) if m.side > 0.0 => "Lift your right elbow to match the left.",
             (false, _) => "Lift your left elbow to match the right.",
         };
-        self.shown(true, (m.main - rest) / (limit * 1.15 - rest), tip)
+        self.shown(true, (m.main - rest) / (full - rest), tip)
     }
 
     fn hold(&mut self, size: f32) {
@@ -353,8 +487,11 @@ impl Judge {
                 held + if self.second { SIDE_HOLD } else { 0.0 },
                 2.0 * SIDE_HOLD,
             ),
-            Kind::ShoulderRoll => (self.rolls as f32, ROLLS),
-            _ => (held, HOLD),
+            Kind::ReachUp | Kind::ChestOpen => (held, HOLD),
+            _ => (
+                self.times as f32,
+                self.kind.repeat().map_or(1.0, |r| r.times as f32),
+            ),
         };
         Shown {
             seen,
@@ -364,6 +501,7 @@ impl Judge {
             tip,
             progress: (done / all).min(1.0),
             left: (all - done).max(0.0).ceil() as u32,
+            times: self.kind.repeat().is_some(),
             done: done >= all,
             lost: self.idle >= LOST,
         }
@@ -372,17 +510,17 @@ impl Judge {
     pub fn quality(&self) -> Quality {
         let [first, second] = self.holds;
         match self.kind {
-            Kind::ShoulderRoll => Quality {
-                uneven: None,
-                wobble: None,
-            },
             Kind::NeckTilt => Quality {
                 uneven: Some((first.mean - second.mean).abs()),
                 wobble: Some((first.deviation() + second.deviation()) / 2.0),
             },
-            _ => Quality {
+            Kind::ReachUp | Kind::ChestOpen => Quality {
                 uneven: Some(self.uneven.mean),
                 wobble: Some(first.deviation()),
+            },
+            _ => Quality {
+                uneven: None,
+                wobble: None,
             },
         }
     }
@@ -413,8 +551,8 @@ mod tests {
     }
 
     const DOWN: [f32; 4] = [0.1, -0.7, 0.0, -1.2];
-    const UP: [f32; 4] = [0.05, 0.7, 0.1, 1.35];
-    const BENT: [f32; 4] = [0.6, 0.45, 0.0, 1.05];
+    const UP: [f32; 4] = [0.05, 0.75, 0.1, 1.45];
+    const BENT: [f32; 4] = [0.8, 0.5, 0.0, 1.2];
     const BEHIND: [f32; 4] = [0.6, 0.35, -0.3, 0.7];
 
     fn play(j: &mut Judge, body: &Body, frames: u32) -> Shown {
@@ -468,10 +606,30 @@ mod tests {
         let mut last = Shown::default();
         for n in 0..5 {
             assert!(!last.done, "after {n}");
-            play(&mut j, &person(0.0, 0.16, [DOWN; 2]), 10);
+            play(&mut j, &person(0.0, 0.25, [DOWN; 2]), 10);
             last = play(&mut j, &person(0.0, 0.0, [DOWN; 2]), 10);
         }
         assert!(last.done, "{last:?}");
+    }
+
+    #[test]
+    fn tucks_must_be_held_and_let_go() {
+        // The face gets a tenth smaller as the head moves back.
+        let back = {
+            let mut body = person(0.0, 0.0, [DOWN; 2]);
+            body[1].x -= 0.0035;
+            body[2].x += 0.0035;
+            body
+        };
+        let rest = person(0.0, 0.0, [DOWN; 2]);
+        let mut j = Judge::new(Kind::ChinTuck);
+        play(&mut j, &rest, 15);
+        play(&mut j, &back, 10);
+        assert_eq!(play(&mut j, &rest, 10).left, 3, "too short");
+        for left in [2, 1, 0] {
+            assert!(play(&mut j, &back, 35).tip.contains("let go"));
+            assert_eq!(play(&mut j, &rest, 10).left, left);
+        }
     }
 
     #[test]
@@ -480,7 +638,7 @@ mod tests {
         let tip = |j: &mut Judge, arms| play(j, &person(0.0, 0.0, arms), 20).tip;
         assert!(tip(&mut j, [DOWN; 2]).contains("ceiling"));
         assert!(tip(&mut j, [BENT; 2]).contains("Straighten"));
-        let short = [0.05, 0.55, 0.1, 1.05];
+        let short = [0.05, 0.6, 0.1, 1.15];
         assert!(tip(&mut j, [UP, short]).contains("right hand"));
         assert!(play(&mut j, &person(0.0, 0.0, [UP; 2]), 110).done);
     }
@@ -503,7 +661,7 @@ mod tests {
             !play(&mut j, &person(0.0, 0.0, [spread; 2]), 20).good,
             "arms out"
         );
-        let narrow = [0.2, 0.4, -0.2, 0.7];
+        let narrow = [0.15, 0.4, -0.2, 0.7];
         assert!(play(&mut j, &person(0.0, 0.0, [narrow; 2]), 20)
             .tip
             .contains("wider"));

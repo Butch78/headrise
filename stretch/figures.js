@@ -3,12 +3,12 @@
 // website (site/src/silhouette.ts). `p` runs from 0, at rest, to 1, in the stretch.
 
 const list = [
-  { id: "neckTilt", coached: true, title: "Neck tilt", seconds: 20, view: [0, 0, 300], text: "Lower one ear towards its shoulder. Keep both shoulders down." },
+  { id: "neckTilt", title: "Neck tilt", seconds: 20, view: [0, 0, 300], text: "Lower one ear towards its shoulder. Keep both shoulders down." },
   { id: "chinTuck", title: "Chin tuck", seconds: 15, view: [26, 22, 412], text: "Draw your chin straight back. Hold for 3 seconds, let go, repeat." },
-  { id: "shoulderRoll", coached: true, title: "Shoulder rolls", seconds: 15, view: [0, 0, 300], text: "Lift your shoulders to your ears, then roll them back and down." },
+  { id: "shoulderRoll", title: "Shoulder rolls", seconds: 15, view: [0, 0, 300], text: "Lift your shoulders to your ears, then roll them back and down." },
   { id: "scapula", title: "Shoulder squeeze", seconds: 15, view: [-30, -14, 360], text: "Pull your elbows back and squeeze. Hold for 3 seconds, let go." },
-  { id: "chestOpen", coached: true, title: "Chest opener", seconds: 12, view: [-30, -14, 360], text: "Hands behind your head, elbows wide, chest gently up." },
-  { id: "reachUp", coached: true, title: "Reach up", seconds: 12, view: [-64, -86, 428], text: "Stretch both arms to the ceiling and breathe in deeply." }
+  { id: "chestOpen", title: "Chest opener", seconds: 12, view: [-30, -14, 360], text: "Hands behind your head, elbows wide, chest gently up." },
+  { id: "reachUp", title: "Reach up", seconds: 12, view: [-64, -86, 428], text: "Stretch both arms to the ceiling and breathe in deeply." }
 ]
 
 /** Height of every picture for a width of 1. */
@@ -21,10 +21,9 @@ function shuffled(all) {
   return out
 }
 
-/** Three stretches: two that the camera can coach, then one it cannot, so it can go off early. */
+/** Three different stretches. */
 function pick() {
-  const coached = shuffled(list.filter((s) => s.coached)), rest = shuffled(list.filter((s) => !s.coached))
-  return [coached[0], coached[1], rest[0]]
+  return shuffled(list).slice(0, 3)
 }
 
 const ease = (x) => {

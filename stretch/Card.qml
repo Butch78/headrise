@@ -256,7 +256,7 @@ Rectangle {
       Words {
         visible: root.stretching
         horizontalAlignment: Text.AlignRight
-        text: root.watched ? (root.current.id === "shoulderRoll" ? `${root.live.left} ×` : root.live.left)
+        text: root.watched ? (root.live.times ? `${root.live.left} ×` : root.live.left)
           : root.lead === "" ? "" : Math.max(Math.ceil(root.current.seconds - root.clock), 0)
         color: root.ink
         font { pixelSize: 28; variableAxes: ({ wght: 720 }) }
@@ -276,7 +276,7 @@ Rectangle {
         }
         if (root.phase === "done") return root.summary()
         if (root.watched && root.live.tip) return root.live.tip
-        if (root.lead === "" && root.cameraOn && root.current.coached) return "Starting the camera..."
+        if (root.lead === "" && root.cameraOn) return "Starting the camera..."
         return root.otherSide ? "Now the other side. Slowly, without forcing it." : root.current.text
       }
     }

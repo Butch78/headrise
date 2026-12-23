@@ -106,7 +106,9 @@ impl Coach<'_> {
             },
             // The card counted this one down by itself.
             "finished" => {
-                let missed = Kind::from_name(name).is_some() && self.camera && !self.blind;
+                let missed = Kind::from_name(name).is_some_and(Kind::plain_to_see)
+                    && self.camera
+                    && !self.blind;
                 self.save(name, missed.then_some(false), None);
             }
             "camera" => {
@@ -230,7 +232,7 @@ impl Coach<'_> {
 
 fn tell(s: &Shown) -> Result<(), String> {
     say(&format!(
-        "\"live\":true,\"seen\":{},\"pose\":{:.3},\"good\":{},\"right\":{},\"tip\":{:?},\"progress\":{:.3},\"left\":{},\"done\":{}",
-        s.seen, s.pose, s.good, s.right, s.tip, s.progress, s.left, s.done
+        "\"live\":true,\"seen\":{},\"pose\":{:.3},\"good\":{},\"right\":{},\"tip\":{:?},\"progress\":{:.3},\"left\":{},\"times\":{},\"done\":{}",
+        s.seen, s.pose, s.good, s.right, s.tip, s.progress, s.left, s.times, s.done
     ))
 }

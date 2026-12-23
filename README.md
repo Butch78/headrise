@@ -35,10 +35,9 @@ that goes on counts again every 5 minutes. Ignore the card and it goes away; *St
 bar icon starts one at once. Breaks are at least 20 minutes apart, and wait while you are away, on a
 call or in a full screen app.
 
-The camera coaches four of the six stretches while you do them: the figure follows you, a pale shape
-shows where to go, and the time only runs while you are in position. It is on for those stretches
-only, no pictures are kept, and *Coaching on* at the top of the card turns it off. A front camera
-cannot judge the chin tuck and the shoulder squeeze, so a clock counts those down.
+The camera coaches you while you stretch: the figure follows you, a pale shape shows where to go, and
+only the time or the repeats done in position count. No pictures are kept, and *Coaching on* at the
+top of the card turns it off. If the camera cannot follow you, a clock counts the stretch down.
 
 The menu shows how much of today you were upright, the last seven days, and your breaks against a goal
 of four a day. A break counts once two stretches are done. Days with less than two hours at the desk do
