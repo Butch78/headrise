@@ -3,6 +3,7 @@
 use crate::breaks::{self, Breaks};
 use crate::camera::Source;
 use crate::glow::{catch_stop, rest_unless, stopping, Glow};
+use crate::history::History;
 use crate::monitor::{
     advice, describe, dir, fullscreen, glance, notify, save, saved, Glance, Monitor,
 };
@@ -15,8 +16,6 @@ use std::{fs, process};
 /// Learning from work: this many clear glances, this many seconds apart (about 5 minutes).
 const LEARN_GLANCES: usize = 15;
 const LEARN_EVERY: u64 = 20;
-/// Seconds left alone after sending for a stretch, so stretching is not judged as slouching.
-const STRETCHING: u64 = 90;
 
 pub const ORDERS: [&str; 4] = ["pause", "resume", "learn-work", "save-now"];
 
@@ -98,6 +97,10 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
     let order_waiting = || order_path().is_ok_and(|p| p.exists());
     let mut monitor: Option<Monitor> = None;
     let mut breaks = Breaks::new(0);
+    // Looking back is a bonus: without it the monitor still does its job.
+    let mut history = History::open()
+        .map_err(|e| eprintln!("no history: {e}"))
+        .ok();
     let mut mode = Mode::Watching;
     println!("Glancing every {every}s for about 3s. Ctrl+C stops.");
     while !stopping() {
@@ -128,11 +131,21 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 .is_none_or(|m| m.start.to_line() != start.to_line())
             {
                 monitor = Some(Monitor::new(start, every));
+                if let Some(Err(e)) = history.as_ref().map(|h| h.posture(&start)) {
+                    eprintln!("could not write the history: {e}");
+                }
             }
         }
         if let Mode::Learning(seen) = &mode {
             glow.set(false)?;
             report("learning", "", seen.len())?;
+        }
+
+        if matches!(mode, Mode::Watching) && !save_now && breaks::stretching() {
+            glow.set(false)?;
+            report("stretching", "", 0)?;
+            rest_unless(2, order_waiting);
+            continue;
         }
 
         let seen = glance(source, model)?;
@@ -177,9 +190,18 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                 LEARN_EVERY.min(every)
             }
             (_, Some(monitor)) => {
+                if breaks::stretching() {
+                    continue; // It began during the look.
+                }
                 let was_slipped = monitor.state == "slipped";
                 let (wait, due) = monitor.update(now, &seen);
                 println!("{}", describe(now, monitor, &seen));
+                let kept = history
+                    .as_mut()
+                    .map(|h| h.check(monitor.state, &monitor.why, &seen));
+                if let Some(Err(e)) = kept {
+                    eprintln!("could not write the history: {e}");
+                }
                 let slipped = monitor.state == "slipped";
                 if slipped && !was_slipped {
                     breaks.slouched(now);
@@ -204,14 +226,11 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                         println!("        STRETCH: sent for a buddy");
                         breaks.taken(now);
                         glow.set(false)?;
-                        STRETCHING
                     } else {
                         breaks.missed(now);
-                        wait
                     }
-                } else {
-                    wait
                 }
+                wait
             }
             _ => 1,
         };
@@ -219,6 +238,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
         let watching = matches!(mode, Mode::Watching);
         rest_unless(wait, || {
             order_waiting()
+                || (watching && breaks::stretching())
                 || (watching && breaks.due(began.elapsed().as_secs(), breaks::claude_for()))
         });
     }

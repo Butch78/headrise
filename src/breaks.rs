@@ -3,6 +3,7 @@ use crate::monitor::dir;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 const BUDDY: &str = "io.github.talhacaglar.stretch-buddies";
 /// Claude must have been working this long, so quick prompts never bring a break.
@@ -16,6 +17,7 @@ const SLOUCHES: usize = 3;
 const SLOUCH_SPAN: u64 = 60 * 60;
 /// Wait this long after a break that could not be shown.
 const RETRY: u64 = 60;
+const STRETCH_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 /// Times are seconds on the monitor's own clock.
 #[derive(Default)]
@@ -78,13 +80,29 @@ pub fn claude_for() -> Option<u64> {
     Some(started.elapsed().ok()?.as_secs())
 }
 
+fn buddy() -> Option<(String, Duration)> {
+    let path = dir("XDG_RUNTIME_DIR", ".cache")
+        .ok()?
+        .join("stretch-buddies.json");
+    let age = fs::metadata(&path)
+        .ok()?
+        .modified()
+        .ok()?
+        .elapsed()
+        .unwrap_or_default();
+    let said = fs::read_to_string(path).ok()?;
+    Some((said.split_whitespace().collect(), age))
+}
+
+/// True while a buddy leads a stretch, whoever asked for it. An old note is not believed, or a
+/// crash during a stretch would end the checks for good.
+pub fn stretching() -> bool {
+    buddy().is_some_and(|(s, age)| s.contains("\"phase\":\"exercising\"") && age < STRETCH_LIMIT)
+}
+
 /// Sends for the buddy. False if it is not installed, paused or already here.
 pub fn visit() -> bool {
-    let state = dir("XDG_RUNTIME_DIR", ".cache").and_then(|d| {
-        fs::read_to_string(d.join("stretch-buddies.json")).map_err(|e| e.to_string())
-    });
-    let ready = state.is_ok_and(|s| {
-        let s: String = s.split_whitespace().collect();
+    let ready = buddy().is_some_and(|(s, _)| {
         s.contains("\"phase\":\"waiting\"") && !s.contains("\"paused\":true")
     });
     ready

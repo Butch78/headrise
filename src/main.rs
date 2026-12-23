@@ -3,6 +3,7 @@ mod assets;
 mod breaks;
 mod camera;
 mod glow;
+mod history;
 mod monitor;
 mod pose;
 mod posture;

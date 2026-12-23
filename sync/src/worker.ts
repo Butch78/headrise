@@ -1,0 +1,36 @@
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import * as SQL from "@alchemy.run/cloudflare/D1/SQL"
+import { Config, Effect, Layer, Path } from "effect"
+import { Etag, HttpPlatform, HttpRouter } from "effect/http"
+import * as Server from "./server.ts"
+
+export const Database = Cloudflare.D1.Database("History", { migrations: "./migrations" })
+
+// Workers have no file system, and this API serves no files.
+const NoFiles = Layer.succeed(HttpPlatform.HttpPlatform, {
+  platform: "web",
+  compression: {
+    algorithms: new Set<HttpPlatform.CompressionAlgorithm>(),
+    compressResponse: (response) => Effect.succeed(response)
+  },
+  fileResponse: () => Effect.die("no files here"),
+  fileWebResponse: () => Effect.die("no files here")
+})
+
+export default Cloudflare.Worker(
+  "Sync",
+  { main: import.meta.url },
+  Effect.gen(function*() {
+    // Read while deploying, and stored with the Worker as a secret.
+    const token = yield* Config.Redacted("HEADRISE_TOKEN")
+    const d1 = yield* Cloudflare.D1.QueryDatabase(Database)
+    return {
+      fetch: yield* HttpRouter.toHttpEffect(
+        Server.layer(token).pipe(
+          Layer.provide(SQL.D1Layer(d1)),
+          Layer.provide([Etag.layer, NoFiles, Path.layer])
+        )
+      )
+    }
+  }).pipe(Effect.provide(Cloudflare.D1.QueryDatabaseBinding))
+)

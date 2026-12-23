@@ -1,0 +1,277 @@
+//! Keeps the result of each check in a small SQLite file, so there is something to look back on.
+//! Rows carry the device and a random id, so histories from several devices can be put together.
+use crate::monitor::{saved_path, Glance};
+use crate::posture::Reading;
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::fs::{self, File, OpenOptions};
+use std::io::Read;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+use std::ptr::{null, null_mut};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const TABLES: &str = include_str!("history.sql");
+
+type Column = extern "C" fn(*mut c_void);
+
+#[link(name = "sqlite3")]
+extern "C" {
+    fn sqlite3_open(path: *const c_char, db: *mut *mut c_void) -> c_int;
+    fn sqlite3_close(db: *mut c_void) -> c_int;
+    fn sqlite3_busy_timeout(db: *mut c_void, ms: c_int) -> c_int;
+    fn sqlite3_errmsg(db: *mut c_void) -> *const c_char;
+    fn sqlite3_exec(
+        db: *mut c_void,
+        sql: *const c_char,
+        each: *const c_void,
+        with: *mut c_void,
+        err: *mut *mut c_char,
+    ) -> c_int;
+    fn sqlite3_prepare_v2(
+        db: *mut c_void,
+        sql: *const c_char,
+        len: c_int,
+        out: *mut *mut c_void,
+        rest: *mut *const c_char,
+    ) -> c_int;
+    fn sqlite3_bind_text(
+        q: *mut c_void,
+        n: c_int,
+        text: *const c_char,
+        len: c_int,
+        free: Option<Column>,
+    ) -> c_int;
+    fn sqlite3_bind_int64(q: *mut c_void, n: c_int, value: i64) -> c_int;
+    fn sqlite3_bind_double(q: *mut c_void, n: c_int, value: f64) -> c_int;
+    fn sqlite3_step(q: *mut c_void) -> c_int;
+    fn sqlite3_column_text(q: *mut c_void, n: c_int) -> *const c_char;
+    fn sqlite3_finalize(q: *mut c_void) -> c_int;
+}
+
+const ROW: c_int = 100;
+const DONE: c_int = 101;
+
+enum Value<'a> {
+    Text(&'a str),
+    Int(i64),
+    Real(f32),
+    Null,
+}
+
+struct Db(*mut c_void);
+
+impl Drop for Db {
+    fn drop(&mut self) {
+        unsafe { sqlite3_close(self.0) };
+    }
+}
+
+impl Db {
+    fn open(path: &Path) -> Result<Self, String> {
+        let name = CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+        let mut db = Self(null_mut());
+        let ok = unsafe { sqlite3_open(name.as_ptr(), &mut db.0) } == 0;
+        if !ok {
+            return Err(db.error());
+        }
+        unsafe { sqlite3_busy_timeout(db.0, 2000) };
+        Ok(db)
+    }
+
+    fn error(&self) -> String {
+        let text = unsafe { CStr::from_ptr(sqlite3_errmsg(self.0)) };
+        text.to_string_lossy().into_owned()
+    }
+
+    fn script(&self, sql: &str) -> Result<(), String> {
+        let sql = CString::new(sql).map_err(|e| e.to_string())?;
+        match unsafe { sqlite3_exec(self.0, sql.as_ptr(), null(), null_mut(), null_mut()) } {
+            0 => Ok(()),
+            _ => Err(self.error()),
+        }
+    }
+
+    /// Runs one statement. Returns the first column of its first row, if it has one.
+    fn run(&self, sql: &str, values: &[Value]) -> Result<Option<String>, String> {
+        let sql = CString::new(sql).map_err(|e| e.to_string())?;
+        let mut q = null_mut();
+        // SAFETY: the texts in `values` outlive the statement, which is finalized below.
+        unsafe {
+            if sqlite3_prepare_v2(self.0, sql.as_ptr(), -1, &mut q, null_mut()) != 0 {
+                return Err(self.error());
+            }
+            for (n, value) in (1..).zip(values) {
+                match value {
+                    Value::Text(s) => {
+                        sqlite3_bind_text(q, n, s.as_ptr().cast(), s.len() as c_int, None)
+                    }
+                    Value::Int(i) => sqlite3_bind_int64(q, n, *i),
+                    Value::Real(r) => sqlite3_bind_double(q, n, f64::from(*r)),
+                    Value::Null => 0,
+                };
+            }
+            let result = match sqlite3_step(q) {
+                ROW => {
+                    let text = sqlite3_column_text(q, 0);
+                    Ok((!text.is_null())
+                        .then(|| CStr::from_ptr(text).to_string_lossy().into_owned()))
+                }
+                DONE => Ok(None),
+                _ => Err(self.error()),
+            };
+            sqlite3_finalize(q);
+            result
+        }
+    }
+}
+
+fn random(bytes: usize) -> Result<String, String> {
+    let mut raw = vec![0; bytes];
+    File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut raw))
+        .map_err(|e| e.to_string())?;
+    Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+fn numbers(r: Option<&Reading>) -> [Value<'static>; 6] {
+    match r {
+        Some(r) => [r.eye_y, r.neck, r.head, r.width, r.tilt, r.offset].map(Value::Real),
+        None => [const { Value::Null }; 6],
+    }
+}
+
+pub struct History {
+    db: Db,
+    device: String,
+    last: String,
+}
+
+impl History {
+    pub fn open() -> Result<Self, String> {
+        let path = saved_path()?.with_file_name("history.db");
+        Self::at(&path).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    fn at(path: &Path) -> Result<Self, String> {
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        }
+        // When you are at your desk is nobody else's business. SQLite copies this to its side files.
+        OpenOptions::new()
+            .append(true)
+            .create(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        let db = Db::open(path)?;
+        db.script(TABLES)?;
+        let device = match db.run("SELECT name FROM device", &[])? {
+            Some(name) => name,
+            None => {
+                // Many machines share a host name, so add something of our own.
+                let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+                let name = format!("{}-{}", host.trim(), random(3)?);
+                db.run("INSERT INTO device VALUES (?)", &[Value::Text(&name)])?;
+                name
+            }
+        };
+        Ok(Self {
+            db,
+            device,
+            last: String::new(),
+        })
+    }
+
+    /// The posture that checks are compared with from now on.
+    pub fn posture(&self, start: &Reading) -> Result<(), String> {
+        let [a, b, c, d, e, f] = numbers(Some(start));
+        let sql = "INSERT INTO postures VALUES (?, ?, ?, ?, ?, ?, ?)";
+        self.db
+            .run(sql, &[Value::Int(now()), a, b, c, d, e, f])
+            .map(|_| ())
+    }
+
+    /// Being away is written once, not every minute until you are back.
+    pub fn check(&mut self, state: &str, why: &[&str], glance: &Glance) -> Result<(), String> {
+        let reading = match glance {
+            Glance::Seen(r) => Some(r),
+            _ => None,
+        };
+        if reading.is_none() && self.last == state {
+            return Ok(());
+        }
+        let (id, why) = (random(16)?, why.join(", "));
+        let [a, b, c, d, e, f] = numbers(reading);
+        self.db.run(
+            "INSERT INTO checks (id, device, at, state, why, eye_y, neck, head, width, tilt, offset)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            &[
+                Value::Text(&id),
+                Value::Text(&self.device),
+                Value::Int(now()),
+                Value::Text(state),
+                Value::Text(&why),
+                a,
+                b,
+                c,
+                d,
+                e,
+                f,
+            ],
+        )?;
+        self.last = state.to_string();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_checks_and_the_device_name() {
+        let folder = std::env::temp_dir().join(format!("headrise-{}", random(4).unwrap()));
+        let path = folder.join("history.db");
+        let r = Reading::from_line("0.5 0.2 0.05 0.3 1.5 0.01").unwrap();
+        let mut h = History::at(&path).unwrap();
+        h.posture(&r).unwrap();
+        h.check("good", &[], &Glance::Seen(r)).unwrap();
+        h.check("good", &[], &Glance::Seen(r)).unwrap();
+        h.check("slipped", &["it's low", "leaning"], &Glance::Seen(r))
+            .unwrap();
+        for _ in 0..3 {
+            h.check("away", &[], &Glance::Away).unwrap();
+        }
+        h.check("no-camera", &[], &Glance::NoCamera).unwrap();
+        let one = |h: &History, sql: &str| h.db.run(sql, &[]).unwrap().unwrap_or_default();
+        assert_eq!(
+            one(&h, "SELECT group_concat(state) FROM checks"),
+            "good,good,slipped,away,no-camera"
+        );
+        assert_eq!(
+            one(&h, "SELECT why FROM checks WHERE state = 'slipped'"),
+            "it's low, leaning"
+        );
+        assert_eq!(one(&h, "SELECT tilt FROM checks LIMIT 1"), "1.5");
+        assert_eq!(
+            one(
+                &h,
+                "SELECT count(*) FROM checks WHERE tilt IS NULL AND sent = 0"
+            ),
+            "2"
+        );
+        let device = h.device.clone();
+        drop(h);
+        let again = History::at(&path).unwrap();
+        assert_eq!(again.device, device);
+        assert_eq!(one(&again, "SELECT count(*) FROM checks"), "5");
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

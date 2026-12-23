@@ -4,13 +4,13 @@ A posture monitor for [Omarchy](https://omarchy.org). About once a minute it tak
 through your webcam. If you have slouched, crept towards the screen or leaned over, a soft orange
 glow appears around the screen until you sit back up.
 
-Everything runs on your machine. Frames stay in memory, and only six numbers describing your
+Everything runs on your machine. Frames stay in memory, and only numbers describing your
 posture are saved. ONNX Runtime, which runs the pose tracking, reports usage to Microsoft by default;
 Headrise turns that off, and the background service cannot open internet connections.
 
 ## Install
 
-Needs Omarchy 4, a webcam, Rust and ffmpeg.
+Needs Omarchy 4, a webcam, Rust, ffmpeg and SQLite.
 
     ./install.sh
 
@@ -32,6 +32,27 @@ comes to lead a stretch after three slouches in an hour, or while Claude Code ha
 15 seconds or more. Breaks are at least 20 minutes apart, and wait while you are away, on a call or
 in a full screen app. For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
 `~/.claude/settings.json` and asks first.
+
+## History
+
+Each look is saved to `~/.local/state/headrise/history.db`, a SQLite file only you can read: the
+time, the verdict and six measurements, never a picture. For example, how today went:
+
+    sqlite3 ~/.local/state/headrise/history.db \
+      "SELECT state, count(*) FROM checks WHERE date(at / 1000, 'unixepoch', 'localtime') = date('now', 'localtime') GROUP BY 1"
+
+### Several devices
+
+Optional, and off until you set it up. `sync/setup.sh` creates a small Worker and a D1 database in
+your own Cloudflare account and sends new checks there every 15 minutes: the time, device name,
+verdict and reason. The measurements and your saved posture stay on the device, since they only fit
+its camera. The monitor itself still has no internet access; a separate program does the sending.
+
+- `sync/days.sh` shows the last two weeks from all devices.
+- On another device, copy `~/.config/headrise/sync.env` there first, then run `sync/setup.sh`.
+- `sync/setup.sh remove` stops it and deletes the database in Cloudflare.
+
+It is written with [Effect](https://effect.website) and deployed with [Alchemy](https://alchemy.run).
 
 ## Limits
 

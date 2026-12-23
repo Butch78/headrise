@@ -14,7 +14,7 @@ Ui.BarWidget {
   implicitHeight: button.implicitHeight
 
   readonly property string program: Quickshell.env("HOME") + "/.local/share/headrise/bin/headrise"
-  readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "off", "starting"]
+  readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "stretching", "off", "starting"]
 
   property string status: "off"
   property string advice: ""

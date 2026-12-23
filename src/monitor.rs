@@ -163,7 +163,7 @@ pub fn dir(var: &str, fallback: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn saved_path() -> Result<PathBuf, String> {
+pub fn saved_path() -> Result<PathBuf, String> {
     Ok(dir("XDG_STATE_HOME", ".local/state")?.join("headrise/posture"))
 }
 

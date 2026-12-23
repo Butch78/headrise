@@ -1,3 +1,5 @@
 /target
 /vendor
 /.claude
+/sync/node_modules
+/sync/.alchemy

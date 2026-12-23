@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Removes the program, the login service, the bar icon and the saved posture.
+# Removes the program, the login service, the bar icon, the saved posture and the history.
+# If you set up syncing, run sync/setup.sh remove first.
 set -uo pipefail
 systemctl --user disable --now headrise.service
 rm -f "$HOME/.config/systemd/user/headrise.service"
