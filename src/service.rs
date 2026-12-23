@@ -1,11 +1,12 @@
 //! The monitor as it runs all day: glances, shows the glow, and takes orders from the bar icon.
 //! It talks to the bar through two small files in the runtime folder, which is emptied at logout.
-use crate::breaks::{self, Breaks, Stretch};
+use crate::breaks::{self, Breaks, Show, Stretch};
 use crate::camera::Source;
 use crate::glow::{catch_stop, rest_unless, stopping, Glow};
 use crate::history::History;
 use crate::monitor::{
-    advice, describe, dir, fullscreen, glance, notify, save, saved, Glance, Monitor, Stance,
+    advice, describe, dir, fullscreen, glance, notify, save, saved, saved_path, Glance, Monitor,
+    Stance,
 };
 use crate::pose::Model;
 use crate::posture::{typical, Reading};
@@ -18,7 +19,7 @@ use std::{fs, process};
 const LEARN_GLANCES: usize = 15;
 const LEARN_EVERY: u64 = 20;
 
-pub const ORDERS: [&str; 7] = [
+pub const ORDERS: [&str; 10] = [
     "pause",
     "resume",
     "learn-work",
@@ -26,7 +27,15 @@ pub const ORDERS: [&str; 7] = [
     "save-now",
     "save-standing",
     "stretch",
+    "look-away",
+    "eyes-on",
+    "eyes-off",
 ];
+
+/// Eye breaks come by themselves unless this file exists.
+fn eyes_off() -> Result<PathBuf, String> {
+    Ok(saved_path()?.with_file_name("no-eye-breaks"))
+}
 
 fn status_path() -> Result<PathBuf, String> {
     Ok(dir("XDG_RUNTIME_DIR", ".cache")?.join("headrise.json"))
@@ -79,6 +88,8 @@ struct Status {
     tally: Tally,
     progress: Progress,
     stance: &'static str,
+    /// Eye breaks come by themselves.
+    eyes: bool,
 }
 
 impl Status {
@@ -108,10 +119,10 @@ impl Status {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let stretch_at = stretch_in.map_or(0, |s| clock + s);
-        let (progress, stance) = (self.progress.json(), self.stance);
+        let (progress, stance, eyes) = (self.progress.json(), self.stance, self.eyes);
         // Debug quoting is valid JSON here: every string is our own plain ASCII.
         let json = format!(
-            "{{\"state\":{state:?},\"stance\":{stance:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"stretchAt\":{stretch_at},{progress},\"pid\":{pid}}}\n"
+            "{{\"state\":{state:?},\"stance\":{stance:?},\"advice\":{advice:?},\"learned\":{learned},\"learnOf\":{LEARN_GLANCES},\"stretchAt\":{stretch_at},\"eyes\":{eyes},{progress},\"pid\":{pid}}}\n"
         );
         put(&status_path()?, &json)
     }
@@ -147,6 +158,7 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
         .ok();
     let mut status = Status::default();
     status.count(history.as_ref());
+    status.eyes = !eyes_off()?.exists();
     let mut mode = Mode::Watching;
     println!("Glancing every {every}s for about 3s. Ctrl+C stops.");
     while !stopping() {
@@ -158,7 +170,19 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
             Some("learn-standing") => mode = Mode::Learning(Stance::Standing, Vec::new()),
             Some("save-now") => save_now = Some(Stance::Sitting),
             Some("save-standing") => save_now = Some(Stance::Standing),
-            Some("stretch") => match stretch.start(true) {
+            Some("look-away") => match stretch.start(Show::Eyes) {
+                Ok(()) => breaks.eyes_rested(began.elapsed().as_secs()),
+                Err(e) => eprintln!("could not show the eye break: {e}"),
+            },
+            Some("eyes-on") => {
+                let _ = fs::remove_file(eyes_off()?);
+                status.eyes = true;
+            }
+            Some("eyes-off") => {
+                fs::write(eyes_off()?, "").map_err(|e| e.to_string())?;
+                status.eyes = false;
+            }
+            Some("stretch") => match stretch.start(Show::Now) {
                 Ok(()) => breaks.taken(began.elapsed().as_secs()),
                 Err(e) => eprintln!("could not show the stretch: {e}"),
             },
@@ -199,7 +223,11 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
 
         if save_now.is_none() && stretch.running() {
             glow.set(false)?;
-            status.report("stretching", "", 0)?;
+            let state = match stretch.showing {
+                Show::Eyes => "resting",
+                _ => "stretching",
+            };
+            status.report(state, "", 0)?;
             rest_unless(2, order_waiting);
             continue;
         }
@@ -291,12 +319,23 @@ fn work(source: &Source, model: &mut Model, every: u64, glow: &mut Glow) -> Resu
                     // Only while you are there: a busy camera usually means a call.
                     if !matches!(seen, Glance::Seen(_)) || fullscreen() {
                         breaks.missed(now);
-                    } else if let Err(e) = stretch.start(false) {
+                    } else if let Err(e) = stretch.start(Show::Invite) {
                         eprintln!("could not show the stretch: {e}");
                         breaks.missed(now);
                     } else {
                         println!("        STRETCH");
                         breaks.taken(now);
+                        continue;
+                    }
+                } else if status.eyes && breaks.eyes_due(now) {
+                    if !matches!(seen, Glance::Seen(_)) || fullscreen() {
+                        breaks.eyes_missed(now);
+                    } else if let Err(e) = stretch.start(Show::Eyes) {
+                        eprintln!("could not show the eye break: {e}");
+                        breaks.eyes_missed(now);
+                    } else {
+                        println!("        LOOK AWAY");
+                        breaks.eyes_rested(now);
                         continue;
                     }
                 }

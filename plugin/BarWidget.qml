@@ -14,7 +14,7 @@ Ui.BarWidget {
   implicitHeight: button.implicitHeight
 
   readonly property string program: Quickshell.env("HOME") + "/.local/share/headrise/bin/headrise"
-  readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "stretching", "off", "starting"]
+  readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "stretching", "resting", "off", "starting"]
 
   property string status: "off"
   property string advice: ""
@@ -26,6 +26,8 @@ Ui.BarWidget {
   property string stance: "sitting"
   /** How you are doing: percentages, breaks, minutes. -1 when there is not enough to go by. */
   property var progress: ({})
+  /** Eye breaks come by themselves. */
+  property bool eyes: true
   property bool heard: false
   property bool popupOpen: false
 
@@ -67,6 +69,7 @@ Ui.BarWidget {
       learnOf = Math.max(0, parseInt(said.learnOf, 10) || 0)
       stretchAt = Math.max(0, Number(said.stretchAt) || 0)
       clock = Date.now() / 1000
+      eyes = said.eyes !== false
       stance = said.stance === "standing" ? "standing" : "sitting"
       const number = (value) => typeof value === "number" && isFinite(value) ? Math.round(value) : -1
       progress = {
@@ -115,6 +118,7 @@ Ui.BarWidget {
     text: root.status === "slipped" ? "\u{F0480}"
       : root.status === "paused" || root.status === "off" ? "\u{F0CC4}"
       : root.status === "stretching" ? "\u{F117C}"
+      : root.status === "resting" ? "\u{F0208}"
       : root.status === "learning" ? "\u{F1180}" : "\u{F0CC3}"
     active: root.status === "slipped"
     dimmed: root.status === "paused" || root.status === "off" || root.status === "away" || root.status === "no-camera"
@@ -263,25 +267,15 @@ Ui.BarWidget {
         text: strings.t(!root.running ? "action.start" : root.status === "paused" ? "action.resume" : "action.pause")
         onClicked: root.toggle()
       }
-      Ui.Button {
-        width: parent.width
-        visible: root.running && root.status !== "stretching"
-        bordered: true
-        foreground: Commons.Color.popups.text
-        text: strings.t("action.stretch")
-        onClicked: root.order("stretch")
-      }
-
-      // Each posture is only compared with itself, so a standing desk needs both.
+      // Two buttons side by side: the words on each, and the order it gives.
       component Pair: Row {
         id: pair
-        property string sitting
-        property string standing
+        property var choices: []
         width: parent.width
         spacing: Style.space(6)
         visible: root.running
         Repeater {
-          model: [["posture.sitting", pair.sitting], ["posture.standing", pair.standing]]
+          model: pair.choices
           Ui.Button {
             required property var modelData
             width: (pair.width - pair.spacing) / 2
@@ -293,10 +287,24 @@ Ui.BarWidget {
         }
       }
 
+      Pair {
+        visible: root.running && root.status !== "stretching" && root.status !== "resting"
+        choices: [["action.stretch", "stretch"], ["action.eyes", "look-away"]]
+      }
+      Ui.Button {
+        width: parent.width
+        visible: root.running
+        bordered: true
+        foreground: Commons.Color.popups.text
+        text: strings.t(root.eyes ? "eyes.on" : "eyes.off")
+        onClicked: root.order(root.eyes ? "eyes-off" : "eyes-on")
+      }
+
+      // Each posture is only compared with itself, so a standing desk needs both.
       Line { visible: root.running; opacity: 0.75; text: strings.t("action.learn") }
-      Pair { sitting: "learn-work"; standing: "learn-standing" }
+      Pair { choices: [["posture.sitting", "learn-work"], ["posture.standing", "learn-standing"]] }
       Line { visible: root.running; opacity: 0.75; text: strings.t("action.save") }
-      Pair { sitting: "save-now"; standing: "save-standing" }
+      Pair { choices: [["posture.sitting", "save-now"], ["posture.standing", "save-standing"]] }
     }
   }
 }

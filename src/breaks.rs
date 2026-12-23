@@ -21,6 +21,9 @@ const SLOUCH_AGAIN: u64 = 5 * 60;
 const AT_DESK: u64 = 30 * 60;
 /// Being gone this long was a break in itself.
 const GONE: u64 = 5 * 60;
+/// Rest your eyes after this long at the desk, unless a stretch is about to come.
+const EYES: u64 = 20 * 60;
+const CLEAR: u64 = 5 * 60;
 /// Wait this long after a break that could not be shown.
 const RETRY: u64 = 60;
 
@@ -33,12 +36,15 @@ pub struct Breaks {
     counted: Option<u64>,
     /// When you sat down, and when you were last there.
     desk: Option<(u64, u64)>,
+    /// When your eyes last had a rest.
+    eyes: u64,
 }
 
 impl Breaks {
     pub fn new(now: u64) -> Self {
         Self {
             not_before: now + APART,
+            eyes: now,
             ..Self::default()
         }
     }
@@ -46,6 +52,10 @@ impl Breaks {
     /// After every look. `there` means at the desk, `state` is the monitor's verdict.
     pub fn looked(&mut self, now: u64, there: bool, state: &str) {
         if there {
+            // Gone for more than one look: that was a rest for the eyes.
+            if self.desk.is_some_and(|(_, last)| now - last >= 2 * RETRY) {
+                self.eyes = now;
+            }
             let since = match self.desk {
                 Some((since, last)) if now - last < GONE => since,
                 _ => now,
@@ -94,6 +104,24 @@ impl Breaks {
         Some(at.max(self.not_before))
     }
 
+    pub fn eyes_due(&self, now: u64) -> bool {
+        let Some((since, last)) = self.desk else {
+            return false;
+        };
+        last >= since.max(self.eyes) + EYES
+            && self.next(now).is_some_and(|stretch| stretch - now >= CLEAR)
+    }
+
+    /// Leaves some room before a stretch.
+    pub fn eyes_rested(&mut self, now: u64) {
+        self.eyes = now;
+        self.not_before = self.not_before.max(now + CLEAR);
+    }
+
+    pub fn eyes_missed(&mut self, now: u64) {
+        self.eyes = (now + RETRY).saturating_sub(EYES);
+    }
+
     pub fn taken(&mut self, now: u64) {
         *self = Self::new(now);
     }
@@ -124,10 +152,22 @@ pub fn claude_for() -> Option<u64> {
     Some(started.elapsed().ok()?.as_secs())
 }
 
+/// Which card to show.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Show {
+    #[default]
+    Invite,
+    /// The stretches at once, without an invitation.
+    Now,
+    /// A rest for the eyes.
+    Eyes,
+}
+
 /// The card on the screen. Taken down when dropped.
 #[derive(Default)]
 pub struct Stretch {
     card: Window,
+    pub showing: Show,
 }
 
 impl Stretch {
@@ -136,13 +176,15 @@ impl Stretch {
         self.card.running()
     }
 
-    /// `now` skips the invitation.
-    pub fn start(&mut self, now: bool) -> Result<(), String> {
+    pub fn start(&mut self, show: Show) -> Result<(), String> {
         if self.running() {
             return Ok(());
         }
         let mut command = quickshell(&assets::stretch());
-        command.env("HEADRISE_NOW", if now { "1" } else { "0" });
+        let flag = |on: bool| if on { "1" } else { "0" };
+        command.env("HEADRISE_NOW", flag(show == Show::Now));
+        command.env("HEADRISE_EYES", flag(show == Show::Eyes));
+        self.showing = show;
         command.env("HEADRISE_SCREEN", screen().unwrap_or_default());
         let program = std::env::current_exe().map_err(|e| e.to_string())?;
         command.env("HEADRISE_PROGRAM", program);
@@ -213,6 +255,39 @@ mod tests {
         assert_eq!(b.next(1200 + GONE), None);
         sit(&mut b, 1200 + GONE, 1200 + GONE + 600);
         assert!(!b.due(1200 + GONE + 600, None), "went for a walk");
+    }
+
+    #[test]
+    fn eyes_rest_between_stretches() {
+        let sit = |b: &mut Breaks, from: u64, to: u64| {
+            for t in (from..=to).step_by(60) {
+                b.looked(t, true, "good");
+            }
+        };
+        let mut b = Breaks::new(0);
+        sit(&mut b, 0, EYES - 60);
+        assert!(!b.eyes_due(EYES - 60));
+        sit(&mut b, EYES, EYES);
+        assert!(b.eyes_due(EYES));
+        b.eyes_missed(EYES);
+        assert!(!b.eyes_due(EYES));
+        sit(&mut b, EYES + 60, EYES + 60);
+        assert!(b.eyes_due(EYES + 60));
+        b.eyes_rested(EYES + 60);
+        assert!(!b.eyes_due(EYES + 60));
+        assert!(!b.due(EYES + 120, Some(60)), "room between the two");
+        sit(&mut b, EYES + 120, AT_DESK);
+        assert!(b.due(AT_DESK, None), "the stretch still comes on time");
+
+        let mut b = Breaks::new(0);
+        sit(&mut b, 0, 900);
+        sit(&mut b, 1080, 1500);
+        assert!(!b.eyes_due(1500), "stepped out for a moment");
+
+        let mut b = Breaks::new(0);
+        sit(&mut b, 0, EYES);
+        b.slouches = vec![1000, 1100, 1150];
+        assert!(!b.eyes_due(EYES), "a stretch is due as well");
     }
 
     #[test]

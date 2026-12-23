@@ -13,6 +13,7 @@ const LOST: u32 = 12 * FPS;
 
 const HOLD: f32 = 10.0;
 const SIDE_HOLD: f32 = 6.0;
+const REST_EYES: f32 = 20.0;
 
 // Set from one recording of all six stretches, three of them also done wrong on purpose. The
 // numbers beside each limit are what it showed.
@@ -22,6 +23,7 @@ const SLANT: f32 = 15.0; // shoulder line against the horizon: 10 in a good tilt
 const REACH: f32 = 1.1; // wrists above the shoulders: 1.45, and 0.7 with bent elbows
 const STRAIGHT: f32 = 140.0; // elbow: 160, and 60 bent
 const WIDE: f32 = 1.8; // from elbow to elbow: 2.0 and more, and 1.5 pointing forward
+const TURN: f32 = 0.28; // nose off the middle, in eye distances: 0.18 at most in front of the screen
 const LEVEL: f32 = 0.22; // one arm above the other: up to 0.13
 
 /// A stretch done several times over: how much smaller something must get, as a share of its size
@@ -41,6 +43,8 @@ pub enum Kind {
     Squeeze,
     ReachUp,
     ChestOpen,
+    /// A rest for the eyes: the head turned from the screen.
+    LookAway,
 }
 
 impl Kind {
@@ -52,6 +56,7 @@ impl Kind {
             "scapula" => Some(Self::Squeeze),
             "reachUp" => Some(Self::ReachUp),
             "chestOpen" => Some(Self::ChestOpen),
+            "lookAway" => Some(Self::LookAway),
             _ => None,
         }
     }
@@ -62,9 +67,9 @@ impl Kind {
     }
 
     /// Whether missing it means that you did not do it. The two that go straight back are small
-    /// movements, and get the benefit of the doubt.
+    /// movements, and eyes can rest without a turned head: those get the benefit of the doubt.
     pub fn plain_to_see(self) -> bool {
-        !matches!(self, Self::ChinTuck | Self::Squeeze)
+        !matches!(self, Self::ChinTuck | Self::Squeeze | Self::LookAway)
     }
 
     fn repeat(self) -> Option<Repeat> {
@@ -166,6 +171,15 @@ fn angle(a: Point, b: Point, c: Point) -> f32 {
         .to_degrees()
 }
 
+/// How far the head is turned to either side, 0 to 1: the nose moves away from the middle of the eyes.
+fn turned(body: &Body) -> f32 {
+    let (Some(nose), Some(l), Some(r)) = (seen(body, 0), seen(body, 1), seen(body, 2)) else {
+        return 1.0;
+    };
+    let eyes = (l.x - r.x).hypot(l.y - r.y).max(0.001);
+    ((nose.x - (l.x + r.x) / 2.0).abs() / eyes).min(1.0)
+}
+
 /// Shoulder width, while the arms are down. Raising them brings the shoulders together.
 fn width(body: &Body) -> Option<(f32, bool)> {
     let (left, right) = (seen(body, 5)?, seen(body, 6)?);
@@ -208,6 +222,7 @@ fn measure(kind: Kind, body: &Body, rest: f32) -> Option<Measure> {
         // Against each other, so that rolling the chair changes neither.
         Kind::ChinTuck => plain(face / width),
         Kind::Squeeze => plain(width / face.max(0.01)),
+        Kind::LookAway => plain(turned(body)),
         Kind::ReachUp => {
             let (elbow_l, elbow_r) = (seen(body, 7)?, seen(body, 8)?);
             match (seen(body, 9), seen(body, 10)) {
@@ -313,6 +328,9 @@ impl Judge {
 
     pub fn frame(&mut self, body: Option<&Body>) -> Shown {
         self.idle += 1;
+        if self.kind == Kind::LookAway {
+            return self.away(body);
+        }
         if let Some((width, down)) = body.and_then(width) {
             if down || self.width.n == 0 {
                 self.width.add(width);
@@ -382,6 +400,28 @@ impl Judge {
             self.good = false;
         }
         self.shown(true, m.main / 25.0, tip)
+    }
+
+    /// Turned so far that the face is gone, or walked off, is away too.
+    fn away(&mut self, body: Option<&Body>) -> Shown {
+        let turn = body.map_or(1.0, turned);
+        let old = self.now.map_or(0.0, |m| m.main);
+        let main = old + (turn - old) * FRESH;
+        self.now = Some(Measure {
+            main,
+            side: 0.0,
+            ready: true,
+        });
+        self.good = main >= TURN * if self.good { EASE } else { 1.0 };
+        if self.good {
+            self.hold(main);
+        }
+        let tip = match (self.good, self.held) {
+            (true, _) => "Good. Let your eyes rest far away.",
+            (_, 0) => "",
+            _ => "Not yet. Look away a little longer.",
+        };
+        self.shown(true, main, tip)
     }
 
     fn repeated(&mut self, m: Measure) -> Shown {
@@ -488,6 +528,7 @@ impl Judge {
                 2.0 * SIDE_HOLD,
             ),
             Kind::ReachUp | Kind::ChestOpen => (held, HOLD),
+            Kind::LookAway => (held, REST_EYES),
             _ => (
                 self.times as f32,
                 self.kind.repeat().map_or(1.0, |r| r.times as f32),
@@ -503,7 +544,8 @@ impl Judge {
             left: (all - done).max(0.0).ceil() as u32,
             times: self.kind.repeat().is_some(),
             done: done >= all,
-            lost: self.idle >= LOST,
+            // The card decides how long to wait for you to look up from your work.
+            lost: self.idle >= LOST && self.kind != Kind::LookAway,
         }
     }
 
@@ -666,6 +708,30 @@ mod tests {
             .tip
             .contains("wider"));
         assert!(play(&mut j, &person(0.0, 0.0, [BEHIND; 2]), 115).done);
+    }
+
+    #[test]
+    fn eyes_rest_only_while_turned_away() {
+        let face = |off: f32| {
+            let mut body = person(0.0, 0.0, [DOWN; 2]);
+            body[0] = Point {
+                x: 0.5 + off * 0.07,
+                y: 0.44,
+                score: 0.9,
+            };
+            body
+        };
+        let mut j = Judge::new(Kind::LookAway);
+        let s = play(&mut j, &face(0.18), 300);
+        assert!(!s.good && !s.lost && s.left == 20, "{s:?}");
+        let s = play(&mut j, &face(-0.6), 100);
+        assert!(s.good && s.left < 12, "{s:?}");
+        let s = play(&mut j, &face(0.0), 50);
+        assert!(!s.good && s.left > 9, "{s:?}");
+        for _ in 0..115 {
+            j.frame(None);
+        }
+        assert!(j.frame(None).done, "out of the picture");
     }
 
     #[test]

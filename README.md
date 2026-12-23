@@ -39,6 +39,11 @@ The camera coaches you while you stretch: the figure follows you, a pale shape s
 only the time or the repeats done in position count. No pictures are kept, and *Coaching on* at the
 top of the card turns it off. If the camera cannot follow you, a clock counts the stretch down.
 
+After 20 minutes at the desk a small card asks you to look away from the screen for 20 seconds. It
+needs no click: the time runs while your head is turned away, and a sound ends it. It stays out of the
+way of calls, full screen apps and stretches. *Eye breaks* in the menu turns it off, and *Rest eyes
+now* shows it at once.
+
 The menu shows how much of today you were upright, the last seven days, and your breaks against a goal
 of four a day. A break counts once two stretches are done. Days with less than two hours at the desk do
 not end a streak.
