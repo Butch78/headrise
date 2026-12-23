@@ -21,6 +21,8 @@ everything; if you added the Claude Code hooks, run `./claude-hooks.sh remove` f
 ## Use
 
 - **Click the icon** for the status and the next stretch, to pause, or to teach it your posture again.
+- **Crossed legs** or turned shoulders are fine for ten minutes. After that it asks you to face the
+  screen or swap sides.
 - **A standing desk** needs a second posture: choose *Standing* under *Learn from the next 5 minutes*
   while you stand. Headrise then tells sitting from standing by itself.
 - **Right click** to pause or resume. Paused means the camera is off.

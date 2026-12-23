@@ -20,6 +20,10 @@ const FORWARD: f32 = 1.10; // face this many times bigger compared with the shou
 const TILT: f32 = 6.0; // shoulder line, degrees
 const SIDEWAYS: f32 = 0.12; // head off centre, in shoulder widths
 
+// Turned shoulders look narrow against both the neck and the face. In a recording, one way of
+// crossing the legs came out at 1.17. The other ways only slanted the shoulders, by 6 to 11 degrees.
+const NARROW: f32 = 1.12;
+
 /// Once posture has slipped, it must come back inside this share of the limits, so hovering at a
 /// limit does not switch the signal on and off.
 pub const RECOVERED: f32 = 0.8;
@@ -135,25 +139,46 @@ pub fn typical(mut seen: Vec<Reading>) -> Option<Reading> {
     (!seen.is_empty()).then(|| median(&seen.into()))
 }
 
+fn narrow(start: &Reading, now: &Reading) -> bool {
+    let neck = (now.neck / now.width) / (start.neck / start.width);
+    (neck * now.forward() / start.forward()).max(0.0).sqrt() > NARROW
+}
+
+fn off_centre(start: &Reading, now: &Reading, ease: f32) -> bool {
+    (now.offset / now.width - start.offset / start.width).abs() > SIDEWAYS * ease
+}
+
+/// Shoulders turned or slanted with the head still over them, as when you cross your legs. That is
+/// fine for a while, so it is not among the `problems`.
+pub fn turned(start: &Reading, now: &Reading, ease: f32) -> bool {
+    !off_centre(start, now, 1.0)
+        && (narrow(start, now) || (now.tilt - start.tilt).abs() > TILT * ease)
+}
+
 /// What has changed since the start. `ease` scales every limit: 1 to notice a slip, and
 /// `RECOVERED` to decide it is over.
 pub fn problems(start: &Reading, now: &Reading, ease: f32) -> Vec<&'static str> {
     let mut found = Vec::new();
-    if now.forward() / start.forward() > 1.0 + (FORWARD - 1.0) * ease {
+    // Narrow shoulders are no measure for the head or for height: go by the size of the face.
+    let narrow = narrow(start, now);
+    let mut level = *now;
+    if narrow {
+        level.width = start.width * now.head / start.head;
+    }
+    if !narrow && now.forward() / start.forward() > 1.0 + (FORWARD - 1.0) * ease {
         found.push("head pushed forward");
     }
     if now.head / start.head > 1.0 + (CLOSER - 1.0) * ease {
         found.push("head closer to the screen");
     }
-    if start.height() - now.height() > LOWER * ease {
+    if start.height() - level.height() > LOWER * ease {
         found.push("sitting lower (slouching?)");
     }
     // Relative to shoulder width, so moving nearer or further does not matter.
     if (now.neck / now.width) / (start.neck / start.width) < 1.0 - NECK * ease {
         found.push("head dropped towards shoulders");
     }
-    let sideways = (now.offset / now.width - start.offset / start.width).abs() > SIDEWAYS * ease;
-    if sideways || (now.tilt - start.tilt).abs() > TILT * ease {
+    if off_centre(start, now, ease) && !turned(start, now, ease) {
         found.push("leaning to one side");
     }
     found
@@ -222,6 +247,44 @@ impl Watcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// From a recording of one person: how each looked against sitting straight.
+    #[test]
+    fn crossed_legs_are_turned_and_leans_are_not() {
+        let start = Reading {
+            eye_y: 0.531,
+            neck: 0.162,
+            head: 0.061,
+            width: 0.345,
+            tilt: 2.0,
+            offset: 0.0,
+        };
+        // Forward, size, neck, tilt, sideways, eye height.
+        let like = |f: f32, s: f32, n: f32, tilt: f32, side: f32, eye_y: f32| {
+            let head = start.head * s;
+            let width = head / (start.head / start.width * f);
+            Reading {
+                eye_y,
+                neck: start.neck / start.width * n * width,
+                head,
+                width,
+                tilt: start.tilt + tilt,
+                offset: side * width,
+            }
+        };
+        let one_way = like(1.03, 0.82, 1.0, -11.0, 0.02, 0.548);
+        let other_way = like(1.22, 0.79, 1.13, 11.2, -0.05, 0.553);
+        let twist = like(1.06, 0.85, 1.04, -6.3, 0.02, 0.542);
+        for now in [one_way, other_way, twist] {
+            assert!(turned(&start, &now, 1.0));
+            assert_eq!(problems(&start, &now, 1.0), Vec::<&str>::new());
+        }
+        let lean = like(1.14, 0.86, 0.66, -7.1, -0.41, 0.588);
+        assert!(!turned(&start, &lean, 1.0));
+        assert!(problems(&start, &lean, 1.0).contains(&"leaning to one side"));
+        let forward = like(1.08, 1.03, 0.71, 1.5, -0.05, 0.565);
+        assert!(!turned(&start, &forward, 1.0));
+    }
 
     /// Facing the camera, moved down by `dy`, scaled by `zoom`, with the left shoulder `dip` lower.
     fn body(dy: f32, zoom: f32, dip: f32) -> Body {
@@ -306,8 +369,13 @@ mod tests {
             after(body(0.0, 1.3, 0.0)),
             [Event::Slipped(vec!["head closer to the screen"])]
         );
+        let mut leaning = body(0.0, 1.0, 0.06);
+        assert_eq!(after(leaning), [], "one shoulder lower is fine for a while");
+        for p in &mut leaning[1..=2] {
+            p.x += 0.06;
+        }
         assert_eq!(
-            after(body(0.0, 1.0, 0.06)),
+            after(leaning),
             [Event::Slipped(vec!["leaning to one side"])]
         );
         let mut sunk = body(0.0, 1.0, 0.0);

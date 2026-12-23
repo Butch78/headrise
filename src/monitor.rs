@@ -2,7 +2,7 @@
 //! The camera is off between glances, which also leaves it free for calls.
 use crate::camera::{Frames, Source};
 use crate::pose::Model;
-use crate::posture::{measure, median, problems, Reading, RECOVERED};
+use crate::posture::{measure, median, problems, turned, Reading, RECOVERED};
 use crate::reach::{classify, Pose};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,8 @@ const ENOUGH: usize = 10;
 const RECHECK: u64 = 15;
 /// Bad glances in a row before a nudge.
 const CONFIRM: u32 = 3;
+/// Crossed legs or turned shoulders are only worth a word after this long.
+const TURNED: u64 = 10 * 60;
 /// Seconds between nudges.
 const QUIET: u64 = 10 * 60;
 
@@ -91,6 +93,9 @@ pub struct Monitor {
     every: u64,
     bad: u32,
     last_nudge: Option<u64>,
+    /// Since when your shoulders have been turned, and how many looks in a row they were not.
+    turn: Option<u64>,
+    straight: u32,
     pub state: &'static str,
     pub why: Vec<&'static str>,
 }
@@ -106,6 +111,8 @@ impl Monitor {
             every,
             bad: 0,
             last_nudge: None,
+            turn: None,
+            straight: 0,
             state: "starting",
             why: Vec::new(),
         })
@@ -123,6 +130,9 @@ impl Monitor {
             Glance::Seen(r) => problems(&self.start, r, ease),
             _ => Vec::new(),
         };
+        if self.long_turned(now, glance, ease) {
+            self.why.push("shoulders turned or uneven");
+        }
         if self.why.is_empty() {
             self.bad = 0;
             self.state = match glance {
@@ -145,6 +155,20 @@ impl Monitor {
         )
     }
 
+    /// One straight look in between does not start the time over.
+    fn long_turned(&mut self, now: u64, glance: &Glance, ease: f32) -> bool {
+        let now_turned = matches!(glance, Glance::Seen(r) if turned(&self.start, r, ease));
+        if now_turned {
+            self.straight = 0;
+            return now - *self.turn.get_or_insert(now) >= TURNED;
+        }
+        self.straight += 1;
+        if self.straight >= 2 {
+            self.turn = None;
+        }
+        false
+    }
+
     /// Call once a nudge has been shown. One held back for a full-screen app stays due.
     pub fn nudged(&mut self, now: u64) {
         self.last_nudge = Some(now);
@@ -163,6 +187,9 @@ pub fn advice(why: &[&str], stance: Stance) -> &'static str {
         Some(w) if w.contains("lower") => "You are sinking. Sit back and grow a little taller.",
         Some(w) if w.contains("dropped") => {
             "Your head is dipping. Lift it and drop your shoulders."
+        }
+        Some(w) if w.contains("uneven") => {
+            "Your shoulders have been uneven for a while. Face the screen, both feet down, or swap sides."
         }
         _ => "You are leaning to one side. Even out your weight.",
     }
@@ -381,6 +408,38 @@ mod tests {
         assert_eq!(m.state, "slipped");
         m.update(40, &seen(0.42));
         assert_eq!(m.state, "good");
+    }
+
+    #[test]
+    fn crossing_your_legs_is_fine_for_ten_minutes() {
+        let mut m = monitor();
+        let straight = seen(0.4);
+        // Shoulders a fifth narrower and slanted, the head still over them.
+        let crossed = Glance::Seen(Reading {
+            eye_y: 0.41,
+            neck: 0.19,
+            head: 0.075,
+            width: 0.29,
+            tilt: -10.0,
+            offset: 0.01,
+        });
+        for t in (0..600).step_by(60) {
+            m.update(t, if t == 300 { &straight } else { &crossed });
+            assert_eq!(m.state, "good", "at {t}: {:?}", m.why);
+        }
+        for t in [600, 615, 630] {
+            m.update(t, &crossed);
+        }
+        assert_eq!(
+            (m.state, &m.why[..]),
+            ("slipped", &["shoulders turned or uneven"][..])
+        );
+        assert!(advice(&m.why, Stance::Sitting).contains("swap sides"));
+        m.update(645, &seen(0.4));
+        assert_eq!(m.state, "good");
+        m.update(660, &seen(0.4));
+        m.update(720, &crossed);
+        assert_eq!(m.state, "good", "the time starts over");
     }
 
     #[test]
