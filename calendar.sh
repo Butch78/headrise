@@ -25,31 +25,56 @@ then copy the "Secret address in iCal format". Anyone with that address can read
 it is stored in a file that only you can read. Other calendars with an iCal address work too.
 
 TEXT
-read -rsp "Paste the address (it stays hidden): " address
-echo
-case "$address" in
-  https://*) ;;
-  *) echo "That is not an https address." >&2; exit 1 ;;
-esac
-if [[ "$address" == *[[:space:]\"\\]* ]]; then
-  echo "That address has characters that do not belong there." >&2
-  exit 1
-fi
+# What terminals wrap around a paste, other invisible characters and spaces are not part of it.
+clean() {
+  sed -E $'s/\x1b\\[[0-9;]*[A-Za-z~]//g' | tr -d '[:cntrl:][:space:]' | sed -E 's#^webcal://#https://#'
+}
+
+# Says what is wrong with an address, or nothing. Never shows the address.
+wrong_with() {
+  case "$1" in
+    "") echo "There was no address." ;;
+    *https://*https://*) echo "That is more than one address. Paste it only once." ;;
+    https://calendar.google.com/*/public/*) echo "That is the public address. The secret one is further down the same page." ;;
+    https://*[\"\\]*) echo "That address has characters that do not belong there." ;;
+    https://*) ;;
+    *) echo "That does not begin with https://." ;;
+  esac
+}
 
 mkdir -p "$(dirname "$config")" "$units"
 new=$(mktemp "$config.XXXXXX")
 trap 'rm -f "$new"' EXIT
-# In a file, because anyone on this computer can see the words of a running command.
-cat > "$new" <<CURL
+while true; do
+  read -rsp "Copy the address and press Enter here, or paste it (it stays hidden): " address
+  echo
+  if [ -z "$address" ] && command -v wl-paste >/dev/null; then
+    address=$(wl-paste --no-newline 2>/dev/null || true)
+  fi
+  address=$(printf '%s' "$address" | clean)
+  problem=$(wrong_with "$address")
+  if [ -z "$problem" ]; then
+    # In a file, because anyone on this computer can see the words of a running command.
+    cat > "$new" <<CURL
 url = "$address"
 proto = "=https"
+globoff
 fail
 silent
 show-error
 max-time = 60
 CURL
-echo "Trying it..."
-curl --config "$new" | "$program" gym calendar
+    echo "Trying it (${#address} characters)..."
+    if calendar=$(curl --config "$new"); then
+      printf '%s\n' "$calendar" | "$program" gym calendar && break
+      problem="That address works, but it is not a calendar."
+    else
+      problem="The calendar could not be fetched. After a 404, check that it is the secret address."
+    fi
+  fi
+  echo "$problem Try again, or press Ctrl+C to stop."
+  echo
+done
 mv "$new" "$config"
 
 cat > "$units/headrise-calendar.service" <<'UNIT'
