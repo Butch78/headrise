@@ -1,4 +1,5 @@
 //! Adds up the history: time spent upright, stretch breaks, the daily goal and the streak.
+use crate::game::{play, Deeds, Game};
 use std::collections::BTreeMap;
 
 /// Stretch breaks to aim for in a day.
@@ -12,10 +13,12 @@ const ENOUGH: i64 = 10 * 60 * 1000;
 
 /// Milliseconds. Days are numbered, so that neighbours differ by one.
 #[derive(Clone, Copy, Default)]
-struct Day {
-    good: i64,
-    slipped: i64,
-    desk: i64,
+pub struct Day {
+    pub good: i64,
+    pub slipped: i64,
+    pub desk: i64,
+    /// The longest time without a slouch.
+    pub longest: i64,
 }
 
 impl Day {
@@ -62,6 +65,8 @@ impl Tally {
             "good" => {
                 let since = *self.since.get_or_insert(at);
                 self.longest = self.longest.max(at - since);
+                let longest = &mut self.days.entry(day).or_default().longest;
+                *longest = (*longest).max(at - since);
             }
             // Only a second look, which may well turn out fine.
             "checking" => {}
@@ -70,30 +75,31 @@ impl Tally {
         self.last = Some((day, at, state.to_string()));
     }
 
-    /// `breaks` is the number of finished stretch breaks by day.
-    pub fn progress(&self, today: i64, breaks: &BTreeMap<i64, u32>) -> Progress {
+    /// `lifted` once a lift at the gym has gone up.
+    pub fn progress(&self, today: i64, deeds: &BTreeMap<i64, Deeds>, lifted: bool) -> Progress {
         let day = |n: i64| self.days.get(&n).copied().unwrap_or_default();
-        let done = |n: i64| breaks.get(&n).copied().unwrap_or(0);
+        let done = |n: i64| deeds.get(&n).copied().unwrap_or_default();
         let before = (today - 6..today).fold(Day::default(), |a, n| Day {
             good: a.good + day(n).good,
             slipped: a.slipped + day(n).slipped,
-            desk: 0,
+            ..a
         });
         let first = self
             .days
             .keys()
-            .chain(breaks.keys())
+            .chain(deeds.keys())
             .min()
             .copied()
             .unwrap_or(today);
-        // Today still has time, so it only ever adds.
-        let mut streak = u32::from(done(today) >= GOAL);
-        for n in (first..today).rev() {
-            if done(n) >= GOAL {
+        let (mut streak, mut best_streak) = (0, 0);
+        for n in first..=today {
+            if done(n).breaks >= GOAL {
                 streak += 1;
-            } else if day(n).desk >= DESK_DAY {
-                break;
+            // Today still has time, and a day with a gym session is no lost day.
+            } else if n < today && day(n).desk >= DESK_DAY && !done(n).gym {
+                streak = 0;
             }
+            best_streak = best_streak.max(streak);
         }
         Progress {
             upright: day(today).upright(),
@@ -106,9 +112,10 @@ impl Tally {
                 .filter(|d| d.good + d.slipped >= DESK_DAY)
                 .filter_map(|d| d.upright())
                 .max(),
-            breaks: done(today),
+            breaks: done(today).breaks,
             streak,
-            walks: 0,
+            walks: done(today).walks,
+            game: play(today, &self.days, deeds, best_streak, lifted),
         }
     }
 }
@@ -126,6 +133,7 @@ pub struct Progress {
     pub breaks: u32,
     pub streak: u32,
     pub walks: u32,
+    pub game: Game,
 }
 
 #[cfg(test)]
@@ -144,7 +152,7 @@ mod tests {
         for n in 0..=30 {
             t.add(1, 30 * MIN + n * MIN / 3, "slipped");
         }
-        let p = t.progress(1, &BTreeMap::new());
+        let p = t.progress(1, &BTreeMap::new(), false);
         assert_eq!((p.upright, p.longest), (Some(75), 29));
         assert_eq!(p.week, [None, None, None, None, None, None, Some(75)]);
         assert_eq!((p.usual, p.best), (None, None));
@@ -157,7 +165,7 @@ mod tests {
         t.add(1, MIN, "good");
         t.add(2, 600 * MIN, "good");
         t.add(2, 601 * MIN, "good");
-        assert_eq!(t.progress(2, &BTreeMap::new()).longest, 1);
+        assert_eq!(t.progress(2, &BTreeMap::new(), false).longest, 1);
         assert_eq!(t.days[&1].good, MIN + LASTS);
     }
 
@@ -170,11 +178,28 @@ mod tests {
                 t.add(day, day * 1440 * MIN + n * MIN, "good");
             }
         }
-        let made = |days: &[i64]| days.iter().map(|d| (*d, GOAL)).collect();
-        let streak = |days: &[i64]| t.progress(7, &made(days)).streak;
+        let on = |days: &[i64], deeds: Deeds| -> BTreeMap<_, _> {
+            days.iter().map(|d| (*d, deeds)).collect()
+        };
+        let goal = Deeds {
+            breaks: GOAL,
+            ..Deeds::default()
+        };
+        let streak = |days: &[i64]| t.progress(7, &on(days, goal), false).streak;
         assert_eq!(streak(&[2, 3, 6]), 3);
         assert_eq!(streak(&[2, 3, 6, 7]), 4);
         assert_eq!(streak(&[1, 2, 6]), 1, "missed day 3");
         assert_eq!(streak(&[1, 2, 3]), 0, "missed day 6");
+        let mut deeds = on(&[1, 2, 6], goal);
+        let gym = Deeds {
+            gym: true,
+            ..Deeds::default()
+        };
+        deeds.extend(on(&[3], gym));
+        assert_eq!(
+            t.progress(7, &deeds, false).streak,
+            3,
+            "at the gym on day 3"
+        );
     }
 }

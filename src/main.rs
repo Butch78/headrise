@@ -4,6 +4,7 @@ mod by_hand;
 mod camera;
 mod card;
 mod glow;
+mod gym;
 mod json;
 mod omarchy;
 
@@ -30,6 +31,7 @@ Usage:
   headrise eyes-on | eyes-off  whether eye breaks come by themselves
   headrise walk             show the walk reminder now
   headrise walks-on | walks-off  whether walk reminders come by themselves
+  headrise gym              your next gym session (headrise gym help lists more)
   headrise glow             show the posture glow for 10 seconds
   headrise [test options]   live camera test
 
@@ -77,6 +79,10 @@ fn run() -> Result<bool, String> {
             None => Source::Camera("/dev/video0".into()),
         };
         return card::coach(&source, load_model).map(|()| true);
+    }
+    if command == "gym" {
+        let words: Vec<String> = std::env::args().skip(2).collect();
+        return gym::run(&words).map(|()| true);
     }
     if command == "learn" || command == "watch" {
         return posture_command(&command);

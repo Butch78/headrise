@@ -83,6 +83,10 @@ Ui.BarWidget {
       progress = {
         upright: number(said.upright), usual: number(said.usual), best: number(said.best),
         longest: number(said.longest), breaks: number(said.breaks), goal: number(said.goal), streak: number(said.streak), walks: number(said.walks),
+        points: number(said.points), level: number(said.level), into: number(said.into), levelTakes: number(said.levelTakes),
+        challenge: ["upright", "breaks", "walks", "eyes"].indexOf(said.challenge) >= 0 ? said.challenge : "", have: number(said.have), want: number(said.want),
+        gymWeek: number(said.gymWeek), gymGoal: number(said.gymGoal),
+        badges: Array.isArray(said.badges) ? said.badges.slice(0, 10).map((has) => has === true) : [],
         week: Array.isArray(said.week) ? said.week.slice(0, 7).map(number) : []
       }
       heard = true
@@ -197,6 +201,51 @@ Ui.BarWidget {
       Item { width: 1; height: Style.space(4) }
       Line {
         text: {
+          const p = root.progress, n = Commons.I18n.formatNumber
+          return p.level > 0 ? strings.t("game.level").arg(n(p.level)).arg(n(p.points)) : ""
+        }
+      }
+      // How far into this level.
+      Rectangle {
+        width: parent.width
+        height: Style.space(6)
+        radius: height / 2
+        visible: root.progress.levelTakes > 0
+        color: Qt.alpha(Commons.Color.popups.text, 0.1)
+        Rectangle {
+          width: parent.width * Math.max(0, Math.min(1, root.progress.into / root.progress.levelTakes)) || 0
+          height: parent.height
+          radius: parent.radius
+          color: Commons.Color.popups.text
+        }
+      }
+      Line {
+        text: {
+          const p = root.progress, n = Commons.I18n.formatNumber
+          if (!p.challenge || !(p.want > 0)) return ""
+          return p.have >= p.want ? strings.t("game.done").arg(strings.t("game." + p.challenge).arg(n(p.want)))
+            : strings.t("game.today").arg(strings.t("game." + p.challenge).arg(n(p.want))).arg(n(p.have))
+        }
+      }
+      Line {
+        opacity: 0.75
+        text: {
+          const has = root.progress.badges || [], n = Commons.I18n.formatNumber
+          if (has.length === 0) return ""
+          const next = has.indexOf(false)
+          return strings.t("game.badges").arg(n(has.filter((b) => b).length)).arg(n(has.length))
+            + (next >= 0 ? strings.t("game.next").arg(strings.t("badge." + next)) : "")
+        }
+      }
+      Item { width: 1; height: Style.space(4) }
+      Line {
+        text: {
+          const p = root.progress, n = Commons.I18n.formatNumber
+          return p.gymGoal > 0 ? strings.t("gym.week").arg(n(p.gymWeek)).arg(n(p.gymGoal)) : ""
+        }
+      }
+      Line {
+        text: {
           const p = root.progress
           if (!(p.goal > 0)) return ""
           const n = Commons.I18n.formatNumber
@@ -297,6 +346,13 @@ Ui.BarWidget {
         }
       }
 
+      Ui.Button {
+        width: parent.width
+        bordered: true
+        foreground: Commons.Color.popups.text
+        text: strings.t("action.gym")
+        onClicked: root.order("gym")
+      }
       Pair {
         visible: root.running && ["stretching", "resting", "walk"].indexOf(root.status) < 0
         choices: [["action.stretch", "stretch"], ["action.eyes", "look-away"]]

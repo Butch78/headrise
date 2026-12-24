@@ -1,5 +1,6 @@
 //! Keeps the result of each check in a small SQLite file, so there is something to look back on.
 //! Rows carry the device and a random id, so histories from several devices can be put together.
+use crate::game::Deeds;
 use crate::monitor::Glance;
 use crate::os::{c_path, host_name, kept, private_file, random};
 use crate::posture::Reading;
@@ -53,14 +54,15 @@ extern "C" {
 const ROW: c_int = 100;
 const DONE: c_int = 101;
 
-enum Value<'a> {
+#[derive(Clone, Copy)]
+pub(crate) enum Value<'a> {
     Text(&'a str),
     Int(i64),
     Real(f32),
     Null,
 }
 
-struct Db(*mut c_void);
+pub(crate) struct Db(*mut c_void);
 
 impl Drop for Db {
     fn drop(&mut self) {
@@ -85,7 +87,7 @@ impl Db {
         text.to_string_lossy().into_owned()
     }
 
-    fn script(&self, sql: &str) -> Result<(), String> {
+    pub(crate) fn script(&self, sql: &str) -> Result<(), String> {
         let sql = CString::new(sql).map_err(|e| e.to_string())?;
         match unsafe { sqlite3_exec(self.0, sql.as_ptr(), null(), null_mut(), null_mut()) } {
             0 => Ok(()),
@@ -94,7 +96,7 @@ impl Db {
     }
 
     /// Runs one statement. Returns the first column of its first row, if it has one.
-    fn run(&self, sql: &str, values: &[Value]) -> Result<Option<String>, String> {
+    pub(crate) fn run(&self, sql: &str, values: &[Value]) -> Result<Option<String>, String> {
         let mut first = None;
         self.each(sql, values, |row| {
             first.get_or_insert_with(|| row(0));
@@ -103,7 +105,7 @@ impl Db {
     }
 
     /// Runs one statement and hands over each row, as a way to read its columns.
-    fn each(
+    pub(crate) fn each(
         &self,
         sql: &str,
         values: &[Value],
@@ -144,11 +146,11 @@ impl Db {
 }
 
 /// SQL for the number of the local day. Julian days begin at noon, hence the half.
-fn day(time: &str) -> String {
+pub(crate) fn day(time: &str) -> String {
     format!("CAST(julianday({time}, 'localtime') + 0.5 AS INTEGER)")
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
@@ -162,8 +164,8 @@ fn numbers(r: Option<&Reading>) -> [Value<'static>; 6] {
 }
 
 pub struct History {
-    db: Db,
-    device: String,
+    pub(crate) db: Db,
+    pub(crate) device: String,
     last: String,
 }
 
@@ -179,7 +181,10 @@ impl History {
         }
         // When you are at your desk is nobody else's business. SQLite copies this to its side files.
         private_file(path)?;
-        let db = Db::open(path)?;
+        Self::with(Db::open(path)?)
+    }
+
+    fn with(db: Db) -> Result<Self, String> {
         db.script(TABLES)?;
         let device = match db.run("SELECT name FROM device", &[])? {
             Some(name) => name,
@@ -263,7 +268,7 @@ impl History {
             &[Value::Int(tally.newest())],
             |row| tally.add(number(row(0)), number(row(1)), &row(2).unwrap_or_default()),
         )?;
-        let mut breaks = BTreeMap::new();
+        let mut deeds: BTreeMap<i64, Deeds> = BTreeMap::new();
         // A break counts with two stretches done. One the camera should have seen but did not is left out.
         self.db.each(
             &format!(
@@ -272,22 +277,41 @@ impl History {
                 day("at / 1000, 'unixepoch'")
             ),
             &[],
-            |row| {
-                breaks.insert(number(row(0)), number(row(1)) as u32);
-            },
+            |row| deeds.entry(number(row(0))).or_default().breaks = number(row(1)) as u32,
         )?;
-        let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
-        let walks = self.db.run(
+        self.db.each(
             &format!(
-                "SELECT count(*) FROM stretches WHERE stretch = 'walk' AND {} = ?",
+                "SELECT {} AS day, stretch, count(*) FROM stretches
+                 WHERE confirmed IS NOT 0 GROUP BY day, stretch",
                 day("at / 1000, 'unixepoch'")
             ),
-            &[Value::Int(today)],
+            &[],
+            |row| {
+                let deeds = deeds.entry(number(row(0))).or_default();
+                match row(1).as_deref() {
+                    Some("walk") => deeds.walks = number(row(2)) as u32,
+                    Some("lookAway") => deeds.eyes = number(row(2)) as u32,
+                    _ => deeds.kinds += 1,
+                }
+            },
         )?;
-        Ok(Progress {
-            walks: number(walks) as u32,
-            ..tally.progress(today, &breaks)
-        })
+        for day in self.gym_days()? {
+            deeds.entry(day).or_default().gym = true;
+        }
+        let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
+        let mut progress = tally.progress(today, &deeds, self.lifted()?);
+        progress.game.gym_goal = self.gym_goal()?;
+        Ok(progress)
+    }
+
+    /// Minutes that local time is ahead of UTC.
+    pub(crate) fn utc_offset(&self) -> Result<i64, String> {
+        let sql = "SELECT (unixepoch('now', 'localtime') - unixepoch('now')) / 60";
+        Ok(self
+            .db
+            .run(sql, &[])?
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(0))
     }
 
     /// Being away is written once, not every minute until you are back.
@@ -321,6 +345,12 @@ impl History {
         self.last = state.to_string();
         Ok(())
     }
+}
+
+/// An empty history that is gone when the test ends.
+#[cfg(test)]
+pub(crate) fn scratch() -> History {
+    History::with(Db::open(Path::new(":memory:")).unwrap()).unwrap()
 }
 
 #[cfg(test)]

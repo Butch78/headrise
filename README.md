@@ -54,8 +54,28 @@ The menu shows how much of today you were upright, the last seven days, and your
 of four a day. A break counts once two stretches are done. Days with less than two hours at the desk do
 not end a streak.
 
+Everything good earns points: time upright, breaks, eye breaks, walks and the gym. Nothing takes points
+away, and levels never drop. Each day brings one small challenge, a little more than your own usual, and
+there are ten badges.
+
 For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
 `~/.claude/settings.json` and asks first.
+
+## Gym
+
+*Gym* under the bar icon shows your next session of [nSuns 5/3/1 LP](https://www.liftosaur.com/programs/nsuns)
+with its weights in kg, in the version with four or five days. Tell it what you could lift once to
+begin, and after a heavy day how many repeats you did with 95%: that decides whether the weight goes
+up. How the second lift of a day follows from your main lifts is our own careful choice, since
+published versions differ. `headrise gym list` prints the session to take along. It is a lot of work, and
+not meant for someone new to lifting.
+
+*I did something else* counts any other visit. A day at the gym also keeps your streak alive.
+
+`./calendar.sh` counts sessions from your calendar too: it asks for the secret iCal address of a
+calendar and reads it every 3 hours. Events with "gym" or "nsuns" in the title count once they are over,
+whether or not you went. Only their time and the event's id are kept. The monitor itself still has no internet access;
+`./calendar.sh remove` stops it and deletes the address.
 
 ## History
 

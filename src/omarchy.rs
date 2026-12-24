@@ -93,7 +93,7 @@ fn hyprctl(what: &str) -> Option<String> {
 }
 
 /// The name of the screen in use.
-fn screen() -> Option<String> {
+pub fn screen() -> Option<String> {
     let text = hyprctl("activeworkspace")?;
     let name = text.split("\"monitor\": \"").nth(1)?.split('"').next()?;
     Some(name.to_string())

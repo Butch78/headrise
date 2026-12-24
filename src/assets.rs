@@ -23,3 +23,7 @@ pub fn glow() -> PathBuf {
 pub fn stretch() -> PathBuf {
     shell("stretch/shell.qml")
 }
+
+pub fn gym() -> PathBuf {
+    shell("stretch/gym-shell.qml")
+}

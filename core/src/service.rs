@@ -1,6 +1,7 @@
 //! The monitor as it runs all day: glances, asks for the glow and the cards, and takes orders.
 use crate::breaks::{Breaks, AT_DESK};
 use crate::desktop::{Desktop, Order, Show, Source, Status};
+use crate::game::news;
 use crate::history::History;
 use crate::monitor::{advice, describe, glance, save, saved, Glance, Monitor, Stance};
 use crate::os::{kept, random};
@@ -304,7 +305,12 @@ fn work(
                     _ => at,
                 });
                 status.stance = monitor.stance.name();
+                let before = status.progress.game.clone();
                 count(&mut status, &mut tally, history.as_ref());
+                for (title, text) in news(&before, &status.progress.game) {
+                    println!("        {title}: {text}");
+                    desktop.announce(&title, &text);
+                }
                 status.state = monitor.state;
                 status.advice = text;
                 status.learned = 0;

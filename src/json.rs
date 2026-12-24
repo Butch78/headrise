@@ -1,6 +1,8 @@
 //! What the QML side reads. Debug quoting is valid JSON here: every string is our own plain ASCII.
 use headrise_core::coach::Say;
 use headrise_core::desktop::Status;
+use headrise_core::game::{Game, Kind};
+use headrise_core::gym::{Plan, LIFTS};
 use headrise_core::progress::{Progress, GOAL};
 use std::process;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -22,6 +24,65 @@ fn progress(p: &Progress) -> String {
     )
 }
 
+/// Also only the fields.
+fn game(g: &Game) -> String {
+    let kind = match g.challenge.kind {
+        Kind::Upright => "upright",
+        Kind::Breaks => "breaks",
+        Kind::Walks => "walks",
+        Kind::Eyes => "eyes",
+    };
+    format!(
+        "\"points\":{},\"level\":{},\"into\":{},\"levelTakes\":{},\"challenge\":\"{kind}\",\"have\":{},\"want\":{},\"badges\":{:?},\"gymWeek\":{},\"gymGoal\":{}",
+        g.points,
+        g.level,
+        g.into,
+        g.level_takes,
+        g.challenge.have,
+        g.challenge.want,
+        g.badges,
+        g.gym_week,
+        g.gym_goal
+    )
+}
+
+/// For the gym card. `plan` is null until the programme has begun.
+pub fn gym(plan: Option<&Plan>, p: &Progress, said: &str) -> String {
+    let plan = plan.map_or("null".into(), |plan| {
+        let maxes: Vec<String> = LIFTS
+            .iter()
+            .zip(plan.maxes)
+            .map(|(l, kg)| {
+                format!(
+                    "{{\"id\":{:?},\"name\":{:?},\"kg\":{kg}}}",
+                    l.id(),
+                    l.name()
+                )
+            })
+            .collect();
+        let exercises: Vec<String> = plan
+            .exercises
+            .iter()
+            .map(|e| {
+                let sets: Vec<String> = e
+                    .sets
+                    .iter()
+                    .map(|s| format!("[{},{},{}]", s.kg, s.reps, s.or_more))
+                    .collect();
+                format!("{{\"name\":{:?},\"sets\":[{}]}}", e.name, sets.join(","))
+            })
+            .collect();
+        format!(
+            "{{\"days\":{},\"top\":{},\"maxes\":[{}],\"exercises\":[{}]}}",
+            plan.days,
+            plan.top.map_or("null".into(), |kg| kg.to_string()),
+            maxes.join(","),
+            exercises.join(",")
+        )
+    });
+    format!("{{\"plan\":{plan},\"said\":{said:?},{}}}", game(&p.game))
+}
+
 /// For the bar icon.
 pub fn status(s: &Status) -> String {
     // Times of day, so the bar can count down by itself. 0 means none.
@@ -30,7 +91,7 @@ pub fn status(s: &Status) -> String {
         .map_or(0, |d| d.as_secs());
     let at = |seconds: Option<u64>| seconds.map_or(0, |s| clock + s);
     format!(
-        "{{\"state\":{:?},\"stance\":{:?},\"advice\":{:?},\"learned\":{},\"learnOf\":{},\"stretchAt\":{},\"walkAt\":{},\"eyes\":{},\"walksOn\":{},{},\"pid\":{}}}\n",
+        "{{\"state\":{:?},\"stance\":{:?},\"advice\":{:?},\"learned\":{},\"learnOf\":{},\"stretchAt\":{},\"walkAt\":{},\"eyes\":{},\"walksOn\":{},{},{},\"pid\":{}}}\n",
         s.state,
         s.stance,
         s.advice,
@@ -41,6 +102,7 @@ pub fn status(s: &Status) -> String {
         s.eyes,
         s.walks,
         progress(&s.progress),
+        game(&s.progress.game),
         process::id()
     )
 }

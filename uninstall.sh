@@ -2,6 +2,7 @@
 # Removes the program, the login service, the bar icon, the saved posture and the history.
 # If you set up syncing, run sync/setup.sh remove first.
 set -uo pipefail
+[ -f "$HOME/.config/headrise/calendar.curl" ] && "$(dirname "$0")/calendar.sh" remove
 systemctl --user disable --now headrise.service
 rm -f "$HOME/.config/systemd/user/headrise.service"
 systemctl --user daemon-reload

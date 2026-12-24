@@ -28,3 +28,16 @@ CREATE TABLE IF NOT EXISTS stretches (
   wobble REAL                   -- movement while holding still
 );
 CREATE INDEX IF NOT EXISTS stretches_at ON stretches (at);
+-- Visits to the gym. Stays on this device.
+CREATE TABLE IF NOT EXISTS gym (
+  id TEXT PRIMARY KEY,
+  device TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  source TEXT NOT NULL,         -- plan, own or calendar
+  workout TEXT,                 -- which day of the programme
+  reps INTEGER,                 -- repeats in the set that decides
+  event TEXT UNIQUE             -- the calendar event, by its id only
+);
+-- Training maxes in kg. The newest one of a lift counts.
+CREATE TABLE IF NOT EXISTS lifts (at INTEGER NOT NULL, lift TEXT NOT NULL, max REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
