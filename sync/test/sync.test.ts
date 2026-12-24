@@ -31,7 +31,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string) =>
   HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -258,7 +258,7 @@ it.effect("keeps the gym the same on the desktop and in the browser", () =>
     expect((yield* act({ _tag: "Undo", last })).status).toBe(200)
     yield* share
     expect(yield* local((sql) => sql`SELECT count(*) AS n FROM gym`)).toEqual([{ n: 2 }])
-    expect(yield* local((sql) => sql`SELECT name, value FROM settings WHERE name <> 'german_hour' ORDER BY name`)).toEqual([
+    expect(yield* local((sql) => sql`SELECT name, value FROM settings ORDER BY name`)).toEqual([
       { name: "gym_days", value: 4 },
       { name: "gym_goal", value: 1 },
       { name: "something else", value: 9 }
@@ -369,26 +369,12 @@ it.effect("keeps your German, and reminds you once at the desk", () =>
     yield* app("POST", "/api/sign-in", { code: yield* invite })
     const act = (body: unknown) => app("POST", "/api/german", body).pipe(Effect.map((r) => r.status))
     const read = (day: string) => app("GET", `/api/german?day=${day}`).pipe(Effect.map((r) => r.body))
-    expect(yield* read(day)).toEqual({ answers: 0, learned: [], words: [], homework: [], hour: 17 })
+    expect(yield* read(day)).toEqual({ done: false, homework: [], hour: null })
 
-    const answer = { _tag: "Answer", card: "the back", box: 0, right: true, day }
-    yield* act(answer)
-    yield* act({ ...answer, box: 1 })
-    expect((yield* read(day)).learned).toEqual([{ card: "the back", box: 2, due: "2026-12-26" }])
-    yield* act({ ...answer, box: 2, right: false })
-    expect(yield* read(day)).toMatchObject({ answers: 3, learned: [{ card: "the back", box: 0, due: day }] })
-    yield* act({ ...answer, box: 6 })
-    expect((yield* read(day)).learned[0]).toEqual({ card: "the back", box: 6, due: "2027-02-21" })
-
-    yield* act({ _tag: "AddWords", words: [{ id: id(1), de: "der Kurs", en: "course" }, { id: id(2), de: "das Heft", en: "exercise book" }] })
-    yield* act({ _tag: "AddWords", words: [{ id: id(3), de: "der Kurs", en: "the course" }] })
-    expect((yield* read(day)).words).toEqual([
-      { id: id(1), de: "der Kurs", en: "the course" },
-      { id: id(2), de: "das Heft", en: "exercise book" }
-    ])
-    yield* act({ ...answer, card: id(2) })
-    yield* act({ _tag: "RemoveWord", id: id(2) })
-    expect((yield* read(day)).learned.length).toBe(1)
+    yield* act({ _tag: "MarkDay", day, done: true })
+    yield* act({ _tag: "MarkDay", day, done: true })
+    expect((yield* read(day)).done).toBe(true)
+    expect((yield* read(next)).done).toBe(false)
 
     yield* act({ _tag: "AddHomework", id: id(4), what: "Page 34; rm -rf", due: next })
     yield* act({ _tag: "AddHomework", id: id(5), what: "Essay", due: day })
@@ -407,7 +393,7 @@ it.effect("keeps your German, and reminds you once at the desk", () =>
       yield* at(19)
       yield* shareGym("")
       yield* shareGym("")
-      expect(yield* sql`SELECT * FROM german_days`).toEqual([{ day, answers: 5, homework: 1 }])
+      expect(yield* sql`SELECT * FROM german`).toEqual([{ day, done: 1, homework: 1 }])
       yield* at(17)
       const seen = new Date(2026, 11, 23, 18, 50).getTime()
       yield* sql`INSERT INTO checks (id, device, at, state, why) VALUES ('a', 'pupil', ${seen}, 'away', '')`
@@ -418,6 +404,13 @@ it.effect("keeps your German, and reminds you once at the desk", () =>
       yield* at(19, false)
       yield* at(19)
       yield* at(20)
-      expect(told).toEqual(Array(2).fill("Page 34; rm -rf: due tomorrow. 5 exercises left today."))
+      expect(told).toEqual(Array(2).fill("Page 34; rm -rf: due tomorrow."))
+      // Taken back, and stopped: nothing on the next day.
+      yield* act({ _tag: "MarkDay", day, done: false })
+      yield* act({ _tag: "SetHour", hour: null })
+      yield* shareGym("")
+      yield* remind(new Date(2026, 11, 24, 19), (text) => Effect.sync(() => (told.push(text), true)))
+      expect(told.length).toBe(2)
+      expect(yield* sql`SELECT * FROM german`).toEqual([{ day, done: 0, homework: 1 }])
     }).pipe(Effect.provideContext(desk))
   }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("j"))))

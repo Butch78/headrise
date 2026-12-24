@@ -55,7 +55,7 @@ of four a day. A break counts once two stretches are done. Days with less than t
 not end a streak.
 
 Everything good earns points: time upright, breaks, eye breaks, walks, the gym, noting what you ate,
-reaching your protein goal, your steps, and German: ten exercises in a day, or homework done. Eating less never earns anything, and mistakes cost nothing. Nothing takes points away, and levels
+reaching your protein goal, your steps, and doing your German or its homework. Eating less never earns anything. Nothing takes points away, and levels
 never drop. Each day brings one small challenge, a little more than your own usual, and there are ten
 badges.
 
@@ -82,13 +82,10 @@ whether or not you went. Only their time and the event's id are kept. The monito
 
 ## German
 
-The *German* page of [the app](#in-the-browser-and-on-several-devices) has short exercises for level A1.2: the
-past, modal verbs, cases, verbs in two parts, and words about the body, food and home. What you know comes back
-after 1, 3, 7, 14, 30 and 60 days, and what you missed comes back the same day. Paste word lists from your own course
-to practise those first. Capitals do not matter, and "ue" is as good as "ü".
-
-Write down your homework there too. Once a day, from the hour you choose, a notification on the desktop names
-homework due by tomorrow and the exercises that are left. It waits until you are at the desk.
+Headrise does not teach German, it prompts you to do it. On the *German* page of
+[the app](#in-the-browser-and-on-several-devices), choose *Remind me every day* and an hour, and write down your
+homework. Once a day, when you are at the desk, a notification on the desktop asks for your German and names
+homework due by tomorrow. *I did German today* keeps it quiet, unless homework is due.
 
 ## History
 
@@ -108,7 +105,7 @@ your own Cloudflare account. Every 15 minutes a separate program shares these th
 - your gym sessions, training maxes and goal, in both directions.
 - how much protein you ate each day, and the goal, so the desktop can count the points. What you ate
   and your weight are only in your database in Cloudflare, not on the other devices.
-- which days you practised German, and homework still to do, so the desktop can remind you.
+- which days you did German, and homework still to do, so the desktop can remind you.
 
 The monitor itself still has no internet access. Then:
 

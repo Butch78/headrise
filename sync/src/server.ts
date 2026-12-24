@@ -76,7 +76,7 @@ const history = HttpApiBuilder.group(
         Records.merge(payload).pipe(
           Effect.andThen(Records.move(payload)),
           Effect.andThen(Effect.all([Records.all, FoodStore.days, GermanStore.news])),
-          Effect.map(([records, food, german]) => ({ ...records, food, german })),
+          Effect.map(([records, food, learning]) => ({ ...records, food, learning })),
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.orDie
         ))

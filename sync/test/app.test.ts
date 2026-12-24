@@ -10,9 +10,7 @@ import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { dayName, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
-import type { German, Gym } from "../src/api.ts"
-import { DECK } from "../src/deck.ts"
-import { isRight, next, readWords, solved } from "../app/exercise.ts"
+import type { Gym } from "../src/api.ts"
 import { reminder } from "../src/remind.ts"
 import { outline, understand } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
@@ -157,58 +155,7 @@ it("compares with your usual, and counts one session a day", () => {
   expect(withoutEchoes([plan, echo, alone])).toEqual([plan, alone])
 })
 
-it("has a deck without slips", () => {
-  expect(new Set(DECK.map((card) => card.id)).size).toBe(DECK.length)
-  for (const { ask, answers, hint } of DECK) {
-    expect(answers.every((answer) => answer !== "" && answer === answer.trim()), ask).toBe(true)
-    expect(ask.split("___").length, ask).toBeLessThan(3)
-    if (ask.includes("___")) expect(hint, ask).not.toBeNull()
-    // A noun is learned with its article.
-    if (ask.startsWith("the ") && !ask.startsWith("the day")) expect(answers[0]).toMatch(/^(der|die|das) [A-ZÄÖÜ]/)
-  }
-})
-
-it("judges answers by the word, not by how it is typed", () => {
-  const back = { ask: "the back", answers: ["der Rücken"] }
-  const decomposed = "der Rücken".normalize("NFD")
-  for (const typed of ["der Rücken", " der ruecken ", "Der Rücken.", decomposed]) expect(isRight(typed, back), typed).toBe(true)
-  for (const typed of ["", "die Rücken", "Rücken", "der Rucken"]) expect(isRight(typed, back), typed).toBe(false)
-  expect(isRight("strasse", { answers: ["Straße"] })).toBe(true)
-  expect(solved({ ask: "Er ___ heute arbeiten.", answers: ["muss"] })).toBe("Er muss heute arbeiten.")
-})
-
-it("asks what is due before something new, and nothing twice in a row", () => {
-  const german: German = { answers: 0, learned: [], words: [{ id: "w", de: "der Kurs | der Lehrgang", en: "the course" }], homework: [], hour: 17 }
-  const day = "2026-12-24"
-  expect(next(german, day, [])).toMatchObject({ id: "w", box: 0, answers: ["der Kurs", "der Lehrgang"] })
-  expect(next(german, day, ["w"])?.id).toBe(DECK[0]!.id)
-  const learned = [{ card: "w", box: 2, due: "2026-12-27" }, { card: DECK[5]!.id, box: 1, due: day }]
-  expect(next({ ...german, learned }, day, [])).toMatchObject({ id: DECK[5]!.id, box: 1 })
-  expect(next({ ...german, learned }, day, [DECK[5]!.id])?.id).toBe(DECK[0]!.id)
-  const all = ["w", ...DECK.map((card) => card.id)].map((card) => ({ card, box: 3, due: "2027-01-01" }))
-  expect(next({ ...german, learned: all }, day, [])).toBeNull()
-})
-
-it("reads word lists the way they are pasted", () => {
-  expect(readWords([
-    "Here are your words:",
-    "der Kurs = the course",
-    "* **die Hausaufgabe** = homework",
-    "2. das Heft - the exercise book",
-    "die E-Mail\tthe e-mail",
-    "der Kurs = the class",
-    "sich freuen – to be glad",
-    "="
-  ].join("\n"))).toEqual([
-    { de: "der Kurs", en: "the class" },
-    { de: "die Hausaufgabe", en: "homework" },
-    { de: "das Heft", en: "the exercise book" },
-    { de: "die E-Mail", en: "the e-mail" },
-    { de: "sich freuen", en: "to be glad" }
-  ])
-})
-
-it("reminds you of homework and practice, in the evening only", () => {
+it("prompts you to do German and homework, in the evening only", () => {
   const at = (hour: number) => new Date(2026, 11, 31, hour)
   const homework = [
     { what: "Page 34", due: "2026-12-30" },
@@ -216,8 +163,9 @@ it("reminds you of homework and practice, in the evening only", () => {
     { what: "Words", due: "2027-01-01" },
     { what: "Later", due: "2027-01-02" }
   ]
-  const say = (hour: number, answers: number, list = homework) => reminder({ homework: list, hour: 17, answers }, at(hour))
-  expect(say(17, 9)).toBe("Page 34: overdue. Essay: due today. Words: due tomorrow. 1 exercise left today.")
-  expect([say(16, 0), say(22, 0), say(18, 10, []), say(18, 12, homework.slice(3))]).toEqual([null, null, null, null])
-  expect(say(18, 0, [])).toBe("10 exercises left today.")
+  const say = (hour: number, done: boolean, list = homework) => reminder({ homework: list, hour: 17, done }, at(hour))
+  expect(say(17, false)).toBe("Time for your German. Page 34: overdue. Essay: due today. Words: due tomorrow.")
+  expect(say(18, true)).toBe("Page 34: overdue. Essay: due today. Words: due tomorrow.")
+  expect(say(18, false, [])).toBe("Time for your German.")
+  expect([say(16, false), say(22, false), say(18, true, []), say(18, true, homework.slice(3))]).toEqual([null, null, null, null])
 })

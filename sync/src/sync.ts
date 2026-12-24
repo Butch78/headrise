@@ -37,5 +37,5 @@ export const shareGym = Effect.fn("Sync.shareGym")(function*(baseUrl: string) {
   const everybody = yield* api.history.gym({ payload: yield* Records.all })
   yield* Records.merge(everybody)
   if (everybody.food !== undefined) yield* FoodStore.keep(everybody.food)
-  if (everybody.german !== undefined) yield* GermanStore.keep(everybody.german)
+  if (everybody.learning !== undefined) yield* GermanStore.keep(everybody.learning)
 })

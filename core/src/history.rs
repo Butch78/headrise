@@ -319,7 +319,7 @@ impl History {
             },
         )?;
         self.db.each(
-            "SELECT CAST(julianday(day) + 0.5 AS INTEGER), answers >= 10, homework > 0 FROM german_days",
+            "SELECT CAST(julianday(day) + 0.5 AS INTEGER), done, homework > 0 FROM german",
             &[],
             |row| {
                 let deeds = deeds.entry(number(row(0))).or_default();
@@ -450,10 +450,10 @@ mod tests {
         assert_eq!(points(&h), walked, "the same walk, seen twice");
         h.db.script("UPDATE health SET steps = 8000").unwrap();
         assert_eq!(points(&h), walked + 20);
-        h.db.script("INSERT INTO german_days VALUES (date('now', 'localtime'), 9, 2)")
+        h.db.script("INSERT INTO german VALUES (date('now', 'localtime'), 0, 2)")
             .unwrap();
         assert_eq!(points(&h), walked + 20 + 20);
-        h.db.script("UPDATE german_days SET answers = 10").unwrap();
+        h.db.script("UPDATE german SET done = 1").unwrap();
         assert_eq!(points(&h), walked + 20 + 40);
         assert_eq!(
             (p.breaks, p.streak),

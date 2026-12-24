@@ -89,14 +89,12 @@ export const DayName = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$
 export const FoodDay = Schema.Struct({ day: DayName, protein: Schema.Number, goal: Schema.NullOr(Schema.Int) })
 export type FoodDay = typeof FoodDay.Type
 
-/** Exercises to aim for in a day. */
-export const ENOUGH_GERMAN = 10
-
 /** What a device needs to know about German. */
 export const GermanNews = Schema.Struct({
-  days: Schema.Array(Schema.Struct({ day: DayName, answers: Schema.Int, homework: Schema.Int })),
+  days: Schema.Array(Schema.Struct({ day: DayName, done: Schema.Int, homework: Schema.Int })),
   homework: Schema.Array(Schema.Struct({ what: Schema.String, due: DayName })),
-  hour: Schema.Int
+  /** When to prompt you, if at all. */
+  hour: Schema.NullOr(Schema.Int)
 })
 export type GermanNews = typeof GermanNews.Type
 
@@ -104,7 +102,7 @@ export type GermanNews = typeof GermanNews.Type
 const gym = HttpApiEndpoint.post("gym", "/gym", {
   payload: GymRecords,
   // Optional, because devices and the Worker are not brought up to date at the same moment.
-  success: Schema.Struct({ ...GymRecords.fields, food: Schema.optionalKey(Schema.Array(FoodDay)), german: Schema.optionalKey(GermanNews) })
+  success: Schema.Struct({ ...GymRecords.fields, food: Schema.optionalKey(Schema.Array(FoodDay)), learning: Schema.optionalKey(GermanNews) })
 })
 
 const Count = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 200_000 })))
@@ -240,29 +238,23 @@ const readHealth = HttpApiEndpoint.get("readHealth", "/api/health", { success: S
 
 const Id = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/))
 const Text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
-export const Word = Schema.Struct({ id: Id, de: Text, en: Text })
-export type Word = typeof Word.Type
 export const HOURS = [8, 21] as const
 
 export const German = Schema.Struct({
-  /** Exercises answered on this day. */
-  answers: Schema.Int,
-  learned: Schema.Array(Schema.Struct({ card: Schema.String, box: Schema.Int, due: DayName })),
-  words: Schema.Array(Word),
+  /** Whether you did some on this day. */
+  done: Schema.Boolean,
   homework: Schema.Array(Schema.Struct({ id: Schema.String, what: Schema.String, due: DayName, done: Schema.Boolean })),
-  /** When to remind you on the desktop. */
-  hour: Schema.Int
+  /** When to prompt you on the desktop, if at all. */
+  hour: Schema.NullOr(Schema.Int)
 })
 export type German = typeof German.Type
 
 export const GermanAction = Schema.TaggedUnion({
-  Answer: { card: Text, box: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 })), right: Schema.Boolean, day: DayName },
-  AddWords: { words: Schema.Array(Word).check(Schema.isMaxLength(300)) },
-  RemoveWord: { id: Id },
+  MarkDay: { day: DayName, done: Schema.Boolean },
   AddHomework: { id: Id, what: Text, due: DayName },
   MarkHomework: { id: Id, done: Schema.Boolean, day: DayName },
   RemoveHomework: { id: Id },
-  SetHour: { hour: Schema.Int.check(Schema.isBetween({ minimum: HOURS[0], maximum: HOURS[1] })) }
+  SetHour: { hour: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: HOURS[0], maximum: HOURS[1] }))) }
 })
 export type GermanAction = typeof GermanAction.Type
 

@@ -88,38 +88,11 @@ export class AddDevice extends UiHttpApi.CommandService<AddDevice>()("app/AddDev
   endpoint: "addDevice"
 }) {}
 
-const newId = () => crypto.randomUUID().replaceAll("-", "")
-
-export class NewIds extends Command.Service<NewIds>()("app/NewIds", {
-  args: { count: Schema.Int },
-  success: Schema.Array(Schema.String)
-}) {
-  static readonly layer = this.toLayer(
-    Effect.succeed(({ count }) => Effect.sync(() => Array.from({ length: count }, newId)))
-  )
-}
-
-/** Reads German aloud, with the voice of the phone or computer. */
-export class Say extends Command.Service<Say>()("app/Say", {
-  args: { text: Schema.String },
-  success: Schema.Void
-}) {
-  static readonly layer = this.toLayer(Effect.succeed(({ text }) =>
-    Effect.sync(() => {
-      const spoken = new SpeechSynthesisUtterance(text)
-      spoken.lang = "de-DE"
-      spoken.rate = 0.9
-      speechSynthesis.cancel()
-      speechSynthesis.speak(spoken)
-    })
-  ))
-}
-
 /** An id for something new. */
 export class NewId extends Command.Service<NewId>()("app/NewId", {
   success: Schema.String
 }) {
-  static readonly layer = this.toLayer(Effect.succeed(() => Effect.sync(newId)))
+  static readonly layer = this.toLayer(Effect.succeed(() => Effect.sync(() => crypto.randomUUID().replaceAll("-", ""))))
 }
 
 /** Looks again, after an answer that shows this page is behind. */
@@ -136,8 +109,6 @@ export const live = Layer.mergeAll(
   ReadHealth.layer,
   ReadGerman.layer,
   Learn.layer,
-  NewIds.layer,
-  Say.layer,
   Eat.layer,
   NewId.layer,
   SignIn.layer,

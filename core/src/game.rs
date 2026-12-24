@@ -17,7 +17,7 @@ pub struct Deeds {
     pub protein: bool,
     /// Reached the steps to aim for, by your watch.
     pub steps: bool,
-    /// Did the German exercises of the day, and finished homework.
+    /// Did some German, and finished homework.
     pub german: bool,
     pub homework: bool,
 }
