@@ -1,0 +1,73 @@
+name: Gym app
+
+on:
+  push:
+    branches: [main]
+    paths: ["sync/**", "core/src/history.sql", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["sync/**", "core/src/history.sql", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: sync
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - &install
+        run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    needs: check
+    # Pull requests are only checked, and never see a key. Copies of this repository deploy with
+    # sync/setup.sh, or with their own name here after sync/automatic.sh.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'Butch78/headrise'
+    runs-on: ubuntu-latest
+    # One at a time, and never stopped halfway through a change to the database.
+    concurrency:
+      group: deploy-app
+      cancel-in-progress: false
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - run: npm run build
+      - name: Find the app by its address
+        run: |
+          name=${HEADRISE_URL#https://}
+          name=${name%%.*}
+          if [ -n "$name" ]; then echo "::add-mask::$name"; fi
+          echo "HEADRISE_WORKER=$name" >> "$GITHUB_ENV"
+        env:
+          HEADRISE_URL: ${{ secrets.HEADRISE_URL }}
+      - name: Make sure it reaches the right app and database
+        run: ./check-live.sh before
+        env: &keys
+          HEADRISE_TOKEN: ${{ secrets.HEADRISE_TOKEN }}
+          HEADRISE_URL: ${{ secrets.HEADRISE_URL }}
+          HEADRISE_DATABASE: ${{ secrets.HEADRISE_DATABASE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ALCHEMY_TELEMETRY_DISABLED: 1
+      - name: Deploy
+        run: npx --no-install alchemy deploy --stage main --yes
+        env: *keys
+      - name: Make sure the new version is live
+        run: ./check-live.sh after
+        env: *keys

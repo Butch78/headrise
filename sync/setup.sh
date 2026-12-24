@@ -23,7 +23,10 @@ if [ "${1:-}" = remove ]; then
   rm -f "$units"/headrise-sync.{service,timer}
   systemctl --user daemon-reload
   if [ -d .alchemy ]; then
-    alchemy destroy --stage main --env-file "$config"
+    # The database is protected from being deleted by accident. This is on purpose.
+    [ -d dist ] || with_node npm run --silent build
+    HEADRISE_REMOVE=yes alchemy deploy --stage main --env-file "$config"
+    HEADRISE_REMOVE=yes alchemy destroy --stage main --env-file "$config"
   fi
   echo "Syncing is off. $config is still there if you want to delete it."
   exit 0

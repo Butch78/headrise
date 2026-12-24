@@ -1,10 +1,22 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as SQL from "@alchemy.run/cloudflare/D1/SQL"
+import * as RemovalPolicy from "alchemy/RemovalPolicy"
 import { Config, Effect, Layer, Path } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
 import * as Server from "./server.ts"
 
-export const Database = Cloudflare.D1.Database("History", { migrations: "./migrations" })
+// A run on GitHub starts without the local record, and finds what is there by these names. On your own
+// computer they are not set, and Alchemy keeps the names it made.
+const named = (variable: string) => {
+  const name = globalThis.process?.env?.[variable]
+  return name ? { name } : {}
+}
+
+// No deployment may delete or replace your history. Only "./setup.sh remove" lifts this.
+export const Database = Cloudflare.D1.Database("History", {
+  migrations: "./migrations",
+  ...named("HEADRISE_DATABASE")
+}).pipe(RemovalPolicy.protect(globalThis.process?.env?.["HEADRISE_REMOVE"] !== "yes"))
 
 // Workers have no file system, and this API serves no files.
 const NoFiles = Layer.succeed(HttpPlatform.HttpPlatform, {
@@ -21,6 +33,7 @@ export default Cloudflare.Worker(
   "Sync",
   {
     main: import.meta.url,
+    ...named("HEADRISE_WORKER"),
     // The app in the browser. Everything else is an answer from the code below.
     assets: {
       directory: "./dist",

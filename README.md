@@ -102,7 +102,10 @@ The monitor itself still has no internet access. Then:
   each code works once, within 10 minutes, and a browser stays signed in for 90 days after you last used
   it. `sync/app.sh out` signs out every browser. The app needs a connection to save a session.
 - `sync/days.sh` shows the last two weeks from all devices.
-- After an update, run `sync/setup.sh` again to bring the app up to date.
+- After an update, run `sync/setup.sh` again to bring the app up to date. Or run `sync/automatic.sh` once: then
+  GitHub deploys every pushed change in `sync/` after its tests pass (`.github/workflows/app.yml`). It stores the
+  key of your app as an encrypted secret of the repository, and needs a Cloudflare token that may edit
+  Workers and D1. It stops if it would not reach the database you have.
 - On another device, copy `~/.config/headrise/sync.env` there first, then run `sync/setup.sh`.
 - `sync/setup.sh remove` stops it and deletes the app and the database in Cloudflare.
 
