@@ -10,6 +10,7 @@ import { dayName, daysThisWeek, kg } from "../app/parts.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import type { Gym } from "../src/api.ts"
+import { outline } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
 
 const maxes = { bench: 90, squat: 107.5, deadlift: 135, press: 55 }
@@ -83,4 +84,15 @@ it("names the day where you are, and picks a goal for your weight", () => {
   expect(dayName(new Date(2027, 0, 1, 0, 5))).toBe("2027-01-01")
   expect(dayName(new Date(2027, 0, 1, 23, 55), 1)).toBe("2026-12-31")
   expect([80, 82.4, 40, 250].map(goalFor)).toEqual([130, 130, 65, 300])
+})
+
+it("names Garmin's fields without telling what is in them", () => {
+  const said = outline([
+    { day: "2026-12-24", steps: 8123, vo2Max: {}, name: "Morning Walk", at: "2026-12-24 07:00:00", "2026-12-24": { hr: [[1, 62], [2, null]] } },
+    { day: "2026-12-23", steps: null }
+  ])
+  expect(said).toEqual([
+    "[].day: date", "[].steps: number or nothing", "[].vo2Max: empty", "[].name: text", "[].at: date and time",
+    "[].*.hr[][]: number or nothing"
+  ])
 })
