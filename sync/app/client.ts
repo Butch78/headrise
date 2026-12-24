@@ -33,6 +33,22 @@ export class ReadHealth extends UiHttpApi.QueryService<ReadHealth>()("app/ReadHe
   staleTime: "1 minute"
 }) {}
 
+export class ReadGerman extends UiHttpApi.QueryService<ReadGerman>()("app/ReadGerman", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readGerman",
+  staleTime: "10 seconds"
+}) {}
+
+export class Learn extends UiHttpApi.CommandService<Learn>()("app/Learn", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "learn",
+  invalidates: () => [ReadGerman]
+}) {}
+
 export class Eat extends UiHttpApi.CommandService<Eat>()("app/Eat", {
   api: BrowserApi,
   client: Client,
@@ -46,7 +62,7 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   client: Client,
   group: "door",
   endpoint: "signIn",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman]
 }) {}
 
 export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", {
@@ -54,7 +70,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
   client: Client,
   group: "app",
   endpoint: "signOut",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman]
 }) {}
 
 export class Act extends UiHttpApi.CommandService<Act>()("app/Act", {
@@ -72,17 +88,44 @@ export class AddDevice extends UiHttpApi.CommandService<AddDevice>()("app/AddDev
   endpoint: "addDevice"
 }) {}
 
+const newId = () => crypto.randomUUID().replaceAll("-", "")
+
+export class NewIds extends Command.Service<NewIds>()("app/NewIds", {
+  args: { count: Schema.Int },
+  success: Schema.Array(Schema.String)
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ count }) => Effect.sync(() => Array.from({ length: count }, newId)))
+  )
+}
+
+/** Reads German aloud, with the voice of the phone or computer. */
+export class Say extends Command.Service<Say>()("app/Say", {
+  args: { text: Schema.String },
+  success: Schema.Void
+}) {
+  static readonly layer = this.toLayer(Effect.succeed(({ text }) =>
+    Effect.sync(() => {
+      const spoken = new SpeechSynthesisUtterance(text)
+      spoken.lang = "de-DE"
+      spoken.rate = 0.9
+      speechSynthesis.cancel()
+      speechSynthesis.speak(spoken)
+    })
+  ))
+}
+
 /** An id for something new. */
 export class NewId extends Command.Service<NewId>()("app/NewId", {
   success: Schema.String
 }) {
-  static readonly layer = this.toLayer(Effect.succeed(() => Effect.sync(() => crypto.randomUUID().replaceAll("-", ""))))
+  static readonly layer = this.toLayer(Effect.succeed(() => Effect.sync(newId)))
 }
 
 /** Looks again, after an answer that shows this page is behind. */
 export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
   success: Schema.Void,
-  invalidates: () => [ReadGym, ReadFood, ReadHealth]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
 }
@@ -91,6 +134,10 @@ export const live = Layer.mergeAll(
   ReadGym.layer,
   ReadFood.layer,
   ReadHealth.layer,
+  ReadGerman.layer,
+  Learn.layer,
+  NewIds.layer,
+  Say.layer,
   Eat.layer,
   NewId.layer,
   SignIn.layer,

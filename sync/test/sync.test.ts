@@ -13,6 +13,7 @@ import { HealthStore } from "../src/health.ts"
 import { History } from "../src/history.ts"
 import * as Server from "../src/server.ts"
 import { plan, raise, type WorkoutId } from "../src/nsuns.ts"
+import { remind } from "../src/remind.ts"
 import { authorize, client, push, shareGym } from "../src/sync.ts"
 import nsuns from "./nsuns.json" with { type: "json" }
 
@@ -30,7 +31,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string) =>
   HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -257,7 +258,7 @@ it.effect("keeps the gym the same on the desktop and in the browser", () =>
     expect((yield* act({ _tag: "Undo", last })).status).toBe(200)
     yield* share
     expect(yield* local((sql) => sql`SELECT count(*) AS n FROM gym`)).toEqual([{ n: 2 }])
-    expect(yield* local((sql) => sql`SELECT name, value FROM settings ORDER BY name`)).toEqual([
+    expect(yield* local((sql) => sql`SELECT name, value FROM settings WHERE name <> 'german_hour' ORDER BY name`)).toEqual([
       { name: "gym_days", value: 4 },
       { name: "gym_goal", value: 1 },
       { name: "something else", value: 9 }
@@ -357,3 +358,66 @@ it.effect("shows the days and workouts from the watch", () =>
     // Only what you noted yourself can be taken back or moves the programme on.
     expect(last).toBe(5)
   }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("i"))))
+
+it.effect("keeps your German, and reminds you once at the desk", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    const [day, next] = ["2026-12-23", "2026-12-24"]
+    expect((yield* app("GET", `/api/german?day=${day}`)).status).toBe(401)
+    expect((yield* app("POST", "/api/german", { _tag: "SetHour", hour: 9 })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const act = (body: unknown) => app("POST", "/api/german", body).pipe(Effect.map((r) => r.status))
+    const read = (day: string) => app("GET", `/api/german?day=${day}`).pipe(Effect.map((r) => r.body))
+    expect(yield* read(day)).toEqual({ answers: 0, learned: [], words: [], homework: [], hour: 17 })
+
+    const answer = { _tag: "Answer", card: "the back", box: 0, right: true, day }
+    yield* act(answer)
+    yield* act({ ...answer, box: 1 })
+    expect((yield* read(day)).learned).toEqual([{ card: "the back", box: 2, due: "2026-12-26" }])
+    yield* act({ ...answer, box: 2, right: false })
+    expect(yield* read(day)).toMatchObject({ answers: 3, learned: [{ card: "the back", box: 0, due: day }] })
+    yield* act({ ...answer, box: 6 })
+    expect((yield* read(day)).learned[0]).toEqual({ card: "the back", box: 6, due: "2027-02-21" })
+
+    yield* act({ _tag: "AddWords", words: [{ id: id(1), de: "der Kurs", en: "course" }, { id: id(2), de: "das Heft", en: "exercise book" }] })
+    yield* act({ _tag: "AddWords", words: [{ id: id(3), de: "der Kurs", en: "the course" }] })
+    expect((yield* read(day)).words).toEqual([
+      { id: id(1), de: "der Kurs", en: "the course" },
+      { id: id(2), de: "das Heft", en: "exercise book" }
+    ])
+    yield* act({ ...answer, card: id(2) })
+    yield* act({ _tag: "RemoveWord", id: id(2) })
+    expect((yield* read(day)).learned.length).toBe(1)
+
+    yield* act({ _tag: "AddHomework", id: id(4), what: "Page 34; rm -rf", due: next })
+    yield* act({ _tag: "AddHomework", id: id(5), what: "Essay", due: day })
+    yield* act({ _tag: "MarkHomework", id: id(5), done: true, day })
+    expect(yield* act({ _tag: "SetHour", hour: 3 })).toBe(400)
+    yield* act({ _tag: "SetHour", hour: 18 })
+    expect((yield* read(day)).homework.map((h: { done: boolean }) => h.done)).toEqual([true, false])
+    expect((yield* read("2027-01-05")).homework.length).toBe(1)
+
+    const desk = yield* Layer.build(device("pupil", 0))
+    yield* Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      const told: Array<string> = []
+      const at = (hour: number, works = true) =>
+        remind(new Date(2026, 11, 23, hour), (text) => Effect.sync(() => (told.push(text), works)))
+      yield* at(19)
+      yield* shareGym("")
+      yield* shareGym("")
+      expect(yield* sql`SELECT * FROM german_days`).toEqual([{ day, answers: 5, homework: 1 }])
+      yield* at(17)
+      const seen = new Date(2026, 11, 23, 18, 50).getTime()
+      yield* sql`INSERT INTO checks (id, device, at, state, why) VALUES ('a', 'pupil', ${seen}, 'away', '')`
+      yield* at(19)
+      expect(told).toEqual([])
+      yield* sql`UPDATE checks SET state = 'good'`
+      // One that could not be shown is tried again.
+      yield* at(19, false)
+      yield* at(19)
+      yield* at(20)
+      expect(told).toEqual(Array(2).fill("Page 34; rm -rf: due tomorrow. 5 exercises left today."))
+    }).pipe(Effect.provideContext(desk))
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("j"))))

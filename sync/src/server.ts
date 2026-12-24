@@ -5,6 +5,7 @@ import { SqlClient } from "effect/sql"
 import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
 import { digest, Door } from "./door.ts"
 import { FoodStore } from "./food.ts"
+import { GermanStore } from "./german.ts"
 import { GymStore } from "./gym.ts"
 import { HealthStore } from "./health.ts"
 import { Records } from "./records.ts"
@@ -74,8 +75,8 @@ const history = HttpApiBuilder.group(
       .handle("gym", ({ payload }) =>
         Records.merge(payload).pipe(
           Effect.andThen(Records.move(payload)),
-          Effect.andThen(Effect.all([Records.all, FoodStore.days])),
-          Effect.map(([records, food]) => ({ ...records, food })),
+          Effect.andThen(Effect.all([Records.all, FoodStore.days, GermanStore.news])),
+          Effect.map(([records, food, german]) => ({ ...records, food, german })),
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.orDie
         ))
@@ -128,6 +129,10 @@ const app = HttpApiBuilder.group(
       .handle("eat", ({ payload }) =>
         FoodStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("readHealth", () => HealthStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readGerman", ({ query }) =>
+        GermanStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("learn", ({ payload }) =>
+        GermanStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("addDevice", () => code(sql))
       .handle("signOut", () =>
         Effect.gen(function*() {

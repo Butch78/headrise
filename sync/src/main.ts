@@ -13,6 +13,7 @@ import { GARMIN, open, recent } from "./garmin.ts"
 import { HealthStore } from "./health.ts"
 import { History } from "./history.ts"
 import { MINUTES } from "./api.ts"
+import { remind } from "./remind.ts"
 import { authorize, client, push, shareGym } from "./sync.ts"
 
 const url = Config.String("HEADRISE_URL")
@@ -25,8 +26,13 @@ const Database = Layer.unwrap(
 )
 
 const sendNew = Effect.gen(function*() {
-  yield* Console.log(`Sent ${yield* push(yield* url)} checks.`)
-  yield* shareGym(yield* url)
+  const shared = yield* Effect.exit(Effect.gen(function*() {
+    yield* Console.log(`Sent ${yield* push(yield* url)} checks.`)
+    yield* shareGym(yield* url)
+  }))
+  // Also without a connection, from what was known last.
+  yield* remind(new Date())
+  yield* shared
 }).pipe(Effect.provide(History.layer.pipe(Layer.provideMerge(Database))))
 
 const fromWatch = Effect.gen(function*() {

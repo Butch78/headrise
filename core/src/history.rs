@@ -318,6 +318,15 @@ impl History {
                 deeds.steps = number(row(2)) == 1;
             },
         )?;
+        self.db.each(
+            "SELECT CAST(julianday(day) + 0.5 AS INTEGER), answers >= 10, homework > 0 FROM german_days",
+            &[],
+            |row| {
+                let deeds = deeds.entry(number(row(0))).or_default();
+                deeds.german = number(row(1)) == 1;
+                deeds.homework = number(row(2)) == 1;
+            },
+        )?;
         let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
         let mut progress = tally.progress(today, &deeds, self.lifted()?);
         progress.game.gym_goal = self.gym_goal()?;
@@ -441,6 +450,11 @@ mod tests {
         assert_eq!(points(&h), walked, "the same walk, seen twice");
         h.db.script("UPDATE health SET steps = 8000").unwrap();
         assert_eq!(points(&h), walked + 20);
+        h.db.script("INSERT INTO german_days VALUES (date('now', 'localtime'), 9, 2)")
+            .unwrap();
+        assert_eq!(points(&h), walked + 20 + 20);
+        h.db.script("UPDATE german_days SET answers = 10").unwrap();
+        assert_eq!(points(&h), walked + 20 + 40);
         assert_eq!(
             (p.breaks, p.streak),
             (1, 0),

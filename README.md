@@ -55,7 +55,7 @@ of four a day. A break counts once two stretches are done. Days with less than t
 not end a streak.
 
 Everything good earns points: time upright, breaks, eye breaks, walks, the gym, noting what you ate,
-reaching your protein goal and your steps. Eating less never earns anything. Nothing takes points away, and levels
+reaching your protein goal, your steps, and German: ten exercises in a day, or homework done. Eating less never earns anything, and mistakes cost nothing. Nothing takes points away, and levels
 never drop. Each day brings one small challenge, a little more than your own usual, and there are ten
 badges.
 
@@ -80,6 +80,16 @@ calendar and reads it every 3 hours. Events with "gym" or "nsuns" in the title c
 whether or not you went. Only their time and the event's id are kept. The monitor itself still has no internet access;
 `./calendar.sh remove` stops it and deletes the address.
 
+## German
+
+The *German* page of [the app](#in-the-browser-and-on-several-devices) has short exercises for level A1.2: the
+past, modal verbs, cases, verbs in two parts, and words about the body, food and home. What you know comes back
+after 1, 3, 7, 14, 30 and 60 days, and what you missed comes back the same day. Paste word lists from your own course
+to practise those first. Capitals do not matter, and "ue" is as good as "ü".
+
+Write down your homework there too. Once a day, from the hour you choose, a notification on the desktop names
+homework due by tomorrow and the exercises that are left. It waits until you are at the desk.
+
 ## History
 
 Each look is saved to `~/.local/state/headrise/history.db`, a SQLite file only you can read: the
@@ -91,13 +101,14 @@ time, the verdict and six measurements, never a picture. For example, how today 
 ### In the browser and on several devices
 
 Optional, and off until you set it up. `sync/setup.sh` creates a small Worker and a D1 database in
-your own Cloudflare account. Every 15 minutes a separate program shares two things through it:
+your own Cloudflare account. Every 15 minutes a separate program shares these through it:
 
 - your checks: the time, device name, verdict and reason. The measurements and your saved posture stay
   on the device, since they only fit its camera.
 - your gym sessions, training maxes and goal, in both directions.
 - how much protein you ate each day, and the goal, so the desktop can count the points. What you ate
   and your weight are only in your database in Cloudflare, not on the other devices.
+- which days you practised German, and homework still to do, so the desktop can remind you.
 
 The monitor itself still has no internet access. Then:
 

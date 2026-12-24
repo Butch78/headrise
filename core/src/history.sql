@@ -60,3 +60,6 @@ CREATE TABLE IF NOT EXISTS health (
   battery INTEGER,              -- Garmin's Body Battery, 0 to 100: the latest, and the most that day
   charged INTEGER
 );
+-- German, from the app in the browser: how much you practised each day, and homework still to do.
+CREATE TABLE IF NOT EXISTS german_days (day TEXT PRIMARY KEY, answers INTEGER NOT NULL, homework INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS homework (what TEXT NOT NULL, due TEXT NOT NULL);

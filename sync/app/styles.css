@@ -110,3 +110,21 @@ body > [aria-live] { position: absolute; width: 1px; height: 1px; margin: -1px; 
 .facts li { display: grid; gap: 0.1rem; align-content: start; padding: 0.8rem 1rem; border-radius: 12px; background: var(--card); }
 .facts strong { font-size: 1.7rem; font-weight: 750; font-variant-numeric: tabular-nums; }
 .facts:empty { display: none; }
+
+nav { gap: 0.25rem; }
+nav a { padding-inline: 0.25rem; }
+textarea { font: inherit; color: inherit; width: 100%; padding: 0.6rem 0.8rem; border: 2px solid var(--chair); border-radius: 12px; background: #f3f7f5; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--soft); opacity: 1; }
+.ask { font-size: 1.35rem; font-weight: 700; line-height: 1.3; }
+.field .soft { font-weight: 500; }
+.verdict { min-height: 3rem; }
+.verdict p { padding: 0.7rem 1rem; border-radius: 12px; background: var(--card); }
+.verdict .wrong { background: var(--more); }
+.tasks li { align-items: center; padding-block: 0.3rem; }
+.tasks label { flex: 1; display: flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; overflow-wrap: anywhere; }
+.sessions.tasks label span { flex: 1; color: inherit; }
+.tasks label.done span { text-decoration: line-through; color: var(--soft); }
+.tasks input { width: 1.4rem; min-height: 1.4rem; margin: 0; accent-color: var(--ink); flex: none; }
+.tasks li > span { color: var(--soft); }
+.tasks li > .late { color: #8f2f00; font-weight: 600; }
+.tasks li > button { width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.3rem; background: none; }

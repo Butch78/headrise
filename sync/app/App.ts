@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html"
 import { live, LookAgain, ReadGym } from "./client.ts"
 import { Draft, SaveDraft } from "./draft.ts"
 import { FoodPage } from "./FoodPage.ts"
+import { GermanPage } from "./GermanPage.ts"
 import { GymPage } from "./GymPage.ts"
 import { HealthPage } from "./HealthPage.ts"
 import { AppRoute } from "./routes.ts"
@@ -17,7 +18,7 @@ export const AppMessage = UiSchema.TaggedEnum({
 
 /** An address that does not exist shows the gym. */
 const pageOf = (route: AppRoute) => route._tag === "NotFound" ? "Gym" : route._tag
-const PAGES = ["Gym", "Food", "Health"] as const
+const PAGES = ["Gym", "Food", "Health", "German"] as const
 
 export const AppNoDeps = Html.component({
   name: "App",
@@ -57,6 +58,8 @@ export const AppNoDeps = Html.component({
             ? FoodPage(h, { key: "food", props: { now: today } })
             : route._tag === "Health"
             ? HealthPage(h, { key: "health", props: { now: today } })
+            : route._tag === "German"
+            ? GermanPage(h, { key: "german", props: { now: today } })
             : GymPage(h, {
               key: "gym",
               props: { gym: value, address: h.props.address, initialDraft: h.props.initialDraft }
