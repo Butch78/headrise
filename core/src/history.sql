@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS stretches (
   wobble REAL                   -- movement while holding still
 );
 CREATE INDEX IF NOT EXISTS stretches_at ON stretches (at);
--- Visits to the gym. Stays on this device.
+-- Visits to the gym. Shared with your other devices if you set up syncing.
 CREATE TABLE IF NOT EXISTS gym (
   id TEXT PRIMARY KEY,
   device TEXT NOT NULL,
@@ -41,3 +41,7 @@ CREATE TABLE IF NOT EXISTS gym (
 -- Training maxes in kg. The newest one of a lift counts.
 CREATE TABLE IF NOT EXISTS lifts (at INTEGER NOT NULL, lift TEXT NOT NULL, max REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+-- For putting the records of several devices together: when a gym choice was made, and the time of
+-- each session that was taken back.
+CREATE TABLE IF NOT EXISTS changed (name TEXT PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS undone (at INTEGER PRIMARY KEY);

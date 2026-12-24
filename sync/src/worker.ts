@@ -19,7 +19,22 @@ const NoFiles = Layer.succeed(HttpPlatform.HttpPlatform, {
 
 export default Cloudflare.Worker(
   "Sync",
-  { main: import.meta.url },
+  {
+    main: import.meta.url,
+    // The app in the browser. Everything else is an answer from the code below.
+    assets: {
+      directory: "./dist",
+      notFoundHandling: "single-page-application",
+      runWorkerFirst: ["/api/*", "/checks", "/days", "/gym", "/codes", "/sign-out-all"],
+      headers: [
+        "/*",
+        "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "  Referrer-Policy: no-referrer",
+        "  X-Content-Type-Options: nosniff",
+        "  X-Robots-Tag: noindex"
+      ].join("\n")
+    }
+  },
   Effect.gen(function*() {
     // Read while deploying, and stored with the Worker as a secret.
     const token = yield* Config.Redacted("HEADRISE_TOKEN")

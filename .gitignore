@@ -3,6 +3,7 @@
 /.claude
 /sync/node_modules
 /sync/.alchemy
+/sync/dist
 /site/node_modules
 /site/dist
 /site/.alchemy

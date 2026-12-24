@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Sends your posture history to a private database in your own Cloudflare account, so several
-# devices can share it. Off until you run this. "./setup.sh remove" stops it and deletes that
+# Sends your posture history and gym sessions to a private database in your own Cloudflare account, so
+# several devices can share them, and puts the gym app for your browser there. Run it again after an
+# update. Off until you run this. "./setup.sh remove" stops it and deletes that
 # database; the history on this device stays.
 #
 # On another device: copy ~/.config/headrise/sync.env there first, then run this.
@@ -35,11 +36,15 @@ if [ ! -f "$config" ]; then
   (umask 077 && echo "HEADRISE_TOKEN=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" > "$config")
 fi
 
-if ! grep -q '^HEADRISE_URL=' "$config"; then
+# The device that set it up also brings it up to date.
+if ! grep -q '^HEADRISE_URL=' "$config" || [ -d .alchemy/state/Headrise/main ]; then
+  with_node npm run --silent build
   if ! alchemy profile show 2>/dev/null | grep -qi cloudflare; then
     alchemy profile edit --add Cloudflare
   fi
   alchemy deploy --stage main --env-file "$config"
+fi
+if ! grep -q '^HEADRISE_URL=' "$config"; then
   url=$(alchemy state read Headrise/main/output --backend local | jq -er '.. | .url? // empty' | head -1)
   echo "HEADRISE_URL=${url%/}" >> "$config"
 fi
@@ -48,7 +53,7 @@ node=$(with_node node -p process.execPath)
 mkdir -p "$units"
 cat > "$units/headrise-sync.service" <<UNIT
 [Unit]
-Description=Send new posture checks to your Cloudflare database
+Description=Share posture checks and gym sessions through your Cloudflare database
 
 [Service]
 Type=oneshot
@@ -57,7 +62,7 @@ ExecStart="$node" "$here/src/main.ts" push
 UNIT
 cat > "$units/headrise-sync.timer" <<UNIT
 [Unit]
-Description=Send new posture checks every 15 minutes
+Description=Share posture checks and gym sessions every 15 minutes
 
 [Timer]
 OnActiveSec=1min
@@ -72,3 +77,4 @@ systemctl --user restart headrise-sync.timer
 systemctl --user start headrise-sync.service
 journalctl --user -u headrise-sync -n 3 --no-pager -o cat
 echo "Syncing every 15 minutes. See all devices with: $here/days.sh"
+echo "Open your gym in the browser or on your phone with: $here/app.sh"

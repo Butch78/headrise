@@ -2,6 +2,7 @@ import { NodeHttpServer } from "@effect/platform-node"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer, Redacted } from "effect"
+import { TestClock } from "effect/testing"
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { mkdtempSync, readFileSync } from "node:fs"
@@ -10,15 +11,17 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { History } from "../src/history.ts"
 import * as Server from "../src/server.ts"
-import { authorize, client, push } from "../src/sync.ts"
+import { plan, raise, type WorkoutId } from "../src/nsuns.ts"
+import { authorize, client, push, shareGym } from "../src/sync.ts"
+import nsuns from "./nsuns.json" with { type: "json" }
 
 const token = Redacted.make("right")
 const folder = mkdtempSync(join(tmpdir(), "headrise-sync-"))
 
-const database = (name: string, schema: string) => {
+const database = (name: string, ...schemas: ReadonlyArray<string>) => {
   const filename = join(folder, name)
   const db = new DatabaseSync(filename)
-  db.exec(readFileSync(new URL(schema, import.meta.url), "utf8"))
+  for (const schema of schemas) db.exec(readFileSync(new URL(schema, import.meta.url), "utf8"))
   db.close()
   return SqliteClient.layer({ filename })
 }
@@ -26,7 +29,7 @@ const database = (name: string, schema: string) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string) =>
   HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -35,7 +38,7 @@ const midnight = Date.UTC(2026, 11, 23)
 
 /** A device's history, in the tables the monitor makes. */
 const device = (name: string, count: number, from = 0) => {
-  const local = database(`${name}.db`, "../../src/history.sql")
+  const local = database(`${name}.db`, "../../core/src/history.sql")
   const filled = Layer.effectDiscard(Effect.gen(function*() {
     const sql = yield* SqlClient.SqlClient
     for (let n = 0; n < count; n++) {
@@ -43,7 +46,7 @@ const device = (name: string, count: number, from = 0) => {
         (${id(from + n)}, ${name}, ${midnight + n * 60_000}, ${n % 4 === 0 ? "slipped" : "good"}, ${"it's low"})`
     }
   }))
-  return Layer.mergeAll(History.layer, filled).pipe(Layer.provide(local))
+  return Layer.mergeAll(History.layer, filled).pipe(Layer.provideMerge(local))
 }
 
 const days = Effect.gen(function*() {
@@ -97,3 +100,182 @@ it.effect("turns away bad requests", () =>
     expect(yield* status(post({ checks: [{ id: id(1), device: "a", at: 1, state: "dancing", why: "" }] }))).toBe(400)
     expect(yield* status(post({ checks: [] }))).toBe(200)
   }).pipe(Effect.provide(server("d"))))
+
+it("reckons nSuns like the desktop does", () => {
+  for (const { last, days, maxes: [bench, squat, deadlift, press], ...said } of nsuns.plans) {
+    const mine = plan(last, days, { bench: bench!, squat: squat!, deadlift: deadlift!, press: press! })
+    expect({
+      workout: mine.workout,
+      top: mine.top,
+      names: mine.exercises.map((e) => e.name),
+      sets: mine.exercises.map((e) => e.sets.map((s) => [s.kg, s.reps, s.orMore]))
+    }).toEqual(said)
+  }
+  for (const [workout, kg] of Object.entries(nsuns.raises)) {
+    expect(kg.map((_, reps) => raise(workout as WorkoutId, reps)?.kg ?? 0)).toEqual(kg)
+  }
+})
+
+/** A browser: it keeps its cookie, and talks JSON. */
+const browser = Effect.gen(function*() {
+  const http = yield* HttpClient.HttpClient
+  let kept = ""
+  return Effect.fnUntraced(function*(method: "GET" | "POST", path: string, body?: unknown) {
+    const response = yield* http.execute(
+      HttpClientRequest.make(method)(path).pipe(
+        HttpClientRequest.setHeader("cookie", kept),
+        body === undefined ? (r) => r : HttpClientRequest.bodyJsonUnsafe(body)
+      )
+    )
+    const given = response.headers["set-cookie"]
+    if (given !== undefined) kept = String(given).split(";")[0]!
+    const text = yield* response.text
+    return { status: response.status, given: given === undefined ? undefined : String(given), body: text === "" ? null : JSON.parse(text) }
+  })
+})
+
+const invite = Effect.gen(function*() {
+  return (yield* (yield* client("")).history.invite()).code
+})
+
+it.effect("lets a browser in with a code, once and for a while", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const [mine, other] = [yield* browser, yield* browser]
+    expect((yield* mine("GET", "/api/gym")).status).toBe(401)
+    expect((yield* mine("POST", "/api/gym", { _tag: "Own", last: null })).status).toBe(401)
+    expect((yield* mine("POST", "/api/codes")).status).toBe(401)
+    expect((yield* mine("POST", "/api/sign-in", { code: "AAAA-AAAA" })).status).toBe(403)
+    const code = yield* invite
+    const entered = yield* mine("POST", "/api/sign-in", { code: ` ${code.toLowerCase().replace("-", " ")}` })
+    expect(entered.status).toBeLessThan(300)
+    for (const word of ["__Host-headrise=", "HttpOnly", "Secure", "SameSite=Strict", "Path=/"]) {
+      expect(entered.given).toContain(word)
+    }
+    expect((yield* mine("GET", "/api/gym")).status).toBe(200)
+    expect((yield* other("POST", "/api/sign-in", { code })).status).toBe(403)
+
+    const late = yield* invite
+    yield* TestClock.adjust("11 minutes")
+    expect((yield* other("POST", "/api/sign-in", { code: late })).status).toBe(403)
+    // One browser can let in the next.
+    const second = (yield* mine("POST", "/api/codes")).body.code
+    expect((yield* other("POST", "/api/sign-in", { code: second })).status).toBeLessThan(300)
+
+    // Using it keeps you signed in. Three months away do not.
+    yield* TestClock.adjust("80 days")
+    expect((yield* mine("GET", "/api/gym")).given).toContain("Max-Age")
+    expect((yield* mine("GET", "/api/gym")).given).toBeUndefined()
+    yield* TestClock.adjust("20 days")
+    expect((yield* mine("GET", "/api/gym")).status).toBe(200)
+    expect((yield* other("GET", "/api/gym")).status).toBe(401)
+
+    const third = yield* browser
+    yield* third("POST", "/api/sign-in", { code: yield* invite })
+    yield* third("POST", "/api/sign-out")
+    expect((yield* third("GET", "/api/gym")).status).toBe(401)
+    yield* (yield* client("")).history.signOutAll()
+    expect((yield* mine("GET", "/api/gym")).status).toBe(401)
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("e"))))
+
+it.effect("keeps the gym the same on the desktop and in the browser", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const act = (body: unknown) => app("POST", "/api/gym", body)
+    const read = app("GET", "/api/gym").pipe(Effect.map((r) => r.body))
+    expect(yield* read).toEqual({ programme: null, goal: 2, sessions: [], last: null })
+
+    const desk = yield* Layer.build(device("desk", 0))
+    const share = shareGym("").pipe(Effect.provideContext(desk))
+    const local = <A, E, R>(effect: (sql: SqlClient.SqlClient) => Effect.Effect<A, E, R>) =>
+      Effect.flatMap(SqlClient.SqlClient, effect).pipe(Effect.provideContext(desk))
+
+    // The programme begins on the desktop, before choices had a time.
+    yield* local((sql) =>
+      Effect.gen(function*() {
+        yield* sql`INSERT INTO settings VALUES ('gym_days', 4), ('gym_goal', 3), ('something else', 9)`
+        yield* sql`INSERT INTO lifts VALUES (5, 'bench', 90), (5, 'squat', 107.5), (5, 'deadlift', 135), (5, 'press', 55)`
+        yield* sql`INSERT INTO gym VALUES (${id(1)}, 'desk', 10, 'plan', 'volume', 0, NULL)`
+        yield* sql`INSERT INTO gym VALUES (${id(2)}, 'desk', 20, 'calendar', NULL, NULL, 'event')`
+      })
+    )
+    yield* share
+    const before = yield* read
+    expect(before.goal).toBe(3)
+    expect(before.last).toBe(10)
+    expect(before.programme.next.workout).toBe("squat")
+    expect(before.sessions.length).toBe(2)
+
+    // Done in the browser. A second tap, or an old page, changes nothing.
+    const done = { _tag: "Done", workout: "squat", reps: 4, last: 10 }
+    expect((yield* act(done)).body).toEqual({ lift: "squat", kg: 5 })
+    expect((yield* act(done)).status).toBe(409)
+    expect((yield* act({ _tag: "Own", last: 10 })).status).toBe(409)
+    expect((yield* act({ ...done, reps: -1 })).status).toBe(400)
+    expect((yield* read).programme.maxes.squat).toBe(112.5)
+
+    yield* share
+    yield* share
+    expect(yield* local((sql) => sql`SELECT at, source, workout, reps, device FROM gym WHERE at > 20`)).toEqual([
+      { at: midnight, source: "plan", workout: "squat", reps: 4, device: "browser" }
+    ])
+    expect(yield* local((sql) => sql`SELECT max FROM lifts WHERE lift = 'squat' ORDER BY at`)).toEqual([
+      { max: 107.5 },
+      { max: 112.5 }
+    ])
+
+    // Taken back on the desktop, the way the program does it. The event moved, and the goal changed.
+    yield* local((sql) =>
+      Effect.gen(function*() {
+        yield* sql`INSERT INTO undone VALUES (${midnight})`
+        yield* sql`DELETE FROM lifts WHERE at = ${midnight}`
+        yield* sql`DELETE FROM gym WHERE at = ${midnight}`
+        yield* sql`UPDATE gym SET at = 30 WHERE event = 'event'`
+        yield* sql`INSERT OR REPLACE INTO settings VALUES ('gym_goal', 5)`
+        yield* sql`INSERT OR REPLACE INTO changed VALUES ('gym_goal', 50)`
+      })
+    )
+    yield* share
+    const back = yield* read
+    expect(back.programme).toEqual(before.programme)
+    expect(back.goal).toBe(5)
+    expect(back.sessions.map((s: { at: number }) => s.at)).toEqual([30, 10])
+
+    // And the other way round.
+    yield* TestClock.adjust("1 hour")
+    yield* act({ _tag: "Own", last: 10 })
+    yield* TestClock.adjust("1 minute")
+    yield* act({ _tag: "SetGoal", sessions: 1 })
+    yield* act({ _tag: "SetMaxes", maxes: { bench: 90, squat: 107.5, deadlift: 135, press: 50 } })
+    yield* share
+    const { last } = yield* read
+    expect(last).toBeGreaterThan(midnight)
+    expect((yield* act({ _tag: "Undo", last: 10 })).status).toBe(409)
+    expect((yield* act({ _tag: "Undo", last })).status).toBe(200)
+    yield* share
+    expect(yield* local((sql) => sql`SELECT count(*) AS n FROM gym`)).toEqual([{ n: 2 }])
+    expect(yield* local((sql) => sql`SELECT name, value FROM settings ORDER BY name`)).toEqual([
+      { name: "gym_days", value: 4 },
+      { name: "gym_goal", value: 1 },
+      { name: "something else", value: 9 }
+    ])
+    expect((yield* read).programme.maxes.press).toBe(50)
+    // Only what changed is written.
+    expect(yield* local((sql) => sql`SELECT count(*) AS n FROM lifts`)).toEqual([{ n: 5 }])
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("f"))))
+
+it.effect("begins the programme in the browser", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const once = { bench: 100, squat: 120, deadlift: 150, press: 60 }
+    expect((yield* app("POST", "/api/gym", { _tag: "Start", days: 3, once })).status).toBe(400)
+    expect((yield* app("POST", "/api/gym", { _tag: "Start", days: 4, once: { ...once, press: 5 } })).status).toBe(400)
+    yield* app("POST", "/api/gym", { _tag: "Start", days: 4, once })
+    const { programme } = (yield* app("GET", "/api/gym")).body
+    expect(programme.maxes).toEqual({ bench: 90, squat: 107.5, deadlift: 135, press: 55 })
+    expect(programme.next.workout).toBe("volume")
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("g"))))

@@ -1,12 +1,15 @@
 // headrise-sync push   sends new checks to your Worker
 // headrise-sync days   shows the last two weeks, from all your devices
+// headrise-sync code   prints an address that opens the app in a browser once
+// headrise-sync out    signs out every browser
 import { NodeRuntime } from "@effect/platform-node"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { Config, Console, Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { homedir } from "node:os"
 import { History } from "./history.ts"
-import { authorize, client, push } from "./sync.ts"
+import { MINUTES } from "./api.ts"
+import { authorize, client, push, shareGym } from "./sync.ts"
 
 const url = Config.String("HEADRISE_URL")
 
@@ -19,7 +22,21 @@ const Database = Layer.unwrap(
 
 const sendNew = Effect.gen(function*() {
   yield* Console.log(`Sent ${yield* push(yield* url)} checks.`)
-}).pipe(Effect.provide(History.layer.pipe(Layer.provide(Database))))
+  yield* shareGym(yield* url)
+}).pipe(Effect.provide(History.layer.pipe(Layer.provideMerge(Database))))
+
+// After the #, which browsers keep to themselves, so the code is in nobody's logs.
+const code = Effect.gen(function*() {
+  const base = yield* url
+  const { code } = yield* (yield* client(base)).history.invite()
+  yield* Console.log(`${base}/#${code}`)
+  yield* Console.error(`It works once, within ${MINUTES} minutes.`)
+})
+
+const out = Effect.gen(function*() {
+  yield* (yield* client(yield* url)).history.signOutAll()
+  yield* Console.log("Every browser is signed out.")
+})
 
 const showDays = Effect.gen(function*() {
   const api = yield* client(yield* url)
@@ -39,8 +56,12 @@ const program = Effect.gen(function*() {
       return yield* sendNew
     case "days":
       return yield* showDays
+    case "code":
+      return yield* code
+    case "out":
+      return yield* out
     default:
-      yield* Console.error("Say push or days.")
+      yield* Console.error("Say push, days, code or out.")
       process.exitCode = 2
   }
 })

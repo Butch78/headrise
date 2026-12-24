@@ -3,6 +3,7 @@
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -12,15 +13,19 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "types": [
-      "node"
+      "node",
+      "vite/client"
     ],
     "lib": [
       "ESNext",
-      "DOM"
+      "DOM",
+      "DOM.Iterable"
     ]
   },
   "include": [
     "alchemy.run.ts",
+    "vite.config.ts",
+    "app",
     "src",
     "test"
   ]

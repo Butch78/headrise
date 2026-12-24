@@ -70,6 +70,8 @@ up. How the second lift of a day follows from your main lifts is our own careful
 published versions differ. `headrise gym list` prints the session to take along. It is a lot of work, and
 not meant for someone new to lifting.
 
+To see it in the browser or on your phone, set up [your own copy of the app](#in-the-browser-and-on-several-devices).
+
 *I did something else* counts any other visit. A day at the gym also keeps your streak alive.
 
 `./calendar.sh` counts sessions from your calendar too: it asks for the secret iCal address of a
@@ -85,18 +87,26 @@ time, the verdict and six measurements, never a picture. For example, how today 
     sqlite3 ~/.local/state/headrise/history.db \
       "SELECT state, count(*) FROM checks WHERE date(at / 1000, 'unixepoch', 'localtime') = date('now', 'localtime') GROUP BY 1"
 
-### Several devices
+### In the browser and on several devices
 
 Optional, and off until you set it up. `sync/setup.sh` creates a small Worker and a D1 database in
-your own Cloudflare account and sends new checks there every 15 minutes: the time, device name,
-verdict and reason. The measurements and your saved posture stay on the device, since they only fit
-its camera. The monitor itself still has no internet access; a separate program does the sending.
+your own Cloudflare account. Every 15 minutes a separate program shares two things through it:
 
+- your checks: the time, device name, verdict and reason. The measurements and your saved posture stay
+  on the device, since they only fit its camera.
+- your gym sessions, training maxes and goal, in both directions.
+
+The monitor itself still has no internet access. Then:
+
+- `sync/app.sh` opens your gym in the browser and shows a QR code for your phone. There is no password:
+  each code works once, within 10 minutes, and a browser stays signed in for 90 days after you last used
+  it. `sync/app.sh out` signs out every browser. The app needs a connection to save a session.
 - `sync/days.sh` shows the last two weeks from all devices.
+- After an update, run `sync/setup.sh` again to bring the app up to date.
 - On another device, copy `~/.config/headrise/sync.env` there first, then run `sync/setup.sh`.
-- `sync/setup.sh remove` stops it and deletes the database in Cloudflare.
+- `sync/setup.sh remove` stops it and deletes the app and the database in Cloudflare.
 
-It is written with [Effect](https://effect.website) and deployed with [Alchemy](https://alchemy.run).
+It is written with [Effect](https://effect.website), the app with Effect UI, and deployed with [Alchemy](https://alchemy.run).
 
 ## Website
 

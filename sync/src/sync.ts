@@ -3,6 +3,7 @@ import { HttpClient } from "effect/http"
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api"
 import { Authorized, HeadriseApi } from "./api.ts"
 import { History } from "./history.ts"
+import { Records } from "./records.ts"
 
 export const client = (baseUrl: string) =>
   HttpApiClient.make(HeadriseApi, {
@@ -26,4 +27,10 @@ export const push = Effect.fn("Sync.push")(function*(baseUrl: string) {
     yield* history.markSent(checks)
     sent += checks.length
   }
+})
+
+/** Puts the gym records of this device and everybody else's together. */
+export const shareGym = Effect.fn("Sync.shareGym")(function*(baseUrl: string) {
+  const api = yield* client(baseUrl)
+  yield* Records.merge(yield* api.history.gym({ payload: yield* Records.all }))
 })

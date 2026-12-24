@@ -2,17 +2,15 @@
 import { Effect, Layer, Redacted, Schema } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
-import { Authorized, Day, HeadriseApi } from "./api.ts"
-
-const digest = (text: string) =>
-  Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).pipe(
-    Effect.map((bytes) => new Uint8Array(bytes))
-  )
+import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
+import { digest, Door } from "./door.ts"
+import { GymStore } from "./gym.ts"
+import { Records } from "./records.ts"
 
 /** Compares digests in full, so the time taken says nothing about the token. */
 const same = Effect.fnUntraced(function*(a: string, b: string) {
   const [x, y] = yield* Effect.all([digest(a), digest(b)])
-  return x.reduce((diff, byte, i) => diff | (byte ^ (y[i] ?? 0)), 0) === 0
+  return [...x].reduce((diff, letter, i) => diff | (letter.charCodeAt(0) ^ y.charCodeAt(i)), 0) === 0
 })
 
 const authorized = (token: Redacted.Redacted) =>
@@ -25,6 +23,28 @@ const authorized = (token: Redacted.Redacted) =>
         return yield* respond
       })
   })
+
+const giveCookie = (key: Redacted.Redacted) =>
+  HttpApiBuilder.securitySetCookie(cookie, key, { path: "/", sameSite: "strict", maxAge: Door.STAY })
+
+const signedIn = Layer.effect(
+  SignedIn,
+  Effect.gen(function*() {
+    const sql = yield* SqlClient.SqlClient
+    return {
+      cookie: (respond, { credential }) =>
+        Effect.gen(function*() {
+          const { known, renew } = yield* Door.check(credential).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.orDie
+          )
+          if (!known) return yield* Effect.fail(new HttpApiError.Unauthorized({}))
+          if (renew) yield* giveCookie(credential)
+          return yield* respond
+        })
+    }
+  })
+)
 
 const history = HttpApiBuilder.group(
   HeadriseApi,
@@ -49,8 +69,64 @@ const history = HttpApiBuilder.group(
           WHERE at >= ${query.since} AND state IN ('good', 'checking', 'slipped')
           GROUP BY 1, 2 ORDER BY 1, 2
         `.pipe(Effect.flatMap(decodeDays), Effect.orDie))
+      .handle("gym", ({ payload }) =>
+        Records.merge(payload).pipe(
+          Effect.andThen(Records.move(payload)),
+          Effect.andThen(Records.all),
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.orDie
+        ))
+      .handle("invite", () => code(sql))
+      .handle("signOutAll", () =>
+        Door.everyoneLeaves.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+  })
+)
+
+const code = (sql: SqlClient.SqlClient) =>
+  Door.makeCode.pipe(
+    Effect.map((code) => ({ code })),
+    Effect.provideService(SqlClient.SqlClient, sql),
+    Effect.orDie
+  )
+
+const door = HttpApiBuilder.group(
+  HeadriseApi,
+  "door",
+  Effect.fnUntraced(function*(handlers) {
+    const sql = yield* SqlClient.SqlClient
+    return handlers.handle("signIn", ({ payload }) =>
+      Effect.gen(function*() {
+        const key = yield* Door.enter(payload.code).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.orDie
+        )
+        if (key === null) return yield* Effect.fail(new HttpApiError.Forbidden({}))
+        yield* giveCookie(key)
+      }))
+  })
+)
+
+const app = HttpApiBuilder.group(
+  HeadriseApi,
+  "app",
+  Effect.fnUntraced(function*(handlers) {
+    const sql = yield* SqlClient.SqlClient
+    return handlers
+      .handle("read", () => GymStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("act", ({ payload }) =>
+        GymStore.act(payload).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.catchTag("SqlError", Effect.die)
+        ))
+      .handle("addDevice", () => code(sql))
+      .handle("signOut", () =>
+        Effect.gen(function*() {
+          const key = yield* HttpApiBuilder.securityDecode(cookie)
+          yield* Door.leave(key).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+          yield* HttpApiBuilder.securitySetCookie(cookie, "", { path: "/", sameSite: "strict", maxAge: 0 })
+        }))
   })
 )
 
 export const layer = (token: Redacted.Redacted) =>
-  HttpApiBuilder.layer(HeadriseApi).pipe(Layer.provide(history), Layer.provide(authorized(token)))
+  HttpApiBuilder.layer(HeadriseApi).pipe(Layer.provide([history, door, app]), Layer.provide([authorized(token), signedIn]))

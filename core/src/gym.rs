@@ -279,7 +279,11 @@ impl History {
     fn set(&self, name: &str, value: u32) -> Result<(), String> {
         let sql = "INSERT OR REPLACE INTO settings VALUES (?, ?)";
         let value = Value::Int(i64::from(value));
-        self.db.run(sql, &[Value::Text(name), value]).map(|_| ())
+        self.db.run(sql, &[Value::Text(name), value])?;
+        let sql = "INSERT OR REPLACE INTO changed VALUES (?, ?)";
+        self.db
+            .run(sql, &[Value::Text(name), Value::Int(now())])
+            .map(|_| ())
     }
 
     pub fn gym_goal(&self) -> Result<u32, String> {
@@ -396,7 +400,8 @@ impl History {
         self.db.script("BEGIN")?;
         let done = self
             .db
-            .run("DELETE FROM lifts WHERE at = ?", &[at])
+            .run("INSERT OR IGNORE INTO undone VALUES (?)", &[at])
+            .and_then(|_| self.db.run("DELETE FROM lifts WHERE at = ?", &[at]))
             .and_then(|_| {
                 self.db.run(
                     "DELETE FROM gym WHERE at = ? AND source <> 'calendar'",
@@ -474,6 +479,63 @@ mod tests {
         let light = plan(&WORKOUTS[0], 4, [20.0; 4]);
         assert!(kg(&light.exercises[0]).iter().all(|k| *k == 20.0));
         assert_eq!(light.top, None);
+    }
+
+    /// The app in the browser reckons for itself. sync/test/nsuns.json is what both have to say.
+    /// After a change here, write it anew: NSUNS=write cargo test -p headrise-core the_app
+    #[test]
+    fn the_app_in_the_browser_agrees() {
+        let mut cases = Vec::new();
+        for days in [4, 5] {
+            for last in [None]
+                .into_iter()
+                .chain(WORKOUTS.iter().map(|w| Some(w.id)))
+            {
+                for m in [
+                    [20.0, 20.0, 20.0, 20.0],
+                    [62.5, 87.5, 102.5, 42.5],
+                    [81.3, 118.7, 151.1, 53.9],
+                    [97.5, 142.5, 177.5, 62.5],
+                    [125.0, 200.0, 250.0, 75.0],
+                ] {
+                    let workout = Workout::after(last.map(String::from), days);
+                    let p = plan(workout, days, m);
+                    let sets = |e: &Exercise| {
+                        let set = |s: &Set| format!("[{},{},{}]", s.kg, s.reps, s.or_more);
+                        e.sets.iter().map(set).collect::<Vec<_>>().join(",")
+                    };
+                    let [a, b] = &p.exercises;
+                    cases.push(format!(
+                        "{{\"last\":{},\"days\":{days},\"maxes\":{m:?},\"workout\":{:?},\"top\":{},\"names\":[{:?},{:?}],\"sets\":[[{}],[{}]]}}",
+                        last.map_or("null".into(), |l| format!("{l:?}")),
+                        workout.id,
+                        p.top.map_or("null".into(), |t| t.to_string()),
+                        a.name,
+                        b.name,
+                        sets(a),
+                        sets(b),
+                    ));
+                }
+            }
+        }
+        let raise = |w: &Workout| {
+            let up = |r| if w.decides() { w.main.raise(r) } else { 0.0 };
+            format!("{:?}:{:?}", w.id, (0..9).map(up).collect::<Vec<_>>())
+        };
+        let raises: Vec<String> = WORKOUTS.iter().map(raise).collect();
+        let said = format!(
+            "{{\"raises\":{{{}}},\"plans\":[\n{}\n]}}\n",
+            raises.join(","),
+            cases.join(",\n")
+        );
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../sync/test/nsuns.json");
+        if std::env::var_os("NSUNS").is_some() {
+            std::fs::write(file, &said).unwrap();
+        }
+        assert!(
+            std::fs::read_to_string(file).unwrap() == said,
+            "write it anew"
+        );
     }
 
     #[test]
