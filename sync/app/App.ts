@@ -6,6 +6,7 @@ import { live, LookAgain, ReadGym } from "./client.ts"
 import { Draft, SaveDraft } from "./draft.ts"
 import { FoodPage } from "./FoodPage.ts"
 import { GymPage } from "./GymPage.ts"
+import { HealthPage } from "./HealthPage.ts"
 import { AppRoute } from "./routes.ts"
 import { SignInPage } from "./SignInPage.ts"
 
@@ -13,6 +14,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ClickedTryAgain: {}
 })
+
+/** An address that does not exist shows the gym. */
+const pageOf = (route: AppRoute) => route._tag === "NotFound" ? "Gym" : route._tag
+const PAGES = ["Gym", "Food", "Health"] as const
 
 export const AppNoDeps = Html.component({
   name: "App",
@@ -30,22 +35,28 @@ export const AppNoDeps = Html.component({
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route }))
   ],
-  head: ({ model }) => [Head.title(model.route._tag === "Food" ? "Food: Headrise" : "Gym: Headrise")],
+  head: ({ model }) => [Head.title(`${pageOf(model.route)}: Headrise`)],
   update: {
     ChangedRoute: ($, { route }) => $.evolve({ route }),
     ClickedTryAgain: ($) => $.run(LookAgain.make().pipe(Command.asNoop))
   },
-  view: (h, { route }) =>
-    AsyncResult.matchWithError(h.queries.gym, {
+  view: (h, { route }) => {
+    // Midnight, so that the pages change only when the day does.
+    const today = new Date(new Date().toDateString())
+    return AsyncResult.matchWithError(h.queries.gym, {
       onInitial: () => h.main.attr("aria-busy", "true").children(h.p.class("soft").children("Loading…")),
       onSuccess: ({ value }) =>
         h.div(
           h.nav.attr("aria-label", "Pages").children(
-            h.a.attrs({ href: AppRoute.Gym.href(), "aria-current": route._tag === "Food" ? undefined : "page" }).children("Gym"),
-            h.a.attrs({ href: AppRoute.Food.href(), "aria-current": route._tag === "Food" ? "page" : undefined }).children("Food")
+            PAGES.map((page) =>
+              h.a.key(page).attrs({ href: AppRoute[page].href(), "aria-current": pageOf(route) === page ? "page" : undefined })
+                .children(page)
+            )
           ),
           route._tag === "Food"
-            ? FoodPage(h, { key: "food", props: { now: new Date(new Date().toDateString()) } })
+            ? FoodPage(h, { key: "food", props: { now: today } })
+            : route._tag === "Health"
+            ? HealthPage(h, { key: "health", props: { now: today } })
             : GymPage(h, {
               key: "gym",
               props: { gym: value, address: h.props.address, initialDraft: h.props.initialDraft }
@@ -60,6 +71,7 @@ export const AppNoDeps = Html.component({
           ),
       onDefect: () => h.main(h.h1("Something went wrong"), h.p("Load the page again."))
     })
+  }
 })
 
 export const App = AppNoDeps.pipe(Component.provide(live), Component.provide(SaveDraft.layer))

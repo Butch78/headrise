@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync } from "node:fs"
 import { DatabaseSync } from "node:sqlite"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { HealthStore } from "../src/health.ts"
 import { History } from "../src/history.ts"
 import * as Server from "../src/server.ts"
 import { plan, raise, type WorkoutId } from "../src/nsuns.ts"
@@ -29,7 +30,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string) =>
   HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -325,3 +326,34 @@ it.effect("keeps what you ate, and tells devices only how the day went", () =>
     // The gym does not trip over the goal for protein.
     expect((yield* app("GET", "/api/gym")).status).toBe(200)
   }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("h"))))
+
+it.effect("shows the days and workouts from the watch", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    expect((yield* app("GET", "/api/health")).status).toBe(401)
+    expect((yield* app("POST", "/watch", { days: [] })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const day = { day: "2026-12-23", steps: 100, goal: 7500, walks: 0, active: 5, resting: 54, stress: null, battery: 40, charged: 88 }
+    const history = (yield* client("")).history
+    yield* history.watch({ payload: { days: [day] } })
+    yield* history.watch({ payload: { days: [{ ...day, steps: 900 }, { ...day, day: "2026-12-22" }] } })
+    expect((yield* app("GET", "/api/health")).body).toEqual([{ ...day, steps: 900 }, { ...day, day: "2026-12-22" }])
+
+    const desk = yield* Layer.build(device("wrist", 0))
+    yield* Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`INSERT INTO device VALUES ('wrist')`
+      yield* sql`INSERT INTO gym VALUES (${id(1)}, 'wrist', 5, 'plan', 'volume', 0, NULL)`
+      yield* HealthStore.lifted([{ id: 7, at: 90 }])
+      yield* HealthStore.lifted([{ id: 7, at: 100 }])
+      yield* shareGym("")
+    }).pipe(Effect.provideContext(desk))
+    const { sessions, last } = (yield* app("GET", "/api/gym")).body
+    expect(sessions).toEqual([
+      { at: 100, source: "watch", workout: null, reps: null },
+      { at: 5, source: "plan", workout: "volume", reps: 0 }
+    ])
+    // Only what you noted yourself can be taken back or moves the programme on.
+    expect(last).toBe(5)
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("i"))))

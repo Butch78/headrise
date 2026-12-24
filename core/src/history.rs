@@ -308,6 +308,16 @@ impl History {
                 deeds.protein = number(row(1)) == 1;
             },
         )?;
+        // A walk that the watch recorded is often one that the camera noticed too, so they are not added up.
+        self.db.each(
+            "SELECT CAST(julianday(day) + 0.5 AS INTEGER), walks, goal > 0 AND steps >= goal FROM health",
+            &[],
+            |row| {
+                let deeds = deeds.entry(number(row(0))).or_default();
+                deeds.walks = deeds.walks.max(number(row(1)) as u32);
+                deeds.steps = number(row(2)) == 1;
+            },
+        )?;
         let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
         let mut progress = tally.progress(today, &deeds, self.lifted()?);
         progress.game.gym_goal = self.gym_goal()?;
@@ -422,6 +432,15 @@ mod tests {
         assert_eq!(points(&h), before + 10);
         h.db.script("UPDATE food_days SET protein = 100").unwrap();
         assert_eq!(points(&h), before + 40);
+        h.stretch("walk", "walk", None, None).unwrap();
+        let walked = points(&h);
+        h.db.script(
+            "INSERT INTO health (day, steps, goal, walks) VALUES (date('now', 'localtime'), 7999, 8000, 1)",
+        )
+        .unwrap();
+        assert_eq!(points(&h), walked, "the same walk, seen twice");
+        h.db.script("UPDATE health SET steps = 8000").unwrap();
+        assert_eq!(points(&h), walked + 20);
         assert_eq!(
             (p.breaks, p.streak),
             (1, 0),

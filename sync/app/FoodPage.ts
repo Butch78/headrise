@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import { type Food, FOOD_LIMITS, type FoodAction, Portion } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
 import { COMMON } from "./common.ts"
-import { amount, dayName, short } from "./parts.ts"
+import { amount, dayName, short, shown } from "./parts.ts"
 
 /** Grams of protein per kg you weigh. Studies of people who lift found little gain beyond it. */
 const PER_KG = 1.6
@@ -222,7 +222,3 @@ export const FoodPage = Html.component({
     )
   }
 })
-
-/** A date as people say it. At noon, so no time zone moves it. */
-const shown = (day: string) =>
-  new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })

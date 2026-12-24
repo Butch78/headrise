@@ -6,11 +6,12 @@ import { Act, LookAgain, SignIn } from "../app/client.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
 import { goalFor } from "../app/FoodPage.ts"
-import { dayName, daysThisWeek, kg } from "../app/parts.ts"
+import { activeThisWeek, usual } from "../app/HealthPage.ts"
+import { dayName, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import type { Gym } from "../src/api.ts"
-import { outline } from "../src/garmin.ts"
+import { outline, understand } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
 
 const maxes = { bench: 90, squat: 107.5, deadlift: 135, press: 55 }
@@ -95,4 +96,60 @@ it("names Garmin's fields without telling what is in them", () => {
     "[].day: date", "[].steps: number or nothing", "[].vo2Max: empty", "[].name: text", "[].at: date and time",
     "[].*.hr[][]: number or nothing"
   ])
+})
+
+const activity = (id: number, typeKey: string, startTimeLocal: string, duration: number) => ({
+  activityId: id,
+  beginTimestamp: 1000 * id,
+  startTimeLocal,
+  duration,
+  activityType: { typeKey, typeId: 1 },
+  locationName: "Home town",
+  startLatitude: 51.5
+})
+
+it.effect("understands Garmin's days, also when the watch was off", () =>
+  Effect.gen(function*() {
+    const day = "2026-12-23"
+    const { days, workouts } = yield* understand({
+      data: [
+        {
+          calendarDate: day,
+          source: "watch",
+          movement: { steps: { value: 8123, goal: 7500 }, pushes: {} },
+          heartRate: { restingValue: 54 },
+          stress: { avgLevel: 31 },
+          bodyBattery: { latestValue: 40, maxValue: 88 },
+          intensityMinutes: { goal: 150, moderate: 20, vigorous: 10 }
+        },
+        { calendarDate: day, movement: { steps: { value: 12, goal: 7500 } } },
+        { calendarDate: "2026-12-24", movement: { steps: { goal: 7500 } }, heartRate: {}, bodyBattery: {}, stress: { avgLevel: -1 } }
+      ]
+    }, [
+      activity(1, "walking", `${day} 08:00:00`, 1500),
+      activity(2, "casual_walking", `${day} 12:00:00`, 60),
+      activity(3, "strength_training", `${day} 18:00:00`, 3600),
+      activity(4, "strength_training", `${day} 19:30:00`, 20)
+    ])
+    expect(days).toEqual([
+      { day, steps: 8123, goal: 7500, walks: 1, active: 40, resting: 54, stress: 31, battery: 40, charged: 88 },
+      { day: "2026-12-24", steps: null, goal: 7500, walks: 0, active: null, resting: null, stress: null, battery: null, charged: null }
+    ])
+    expect(workouts).toEqual([{ id: 3, at: 3000 }])
+    expect(yield* understand({ data: [] }, null)).toEqual({ days: [], workouts: [] })
+    expect((yield* Effect.flip(understand({ days: [] }, []))).message).toContain("does not know")
+  }))
+
+it("compares with your usual, and counts one session a day", () => {
+  const day = (day: string, resting: number | null, active: number | null) =>
+    ({ day, resting, active, steps: null, goal: null, walks: 0, stress: null, battery: null, charged: null })
+  const days = [day("2026-12-24", 70, 10), day("2026-12-21", 50, 30), day("2026-12-20", 52, 99)]
+  expect(usual(days, "resting")).toBeNull()
+  expect(usual([...days, day("2026-12-19", 54, 0), day("2026-12-18", 50, 0), day("2026-12-17", 54, 0)], "resting")).toBe(52)
+  // 21 December 2026 is a Monday.
+  expect(activeThisWeek(days, new Date(2026, 11, 24))).toBe(40)
+  const at = (hour: number) => new Date(2026, 11, 24, hour).getTime()
+  const session = (source: "plan" | "watch", at: number) => ({ at, source, workout: null, reps: null })
+  const [plan, echo, alone] = [session("plan", at(9)), session("watch", at(8)), session("watch", at(8) - 86_400_000)]
+  expect(withoutEchoes([plan, echo, alone])).toEqual([plan, alone])
 })

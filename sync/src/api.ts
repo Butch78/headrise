@@ -96,6 +96,31 @@ const gym = HttpApiEndpoint.post("gym", "/gym", {
   success: Schema.Struct({ ...GymRecords.fields, food: Schema.optionalKey(Schema.Array(FoodDay)) })
 })
 
+const Count = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 200_000 })))
+
+/** How a day went, by your watch. Nothing about where you were. */
+export const HealthDay = Schema.Struct({
+  day: DayName,
+  steps: Count,
+  /** Steps to aim for. */
+  goal: Count,
+  walks: Schema.Int,
+  /** Minutes, where hard ones count twice. */
+  active: Count,
+  /** Resting heart rate. */
+  resting: Count,
+  stress: Count,
+  battery: Count,
+  /** The most that the battery had that day. */
+  charged: Count
+})
+export type HealthDay = typeof HealthDay.Type
+
+const watch = HttpApiEndpoint.post("watch", "/watch", {
+  payload: Schema.Struct({ days: Schema.Array(HealthDay).check(Schema.isMaxLength(60)) }),
+  success: Schema.Void
+})
+
 /** Opens the app once, within `MINUTES`. */
 export const Code = Schema.Struct({ code: Schema.String })
 export const MINUTES = 10
@@ -103,7 +128,7 @@ const invite = HttpApiEndpoint.post("invite", "/codes", { success: Code })
 const signOutAll = HttpApiEndpoint.post("signOutAll", "/sign-out-all", { success: Schema.Void })
 
 export class HistoryGroup
-  extends HttpApiGroup.make("history").add(send, days, gym, invite, signOutAll).middleware(Authorized)
+  extends HttpApiGroup.make("history").add(send, days, gym, watch, invite, signOutAll).middleware(Authorized)
 {}
 
 /** The browser sends it by itself, and scripts on the page cannot read it. */
@@ -124,7 +149,7 @@ export class DoorGroup extends HttpApiGroup.make("door").add(signIn) {}
 
 export const Session = Schema.Struct({
   at: At,
-  source: Schema.Literals(["plan", "own", "calendar"]),
+  source: Schema.Literals(["plan", "own", "calendar", "watch"]),
   workout: Schema.NullOr(WorkoutId),
   reps: Schema.NullOr(Schema.Int)
 })
@@ -199,7 +224,10 @@ export type FoodAction = typeof FoodAction.Type
 const readFood = HttpApiEndpoint.get("readFood", "/api/food", { query: { day: DayName }, success: Food })
 const eat = HttpApiEndpoint.post("eat", "/api/food", { payload: FoodAction, success: Schema.Void })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, addDevice, signOut).middleware(SignedIn) {}
+/** The last four weeks that the watch knows about, the newest first. */
+const readHealth = HttpApiEndpoint.get("readHealth", "/api/health", { success: Schema.Array(HealthDay) })
+
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

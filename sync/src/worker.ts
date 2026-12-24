@@ -38,7 +38,7 @@ export default Cloudflare.Worker(
     assets: {
       directory: "./dist",
       notFoundHandling: "single-page-application",
-      runWorkerFirst: ["/api/*", "/checks", "/days", "/gym", "/codes", "/sign-out-all"],
+      runWorkerFirst: ["/api/*", "/checks", "/days", "/gym", "/watch", "/codes", "/sign-out-all"],
       headers: [
         "/*",
         "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

@@ -19,6 +19,13 @@ export const daysThisWeek = (sessions: ReadonlyArray<Session>, now: Date): numbe
   return new Set(days).size
 }
 
+/** Leaves out what the watch saw on a day that you noted a session yourself: it is the same one. */
+export const withoutEchoes = (sessions: ReadonlyArray<Session>): ReadonlyArray<Session> => {
+  const day = (at: number) => new Date(at).toDateString()
+  const noted = new Set(sessions.filter(({ source }) => source !== "watch").map(({ at }) => day(at)))
+  return sessions.filter(({ at, source }) => source !== "watch" || !noted.has(day(at)))
+}
+
 /** A number with a button on either side, large enough for a thumb. */
 export const Stepper = <M>(h: Html.H<M>, options: {
   readonly label: string
@@ -73,3 +80,7 @@ export const dayName = (now: Date, ago = 0): string => {
 
 /** One number without needless digits. */
 export const short = (n: number) => String(Math.round(n * 10) / 10)
+
+/** A date as people say it. At noon, so no time zone moves it. */
+export const shown = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })

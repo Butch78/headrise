@@ -6,6 +6,7 @@ import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
 import { digest, Door } from "./door.ts"
 import { FoodStore } from "./food.ts"
 import { GymStore } from "./gym.ts"
+import { HealthStore } from "./health.ts"
 import { Records } from "./records.ts"
 
 /** Compares digests in full, so the time taken says nothing about the token. */
@@ -78,6 +79,8 @@ const history = HttpApiBuilder.group(
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.orDie
         ))
+      .handle("watch", ({ payload }) =>
+        HealthStore.keep(payload.days).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("invite", () => code(sql))
       .handle("signOutAll", () =>
         Door.everyoneLeaves.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
@@ -124,6 +127,7 @@ const app = HttpApiBuilder.group(
         FoodStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("eat", ({ payload }) =>
         FoodStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readHealth", () => HealthStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("addDevice", () => code(sql))
       .handle("signOut", () =>
         Effect.gen(function*() {

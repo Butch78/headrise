@@ -54,8 +54,8 @@ The menu shows how much of today you were upright, the last seven days, and your
 of four a day. A break counts once two stretches are done. Days with less than two hours at the desk do
 not end a streak.
 
-Everything good earns points: time upright, breaks, eye breaks, walks, the gym, noting what you ate and
-reaching your protein goal. Eating less never earns anything. Nothing takes points away, and levels
+Everything good earns points: time upright, breaks, eye breaks, walks, the gym, noting what you ate,
+reaching your protein goal and your steps. Eating less never earns anything. Nothing takes points away, and levels
 never drop. Each day brings one small challenge, a little more than your own usual, and there are ten
 badges.
 
@@ -104,6 +104,10 @@ The monitor itself still has no internet access. Then:
 - `sync/app.sh` opens your gym in the browser and shows a QR code for your phone. There is no password:
   each code works once, within 10 minutes, and a browser stays signed in for 90 days after you last used
   it. `sync/app.sh out` signs out every browser. The app needs a connection to save a session.
+- `sync/garmin.sh` connects a Garmin watch with a personal key that you make in Garmin Connect. Every hour
+  this computer reads the last four weeks and shares each day's steps, recorded walks, active minutes,
+  resting heart rate, stress and Body Battery with your database. A workout with weights counts as a gym
+  session. Where you were, your name and your heart rate through the day are left out.
 - `sync/days.sh` shows the last two weeks from all devices.
 - After an update, run `sync/setup.sh` again to bring the app up to date. Or run `sync/automatic.sh` once: then
   GitHub deploys every pushed change in `sync/` after its tests pass (`.github/workflows/app.yml`). It stores the

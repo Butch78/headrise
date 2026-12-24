@@ -1,12 +1,16 @@
 // headrise-sync push   sends new checks to your Worker
 // headrise-sync days   shows the last two weeks, from all your devices
+// headrise-sync garmin fetches the last weeks from your watch
 // headrise-sync code   prints an address that opens the app in a browser once
 // headrise-sync out    signs out every browser
 import { NodeRuntime } from "@effect/platform-node"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { Config, Console, Effect, Layer } from "effect"
+import { Config, Console, Effect, Layer, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
+import { GARMIN, open, recent } from "./garmin.ts"
+import { HealthStore } from "./health.ts"
 import { History } from "./history.ts"
 import { MINUTES } from "./api.ts"
 import { authorize, client, push, shareGym } from "./sync.ts"
@@ -24,6 +28,21 @@ const sendNew = Effect.gen(function*() {
   yield* Console.log(`Sent ${yield* push(yield* url)} checks.`)
   yield* shareGym(yield* url)
 }).pipe(Effect.provide(History.layer.pipe(Layer.provideMerge(Database))))
+
+const fromWatch = Effect.gen(function*() {
+  const file = yield* Config.String("HEADRISE_GARMIN_KEY").pipe(
+    Config.withDefault(`${homedir()}/.config/headrise/garmin.key`)
+  )
+  const key = Redacted.make(readFileSync(file, "utf8").trim())
+  const read = yield* open(key, yield* Config.String("HEADRISE_GARMIN_URL").pipe(Config.withDefault(GARMIN)))
+  const { days, workouts } = yield* recent(read, new Date())
+  // First here, for the points, so they count even if the Worker cannot be reached.
+  yield* HealthStore.keep(days)
+  yield* HealthStore.lifted(workouts)
+  yield* Console.log(`Your watch knows ${days.length} of the last 28 days.`)
+  yield* (yield* client(yield* url)).history.watch({ payload: { days } })
+  yield* shareGym(yield* url)
+}).pipe(Effect.provide(Database))
 
 // After the #, which browsers keep to themselves, so the code is in nobody's logs.
 const code = Effect.gen(function*() {
@@ -56,12 +75,14 @@ const program = Effect.gen(function*() {
       return yield* sendNew
     case "days":
       return yield* showDays
+    case "garmin":
+      return yield* fromWatch
     case "code":
       return yield* code
     case "out":
       return yield* out
     default:
-      yield* Console.error("Say push, days, code or out.")
+      yield* Console.error("Say push, days, garmin, code or out.")
       process.exitCode = 2
   }
 })

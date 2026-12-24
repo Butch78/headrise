@@ -5,7 +5,7 @@ import { type Action, Gym, MINUTES, Raise } from "../src/api.ts"
 import { LIFT_NAMES, LIFTS, Maxes } from "../src/nsuns.ts"
 import { Act, AddDevice, LookAgain, SignOut } from "./client.ts"
 import { Draft } from "./draft.ts"
-import { daysThisWeek, Stepper, WORKOUT_NAMES } from "./parts.ts"
+import { daysThisWeek, Stepper, withoutEchoes, WORKOUT_NAMES } from "./parts.ts"
 import { Weights, WeightsEvents } from "./Weights.ts"
 import { Workout, WorkoutEvents } from "./Workout.ts"
 
@@ -53,6 +53,8 @@ const FIRST: Maxes = { bench: 60, squat: 80, deadlift: 100, press: 40 }
 
 const day = (at: number) =>
   new Date(at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+
+const FROM = { plan: "Your own session", own: "Your own session", calendar: "From your calendar", watch: "From your watch" }
 
 export const GymPage = Html.component({
   name: "GymPage",
@@ -148,12 +150,12 @@ export const GymPage = Html.component({
       gym.sessions.length > 0 && h.section(
         h.h2("Last sessions"),
         h.ul.class("sessions").children(
-          gym.sessions.slice(0, 8).map((s) =>
+          withoutEchoes(gym.sessions).slice(0, 8).map((s) =>
             h.li.key(`${s.at}-${s.source}`).children(
               h.span(day(s.at)),
               h.span(
                 s.workout === null
-                  ? s.source === "calendar" ? "From your calendar" : "Your own session"
+                  ? FROM[s.source]
                   : WORKOUT_NAMES[s.workout] + (s.workout === "volume" ? "" : `, ${s.reps} in the top set`)
               )
             )

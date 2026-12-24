@@ -53,7 +53,9 @@ export const read: Effect.Effect<Gym, unknown, SqlClient.SqlClient> = Effect.gen
   return {
     programme: yield* programme,
     goal: (yield* setting("gym_goal")) ?? GOAL,
-    sessions: yield* sql<Session>`SELECT at, source, workout, reps FROM gym ORDER BY at DESC LIMIT ${SHOWN}`,
+    sessions: yield* sql<Session>`
+      SELECT at, iif(event LIKE 'garmin:%', 'watch', source) AS source, workout, reps FROM gym ORDER BY at DESC LIMIT ${SHOWN}
+    `,
     last: yield* lastByHand
   }
 })

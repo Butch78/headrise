@@ -1,6 +1,7 @@
 // Reads your own data from Garmin, with the personal key that you made in Garmin Connect.
-import { Data, Effect, Redacted } from "effect"
+import { Data, Effect, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import type { HealthDay } from "./api.ts"
 
 export const GARMIN = "https://personal.connectapi.garmin.com"
 
@@ -14,6 +15,8 @@ export class GarminError extends Data.TaggedError("GarminError")<{ readonly stat
       ? "Garmin does not accept the key. It may have expired or been deleted"
       : status === 429
       ? "Garmin asks to slow down. Try again in an hour"
+      : status === 200
+      ? "Garmin answered in a way that this version does not know"
       : "Garmin could not answer"
     return `${about} (${status}, ${path}).`
   }
@@ -55,6 +58,82 @@ export const open = Effect.fnUntraced(function*(key: Redacted.Redacted, base: st
       catch: () => new GarminError({ status: 200, path: path.split("?")[0]! })
     })
   })
+})
+
+/** The date where you are, some days before another. */
+export const dayBefore = (now: Date, ago: number) => {
+  const then = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago)
+  const two = (n: number) => String(n).padStart(2, "0")
+  return `${then.getFullYear()}-${two(then.getMonth() + 1)}-${two(then.getDate())}`
+}
+
+// Anything can be missing: a watch that was off, or one that does not measure it.
+const Maybe = Schema.optionalKey(Schema.NullOr(Schema.Number))
+const part = <F extends Schema.Struct.Fields>(fields: F) => Schema.optionalKey(Schema.NullOr(Schema.Struct(fields)))
+
+const Days = Schema.Struct({
+  data: Schema.Array(Schema.Struct({
+    calendarDate: Schema.String,
+    movement: part({ steps: part({ value: Maybe, goal: Maybe }) }),
+    heartRate: part({ restingValue: Maybe }),
+    stress: part({ avgLevel: Maybe }),
+    bodyBattery: part({ latestValue: Maybe, maxValue: Maybe }),
+    intensityMinutes: part({ moderate: Maybe, vigorous: Maybe })
+  }))
+})
+
+const Activities = Schema.Array(Schema.Struct({
+  activityId: Schema.Number,
+  beginTimestamp: Schema.Number,
+  startTimeLocal: Schema.String,
+  duration: Maybe,
+  activityType: Schema.Struct({ typeKey: Schema.String })
+}))
+
+/** Below zero is how Garmin says that it does not know. */
+const whole = (n: number | null | undefined) => typeof n === "number" && n >= 0 ? Math.round(n) : null
+
+/** Shorter ones are mostly a button pressed by accident. */
+const [WALK, WORKOUT] = [5 * 60, 10 * 60]
+
+/** Turns Garmin's answers into days and workouts, leaving out names, places and everything else. */
+export const understand = Effect.fnUntraced(function*(days: unknown, activities: unknown) {
+  const { data } = yield* Schema.decodeUnknownEffect(Days)(days)
+  const recorded = yield* Schema.decodeUnknownEffect(Activities)(activities ?? [])
+  const long = (seconds: number, kind: RegExp) =>
+    recorded.filter((a) => kind.test(a.activityType.typeKey) && (a.duration ?? 0) >= seconds)
+  const walks = long(WALK, /walk|hiking/)
+  const known = new Map<string, HealthDay>()
+  for (const { calendarDate: day, movement, heartRate, stress, bodyBattery, intensityMinutes } of data) {
+    const steps = whole(movement?.steps?.value)
+    // More than one source can know a day. The one with most steps was on your wrist.
+    if ((known.get(day)?.steps ?? -1) > (steps ?? -1)) continue
+    const [moderate, vigorous] = [whole(intensityMinutes?.moderate), whole(intensityMinutes?.vigorous)]
+    known.set(day, {
+      day,
+      steps,
+      goal: whole(movement?.steps?.goal),
+      walks: walks.filter((a) => a.startTimeLocal.startsWith(day)).length,
+      active: moderate === null && vigorous === null ? null : (moderate ?? 0) + 2 * (vigorous ?? 0),
+      resting: whole(heartRate?.restingValue),
+      stress: whole(stress?.avgLevel),
+      battery: whole(bodyBattery?.latestValue),
+      charged: whole(bodyBattery?.maxValue)
+    })
+  }
+  return {
+    days: [...known.values()],
+    workouts: long(WORKOUT, /strength/).map((a) => ({ id: a.activityId, at: Math.round(a.beginTimestamp) }))
+  }
+}, Effect.catchTag("SchemaError", () => Effect.fail(new GarminError({ status: 200, path: "days" }))))
+
+/** The last four weeks. */
+export const recent = Effect.fnUntraced(function*(read: (path: string) => Effect.Effect<unknown, GarminError>, now: Date) {
+  const [from, to] = [dayBefore(now, 27), dayBefore(now, 0)]
+  return yield* understand(
+    yield* read(`/usersummary-service/v2/dailysummaries?startDate=${from}&endDate=${to}`),
+    yield* read(`/activitylist-service/activities/search/activities?start=0&limit=100&startDate=${from}&endDate=${to}`)
+  )
 })
 
 /** The names and kinds of the fields in some data, without what is in them. */

@@ -15,6 +15,8 @@ pub struct Deeds {
     /// Noted what you ate, and reached your protein goal. How little you ate never counts.
     pub food: bool,
     pub protein: bool,
+    /// Reached the steps to aim for, by your watch.
+    pub steps: bool,
 }
 
 const MINUTE: i64 = 60_000;
@@ -26,6 +28,7 @@ const WALK: u32 = 15;
 const GYM: u32 = 100;
 const FOOD: u32 = 10;
 const PROTEIN: u32 = 30;
+const STEPS: u32 = 20;
 const CHALLENGE: u32 = 50;
 /// The second level takes this many points, the third twice as many again, and so on.
 const LEVEL: u32 = 250;
@@ -141,6 +144,7 @@ pub fn play(
             + u32::from(done.gym) * GYM
             + u32::from(done.food) * FOOD
             + u32::from(done.protein) * PROTEIN
+            + u32::from(done.steps) * STEPS
             + u32::from(challenge(n, &day).done()) * CHALLENGE;
         sum.breaks += done.breaks;
         sum.eyes += done.eyes;

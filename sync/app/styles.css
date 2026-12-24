@@ -105,3 +105,8 @@ progress.full::-moz-progress-bar { background: var(--ink); }
 form.inline { grid-template-columns: 1fr auto; align-items: end; }
 /* The router tells screen readers which page this is. Its own inline style is blocked by our policy. */
 body > [aria-live] { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.facts { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.5rem; }
+.facts li { display: grid; gap: 0.1rem; align-content: start; padding: 0.8rem 1rem; border-radius: 12px; background: var(--card); }
+.facts strong { font-size: 1.7rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.facts:empty { display: none; }

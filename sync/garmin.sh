@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# Connects your own Garmin data. Off until you run this. "./garmin.sh remove" deletes the key here.
+# Reads your own Garmin data every hour: steps, walks, workouts, heart rate, stress and Body Battery.
+# Off until you run this. "./garmin.sh key" replaces the key, "./garmin.sh remove" stops it.
 # "./garmin.sh look" shows which fields your watch fills in: their names, never what is in them.
 set -euo pipefail
 cd "$(dirname "$0")"
 store="$HOME/.config/headrise/garmin.key"
+units="$HOME/.config/systemd/user"
 
 if [ "${1:-}" = remove ]; then
-  rm -f "$store"
-  echo "The key is deleted here. Delete it in Garmin Connect too, under Personal API Key."
+  systemctl --user disable --now headrise-garmin.timer || true
+  rm -f "$units"/headrise-garmin.{service,timer} "$store"
+  systemctl --user daemon-reload
+  echo "Your watch is no longer read, and the key is deleted here. Days it found stay. Delete the key in"
+  echo "Garmin Connect too, under Personal API Key."
   exit 0
 fi
 
@@ -19,6 +24,7 @@ if [ "${1:-}" = look ]; then
   exec "$node" src/look.ts "$store"
 fi
 
+ask() {
 cat <<'TEXT'
 Create a key at https://connect.garmin.com/app/settings/personalApiToken and choose how long it
 lasts. Garmin shows it only once. It can read your Garmin data, so it is stored in a file that only
@@ -49,4 +55,40 @@ while true; do
   echo
 done
 mv "$new" "$store"
-echo "Done. Garmin accepts the key."
+trap - EXIT
+}
+
+if [ "${1:-}" = key ] || [ ! -f "$store" ]; then ask; else echo "Using the key that is stored here."; fi
+
+mkdir -p "$units"
+cat > "$units/headrise-garmin.service" <<UNIT
+[Unit]
+Description=Read your days and workouts from Garmin
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/headrise/sync.env
+ExecStart="$node" "$PWD/src/main.ts" garmin
+UNIT
+cat > "$units/headrise-garmin.timer" <<UNIT
+[Unit]
+Description=Read your days and workouts from Garmin every hour
+
+[Timer]
+OnActiveSec=1h
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable headrise-garmin.timer
+systemctl --user restart headrise-garmin.timer
+worked=yes
+systemctl --user start headrise-garmin.service || worked=no
+journalctl --user -u headrise-garmin -n 12 --no-pager -o cat | grep -v '^headrise-garmin\|^Starting\|^Finished' || true
+if [ "$worked" = no ]; then
+  echo "That did not work yet. It tries again every hour. If the app is not up to date, push or run setup.sh."
+  exit 1
+fi
+echo "Done. Your watch is read every hour. See it in the app under Health."

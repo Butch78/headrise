@@ -3,13 +3,8 @@ import { NodeRuntime } from "@effect/platform-node"
 import { Console, Effect, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { readFileSync } from "node:fs"
-import { GARMIN, open, outline } from "./garmin.ts"
+import { dayBefore as day, GARMIN, open, outline } from "./garmin.ts"
 
-const day = (now: Date, ago: number) => {
-  const then = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago)
-  const two = (n: number) => String(n).padStart(2, "0")
-  return `${then.getFullYear()}-${two(then.getMonth() + 1)}-${two(then.getDate())}`
-}
 const ACTIVITIES = "/activitylist-service/activities/search/activities?start=0&limit=20"
 
 /** The four weeks up to a day. */

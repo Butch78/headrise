@@ -25,6 +25,14 @@ export class ReadFood extends UiHttpApi.QueryService<ReadFood>()("app/ReadFood",
   staleTime: "10 seconds"
 }) {}
 
+export class ReadHealth extends UiHttpApi.QueryService<ReadHealth>()("app/ReadHealth", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readHealth",
+  staleTime: "1 minute"
+}) {}
+
 export class Eat extends UiHttpApi.CommandService<Eat>()("app/Eat", {
   api: BrowserApi,
   client: Client,
@@ -38,7 +46,7 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   client: Client,
   group: "door",
   endpoint: "signIn",
-  invalidates: () => [ReadGym, ReadFood]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth]
 }) {}
 
 export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", {
@@ -46,7 +54,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
   client: Client,
   group: "app",
   endpoint: "signOut",
-  invalidates: () => [ReadGym, ReadFood]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth]
 }) {}
 
 export class Act extends UiHttpApi.CommandService<Act>()("app/Act", {
@@ -74,7 +82,7 @@ export class NewId extends Command.Service<NewId>()("app/NewId", {
 /** Looks again, after an answer that shows this page is behind. */
 export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
   success: Schema.Void,
-  invalidates: () => [ReadGym, ReadFood]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
 }
@@ -82,6 +90,7 @@ export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
 export const live = Layer.mergeAll(
   ReadGym.layer,
   ReadFood.layer,
+  ReadHealth.layer,
   Eat.layer,
   NewId.layer,
   SignIn.layer,

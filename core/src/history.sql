@@ -48,3 +48,15 @@ CREATE TABLE IF NOT EXISTS undone (at INTEGER PRIMARY KEY);
 -- How each day of eating went, from the app in the browser: grams of protein, and the goal if there was
 -- one. What you ate is not here.
 CREATE TABLE IF NOT EXISTS food_days (day TEXT PRIMARY KEY, protein REAL NOT NULL, goal INTEGER);
+-- How your days went, from your watch, if you connected it.
+CREATE TABLE IF NOT EXISTS health (
+  day TEXT PRIMARY KEY,
+  steps INTEGER,
+  goal INTEGER,                 -- steps to aim for
+  walks INTEGER NOT NULL,       -- walks and hikes that you recorded
+  active INTEGER,               -- minutes, where hard ones count twice
+  resting INTEGER,              -- beats a minute
+  stress INTEGER,               -- 0 to 100, the average
+  battery INTEGER,              -- Garmin's Body Battery, 0 to 100: the latest, and the most that day
+  charged INTEGER
+);
