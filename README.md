@@ -54,9 +54,10 @@ The menu shows how much of today you were upright, the last seven days, and your
 of four a day. A break counts once two stretches are done. Days with less than two hours at the desk do
 not end a streak.
 
-Everything good earns points: time upright, breaks, eye breaks, walks and the gym. Nothing takes points
-away, and levels never drop. Each day brings one small challenge, a little more than your own usual, and
-there are ten badges.
+Everything good earns points: time upright, breaks, eye breaks, walks, the gym, noting what you ate and
+reaching your protein goal. Eating less never earns anything. Nothing takes points away, and levels
+never drop. Each day brings one small challenge, a little more than your own usual, and there are ten
+badges.
 
 For the Claude Code part, run `./claude-hooks.sh`: it shows what it adds to
 `~/.claude/settings.json` and asks first.
@@ -95,6 +96,8 @@ your own Cloudflare account. Every 15 minutes a separate program shares two thin
 - your checks: the time, device name, verdict and reason. The measurements and your saved posture stay
   on the device, since they only fit its camera.
 - your gym sessions, training maxes and goal, in both directions.
+- how much protein you ate each day, and the goal, so the desktop can count the points. What you ate
+  and your weight are only in your database in Cloudflare, not on the other devices.
 
 The monitor itself still has no internet access. Then:
 

@@ -17,12 +17,28 @@ export class ReadGym extends UiHttpApi.QueryService<ReadGym>()("app/ReadGym", {
   staleTime: "10 seconds"
 }) {}
 
+export class ReadFood extends UiHttpApi.QueryService<ReadFood>()("app/ReadFood", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readFood",
+  staleTime: "10 seconds"
+}) {}
+
+export class Eat extends UiHttpApi.CommandService<Eat>()("app/Eat", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "eat",
+  invalidates: () => [ReadFood]
+}) {}
+
 export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   api: BrowserApi,
   client: Client,
   group: "door",
   endpoint: "signIn",
-  invalidates: () => [ReadGym]
+  invalidates: () => [ReadGym, ReadFood]
 }) {}
 
 export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", {
@@ -30,7 +46,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
   client: Client,
   group: "app",
   endpoint: "signOut",
-  invalidates: () => [ReadGym]
+  invalidates: () => [ReadGym, ReadFood]
 }) {}
 
 export class Act extends UiHttpApi.CommandService<Act>()("app/Act", {
@@ -48,16 +64,26 @@ export class AddDevice extends UiHttpApi.CommandService<AddDevice>()("app/AddDev
   endpoint: "addDevice"
 }) {}
 
+/** An id for something new. */
+export class NewId extends Command.Service<NewId>()("app/NewId", {
+  success: Schema.String
+}) {
+  static readonly layer = this.toLayer(Effect.succeed(() => Effect.sync(() => crypto.randomUUID().replaceAll("-", ""))))
+}
+
 /** Looks again, after an answer that shows this page is behind. */
 export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
   success: Schema.Void,
-  invalidates: () => [ReadGym]
+  invalidates: () => [ReadGym, ReadFood]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
 }
 
 export const live = Layer.mergeAll(
   ReadGym.layer,
+  ReadFood.layer,
+  Eat.layer,
+  NewId.layer,
   SignIn.layer,
   SignOut.layer,
   Act.layer,

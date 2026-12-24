@@ -1,0 +1,228 @@
+import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { type Food, FOOD_LIMITS, type FoodAction, Portion } from "../src/api.ts"
+import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
+import { COMMON } from "./common.ts"
+import { amount, dayName, short } from "./parts.ts"
+
+/** Grams of protein per kg you weigh. Studies of people who lift found little gain beyond it. */
+const PER_KG = 1.6
+const [LEAST, MOST] = FOOD_LIMITS.goal
+
+/** A goal that fits a weight, in steps of five grams. */
+export const goalFor = (kg: number) => Math.min(Math.max(Math.round(kg * PER_KG / 5) * 5, LEAST), MOST)
+
+const Field = Schema.Literals(["name", "protein", "kcal", "weight", "goal"])
+
+export const FoodMessage = UiSchema.TaggedEnum({
+  Typed: { field: Field, value: Schema.String },
+  SubmittedFood: {},
+  ChosePortion: { portion: Portion },
+  GotId: { id: Schema.String, day: Schema.String, portion: Portion },
+  ClickedRemove: { id: Schema.String },
+  SubmittedGoal: {},
+  ChoseGoal: { grams: Schema.Int },
+  SubmittedWeight: {},
+  MovedDay: { ago: Schema.Int },
+  Saved: { said: Schema.String },
+  Failed: { behind: Schema.Boolean }
+})
+
+const save = (action: FoodAction, said: string) =>
+  Eat.make({ payload: action }).pipe(Command.match({
+    onSuccess: () => FoodMessage.Saved({ said }),
+    onFailure: (error) => FoodMessage.Failed({ behind: error._tag === "Unauthorized" })
+  }))
+
+const EMPTY = { name: "", protein: "", kcal: "" }
+
+/** What is typed as a portion, or null while something is missing or odd. */
+const typedPortion = (model: { readonly name: string; readonly protein: string; readonly kcal: string }): Portion | null => {
+  const protein = amount(model.protein, 0, FOOD_LIMITS.protein)
+  const kcal = model.kcal.trim() === "" ? null : amount(model.kcal, 0, FOOD_LIMITS.kcal)
+  const name = model.name.trim()
+  return name === "" || protein === null || (kcal === null && model.kcal.trim() !== "") ? null : { name, protein, kcal }
+}
+
+const about = ({ protein, kcal }: Portion) => `${short(protein)} g protein${kcal === null ? "" : `, ${short(kcal)} kcal`}`
+
+export const FoodPage = Html.component({
+  name: "FoodPage",
+  props: Schema.Struct({ now: Schema.Date }),
+  model: Schema.Struct({
+    /** How many days before today this shows. */
+    ago: Schema.Int,
+    name: Schema.String,
+    protein: Schema.String,
+    kcal: Schema.String,
+    weight: Schema.String,
+    goal: Schema.String,
+    said: Schema.NullOr(Schema.String),
+    trouble: Schema.NullOr(Schema.String)
+  }),
+  message: FoodMessage,
+  queries: {
+    food: {
+      query: ReadFood,
+      args: ({ props, model }) => ({ query: { day: dayName(props.now, model.ago) } }),
+      // Yesterday's food under today's date would mislead.
+      dropPrevious: true
+    }
+  }
+}).make({
+  init: () => ({ ago: 0, ...EMPTY, weight: "", goal: "", said: null, trouble: null }),
+  update: ($, message) => {
+    const day = dayName($.props.now, $.model.ago)
+    const quiet = $.evolve({ said: null, trouble: null })
+    const add = (portion: Portion) =>
+      quiet.run(NewId.make().pipe(Command.map((id) => FoodMessage.GotId({ id, day, portion }))))
+    const aim = (grams: number) => quiet.run(save({ _tag: "SetGoal", day, grams }, "Goal saved."))
+    return FoodMessage.match(message, {
+      Typed: ({ field, value }) => $.evolve({ [field]: value }),
+      SubmittedFood: () => {
+        const portion = typedPortion($.model)
+        return portion === null ? $.model : add(portion)
+      },
+      ChosePortion: ({ portion }) => add(portion),
+      GotId: ({ id, day, portion }) => $.run(save({ _tag: "Eat", id, day, portion }, `${portion.name} added.`)),
+      ClickedRemove: ({ id }) => quiet.run(save({ _tag: "Remove", id }, "Removed.")),
+      SubmittedGoal: () => {
+        const grams = amount($.model.goal, LEAST, MOST)
+        return grams === null ? $.model : aim(Math.round(grams))
+      },
+      ChoseGoal: ({ grams }) => aim(grams),
+      SubmittedWeight: () => {
+        const kg = amount($.model.weight, ...FOOD_LIMITS.kg)
+        return kg === null ? $.model : quiet.run(save({ _tag: "Weigh", day, kg }, "Weight saved."))
+      },
+      MovedDay: ({ ago }) => $.evolve({ ago: Math.max(ago, 0), said: null, trouble: null }),
+      Saved: ({ said }) => {
+        const typed = typedPortion($.model)
+        // Only what was just saved is cleared, not what you typed in the meantime.
+        const mine = typed !== null && said === `${typed.name} added.`
+        return $.evolve({ said, ...(mine ? EMPTY : {}), ...(said === "Weight saved." ? { weight: "" } : {}),
+          ...(said === "Goal saved." ? { goal: "" } : {})
+        })
+      },
+      Failed: ({ behind }) => {
+        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
+        return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
+      }
+    })
+  },
+  view: (h, model) => {
+    const busy = h.isRunning(Eat) || h.isRunning(NewId)
+    const { ago } = model
+    const input = (field: typeof Field.Type, label: string, extra: { readonly inputmode: "text" | "decimal" }) =>
+      h.label.class("field").children(
+        h.span(label),
+        h.input.attrs({ ...extra, autocomplete: "off" }).value(model[field])
+          .on("input", ({ value }) => FoodMessage.Typed({ field, value }))
+      )
+    const portions = (list: ReadonlyArray<Portion>) =>
+      h.ul.class("portions").children(
+        list.map((portion) =>
+          h.li.key(portion.name).children(
+            h.button.attrs({ type: "button", "aria-label": `Add ${portion.name}` }).disabled(busy)
+              .on("click", FoodMessage.ChosePortion({ portion }))
+              .children(h.strong(portion.name), h.span(about(portion)))
+          )
+        )
+      )
+
+    const page = ({ eaten, goal, usual, weights }: Food) => {
+      const protein = eaten.reduce((sum, food) => sum + food.protein, 0)
+      const counted = eaten.filter((food) => food.kcal !== null)
+      const kcal = counted.reduce((sum, food) => sum + (food.kcal ?? 0), 0)
+      const newest = weights[0]
+      return [
+        h.section(
+          h.p.class("total").children(
+            h.strong(`${short(protein)} g`),
+            goal === null ? " protein" : ` of ${goal} g protein`
+          ),
+          goal !== null &&
+            h.progress.class(protein >= goal && "full").attrs({ max: String(goal), value: String(Math.min(protein, goal)), "aria-label": "Protein" }),
+          goal !== null && protein >= goal && h.p.class("soft").children("You reached your goal."),
+          counted.length > 0 && h.p.class("soft").children(
+            `${Math.round(kcal)} kcal${counted.length < eaten.length ? ", without the food that has none noted" : ""}`
+          ),
+          eaten.length > 0 && h.ul.class("sessions eaten").children(
+            eaten.map((food) =>
+              h.li.key(food.id).children(
+                h.span(food.name),
+                h.span(about(food)),
+                h.button.attrs({ type: "button", "aria-label": `Remove ${food.name}` }).disabled(busy)
+                  .on("click", FoodMessage.ClickedRemove({ id: food.id })).children("×")
+              )
+            )
+          )
+        ),
+        h.section(
+          h.h2("Add food"),
+          usual.length > 0 && portions(usual),
+          h.form.attr("novalidate", "").on("submit", FoodMessage.SubmittedFood()).children(
+            input("name", "What", { inputmode: "text" }),
+            h.div.class("choices").children(
+              input("protein", "Protein, g", { inputmode: "decimal" }),
+              input("kcal", "kcal, if you like", { inputmode: "decimal" })
+            ),
+            h.button.class("main").attr("type", "submit").disabled(busy || typedPortion(model) === null).children("Add")
+          )
+        ),
+        h.details.attr("open", usual.length < 4 ? "" : undefined).children(
+          h.summary("Common food"),
+          h.p.class("soft").children("Usual amounts for one portion. The label on the pack knows better."),
+          portions(COMMON)
+        ),
+        h.details.attr("open", goal === null ? "" : undefined).children(
+          h.summary("Weight and protein goal"),
+          h.form.class("inline").attr("novalidate", "").on("submit", FoodMessage.SubmittedWeight()).children(
+            input("weight", "Your weight, kg", { inputmode: "decimal" }),
+            h.button.attr("type", "submit").disabled(busy || amount(model.weight, ...FOOD_LIMITS.kg) === null).children("Save")
+          ),
+          weights.length > 0 && h.ul.class("sessions").children(
+            weights.map(({ day, kg }) => h.li.key(day).children(h.span(shown(day)), h.span(`${short(kg)} kg`)))
+          ),
+          // A day that is over keeps the goal it had.
+          ago === 0 && h.form.class("inline").attr("novalidate", "").on("submit", FoodMessage.SubmittedGoal()).children(
+            input("goal", goal === null ? "Protein a day, g" : `Protein a day, g (now ${goal})`, { inputmode: "decimal" }),
+            h.button.attr("type", "submit").disabled(busy || amount(model.goal, LEAST, MOST) === null).children("Save")
+          ),
+          ago === 0 && newest !== undefined && goal !== goalFor(newest.kg) &&
+            h.button.attr("type", "button").disabled(busy)
+              .on("click", FoodMessage.ChoseGoal({ grams: goalFor(newest.kg) }))
+              .children(`Use ${goalFor(newest.kg)} g, for your weight`),
+          h.p.class("soft").children(
+            "For people who lift, ",
+            h.a.attrs({ href: "https://doi.org/10.1136/bjsports-2017-097608", rel: "noreferrer" }).children("a review of 49 studies"),
+            " found little extra gain above 1.6 g for each kg you weigh. With kidney disease, ask your doctor first."
+          )
+        )
+      ]
+    }
+
+    return h.main(
+      h.header(
+        h.h1(ago === 0 ? "Today" : ago === 1 ? "Yesterday" : shown(dayName(h.props.now, ago))),
+        h.div.class("days").children(
+          h.button.attr("type", "button").on("click", FoodMessage.MovedDay({ ago: ago + 1 })).children("Day before"),
+          ago > 0 && h.button.attr("type", "button").on("click", FoodMessage.MovedDay({ ago: ago - 1 })).children("Day after")
+        )
+      ),
+      h.div.class("news").attr("role", "status").children(model.said !== null && h.p(model.said)),
+      model.trouble !== null && h.p.class("trouble").attr("role", "alert").children(model.trouble),
+      AsyncResult.match(h.queries.food, {
+        onInitial: () => h.p.class("soft").children("Loading…"),
+        onFailure: () => h.p.class("trouble").attr("role", "alert").children("There is no connection. Load the page again."),
+        onSuccess: ({ value }) => h.div.class("page").children(page(value))
+      })
+    )
+  }
+})
+
+/** A date as people say it. At noon, so no time zone moves it. */
+const shown = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })

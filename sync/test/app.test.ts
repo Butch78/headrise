@@ -5,7 +5,8 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Act, LookAgain, SignIn } from "../app/client.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
-import { daysThisWeek, kg } from "../app/parts.ts"
+import { goalFor } from "../app/FoodPage.ts"
+import { dayName, daysThisWeek, kg } from "../app/parts.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import type { Gym } from "../src/api.ts"
@@ -76,4 +77,10 @@ it("counts days from Monday", () => {
 
 it("reads weights the way people type them", () => {
   expect([" 82,5", "82.5", "19", "", "ten", "501"].map(kg)).toEqual([82.5, 82.5, null, null, null, null])
+})
+
+it("names the day where you are, and picks a goal for your weight", () => {
+  expect(dayName(new Date(2027, 0, 1, 0, 5))).toBe("2027-01-01")
+  expect(dayName(new Date(2027, 0, 1, 23, 55), 1)).toBe("2026-12-31")
+  expect([80, 82.4, 40, 250].map(goalFor)).toEqual([130, 130, 65, 300])
 })

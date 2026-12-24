@@ -82,8 +82,19 @@ export const GymRecords = Schema.Struct({
 })
 export type GymRecords = typeof GymRecords.Type
 
+/** The date where you are, such as 2026-12-24. */
+export const DayName = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/))
+
+/** How a day of eating went. All that devices learn: what you ate stays in the database. */
+export const FoodDay = Schema.Struct({ day: DayName, protein: Schema.Number, goal: Schema.NullOr(Schema.Int) })
+export type FoodDay = typeof FoodDay.Type
+
 /** A device sends its records, and gets back everybody's. */
-const gym = HttpApiEndpoint.post("gym", "/gym", { payload: GymRecords, success: GymRecords })
+const gym = HttpApiEndpoint.post("gym", "/gym", {
+  payload: GymRecords,
+  // Optional, because devices and the Worker are not brought up to date at the same moment.
+  success: Schema.Struct({ ...GymRecords.fields, food: Schema.optionalKey(Schema.Array(FoodDay)) })
+})
 
 /** Opens the app once, within `MINUTES`. */
 export const Code = Schema.Struct({ code: Schema.String })
@@ -150,7 +161,45 @@ const act = HttpApiEndpoint.post("act", "/api/gym", { payload: Action, success: 
 const addDevice = HttpApiEndpoint.post("addDevice", "/api/codes", { success: Code })
 const signOut = HttpApiEndpoint.post("signOut", "/api/sign-out", { success: Schema.Void })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, addDevice, signOut).middleware(SignedIn) {}
+export const FOOD_LIMITS = { protein: 300, kcal: 5000, goal: [30, 300], kg: [30, 350] } as const
+const Name = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80))
+const Protein = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: FOOD_LIMITS.protein }))
+const Kcal = Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: FOOD_LIMITS.kcal })))
+
+/** Something to eat, with what one portion of it has. */
+export const Portion = Schema.Struct({ name: Name, protein: Protein, kcal: Kcal })
+export type Portion = typeof Portion.Type
+
+export const Food = Schema.Struct({
+  eaten: Schema.Array(Schema.Struct({ id: Schema.String, ...Portion.fields })),
+  /** Grams of protein to aim for on this day. */
+  goal: Schema.NullOr(Schema.Int),
+  /** What you eat most, to note again with one tap. */
+  usual: Schema.Array(Portion),
+  /** The newest first. */
+  weights: Schema.Array(Schema.Struct({ day: DayName, kg: Schema.Number }))
+})
+export type Food = typeof Food.Type
+
+export const FoodAction = Schema.TaggedUnion({
+  /** The browser picks the id, so sending it twice notes it once. */
+  Eat: { id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/)), day: DayName, portion: Portion },
+  Remove: { id: Schema.String.check(Schema.isMaxLength(40)) },
+  SetGoal: {
+    day: DayName,
+    grams: Schema.Int.check(Schema.isBetween({ minimum: FOOD_LIMITS.goal[0], maximum: FOOD_LIMITS.goal[1] }))
+  },
+  Weigh: {
+    day: DayName,
+    kg: Schema.Number.check(Schema.isBetween({ minimum: FOOD_LIMITS.kg[0], maximum: FOOD_LIMITS.kg[1] }))
+  }
+})
+export type FoodAction = typeof FoodAction.Type
+
+const readFood = HttpApiEndpoint.get("readFood", "/api/food", { query: { day: DayName }, success: Food })
+const eat = HttpApiEndpoint.post("eat", "/api/food", { payload: FoodAction, success: Schema.Void })
+
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

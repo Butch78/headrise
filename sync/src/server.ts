@@ -4,6 +4,7 @@ import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
 import { digest, Door } from "./door.ts"
+import { FoodStore } from "./food.ts"
 import { GymStore } from "./gym.ts"
 import { Records } from "./records.ts"
 
@@ -72,7 +73,8 @@ const history = HttpApiBuilder.group(
       .handle("gym", ({ payload }) =>
         Records.merge(payload).pipe(
           Effect.andThen(Records.move(payload)),
-          Effect.andThen(Records.all),
+          Effect.andThen(Effect.all([Records.all, FoodStore.days])),
+          Effect.map(([records, food]) => ({ ...records, food })),
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.orDie
         ))
@@ -118,6 +120,10 @@ const app = HttpApiBuilder.group(
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.catchTag("SqlError", Effect.die)
         ))
+      .handle("readFood", ({ query }) =>
+        FoodStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("eat", ({ payload }) =>
+        FoodStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("addDevice", () => code(sql))
       .handle("signOut", () =>
         Effect.gen(function*() {

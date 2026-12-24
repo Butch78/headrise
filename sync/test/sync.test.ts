@@ -29,7 +29,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string) =>
   HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -279,3 +279,49 @@ it.effect("begins the programme in the browser", () =>
     expect(programme.maxes).toEqual({ bench: 90, squat: 107.5, deadlift: 135, press: 55 })
     expect(programme.next.workout).toBe("volume")
   }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("g"))))
+
+it.effect("keeps what you ate, and tells devices only how the day went", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    const [day, before] = ["2026-12-23", "2026-12-22"]
+    expect((yield* app("GET", `/api/food?day=${day}`)).status).toBe(401)
+    expect((yield* app("POST", "/api/food", { _tag: "Remove", id: id(1) })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const act = (body: unknown) => app("POST", "/api/food", body).pipe(Effect.map((r) => r.status))
+    const read = (day: string) => app("GET", `/api/food?day=${day}`).pipe(Effect.map((r) => r.body))
+    const egg = { name: "Egg", protein: 6, kcal: 70 }
+    expect(yield* read(day)).toEqual({ eaten: [], goal: null, usual: [], weights: [] })
+
+    yield* act({ _tag: "Eat", id: id(1), day: before, portion: egg })
+    yield* act({ _tag: "SetGoal", day, grams: 130 })
+    // Sent twice, as after a lost answer.
+    const chicken = { _tag: "Eat", id: id(2), day, portion: { name: "Chicken", protein: 120.5, kcal: null } }
+    expect(yield* act(chicken)).toBeLessThan(300)
+    expect(yield* act(chicken)).toBeLessThan(300)
+    yield* TestClock.adjust("1 minute")
+    yield* act({ _tag: "Eat", id: id(3), day, portion: { ...egg, name: "egg", protein: 12 } })
+    yield* act({ _tag: "Weigh", day, kg: 81 })
+    yield* act({ _tag: "Weigh", day, kg: 80.5 })
+    expect(yield* act({ ...chicken, id: "x" })).toBe(400)
+    expect(yield* act({ ...chicken, id: id(4), portion: { ...egg, protein: -1 } })).toBe(400)
+    expect(yield* act({ _tag: "SetGoal", day, grams: 5 })).toBe(400)
+    const food = yield* read(day)
+    expect(food.eaten.map((f: { name: string }) => f.name)).toEqual(["Chicken", "egg"])
+    expect(food.usual).toEqual([{ ...egg, name: "egg", protein: 12 }, chicken.portion])
+    expect([food.goal, food.weights]).toEqual([130, [{ day, kg: 80.5 }]])
+
+    const desk = yield* Layer.build(device("cook", 0))
+    const share = shareGym("").pipe(Effect.provideContext(desk))
+    const kept = Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT * FROM food_days ORDER BY day`).pipe(
+      Effect.provideContext(desk)
+    )
+    yield* share
+    expect(yield* kept).toEqual([{ day: before, protein: 6, goal: null }, { day, protein: 132.5, goal: 130 }])
+    yield* act({ _tag: "Remove", id: id(1) })
+    yield* act({ _tag: "Remove", id: id(3) })
+    yield* share
+    expect(yield* kept).toEqual([{ day, protein: 120.5, goal: 130 }])
+    // The gym does not trip over the goal for protein.
+    expect((yield* app("GET", "/api/gym")).status).toBe(200)
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("h"))))

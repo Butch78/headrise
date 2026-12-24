@@ -45,3 +45,6 @@ CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NU
 -- each session that was taken back.
 CREATE TABLE IF NOT EXISTS changed (name TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS undone (at INTEGER PRIMARY KEY);
+-- How each day of eating went, from the app in the browser: grams of protein, and the goal if there was
+-- one. What you ate is not here.
+CREATE TABLE IF NOT EXISTS food_days (day TEXT PRIMARY KEY, protein REAL NOT NULL, goal INTEGER);

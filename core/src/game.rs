@@ -12,6 +12,9 @@ pub struct Deeds {
     pub eyes: u32,
     pub walks: u32,
     pub gym: bool,
+    /// Noted what you ate, and reached your protein goal. How little you ate never counts.
+    pub food: bool,
+    pub protein: bool,
 }
 
 const MINUTE: i64 = 60_000;
@@ -21,6 +24,8 @@ const BREAK: u32 = 20;
 const EYES: u32 = 5;
 const WALK: u32 = 15;
 const GYM: u32 = 100;
+const FOOD: u32 = 10;
+const PROTEIN: u32 = 30;
 const CHALLENGE: u32 = 50;
 /// The second level takes this many points, the third twice as many again, and so on.
 const LEVEL: u32 = 250;
@@ -134,6 +139,8 @@ pub fn play(
             + done.eyes * EYES
             + done.walks * WALK
             + u32::from(done.gym) * GYM
+            + u32::from(done.food) * FOOD
+            + u32::from(done.protein) * PROTEIN
             + u32::from(challenge(n, &day).done()) * CHALLENGE;
         sum.breaks += done.breaks;
         sum.eyes += done.eyes;
@@ -224,6 +231,7 @@ mod tests {
                 eyes: 1,
                 walks: 1,
                 gym: true,
+                ..Deeds::default()
             },
         )]);
         let g = play(5, &days, &deeds, 0, false);

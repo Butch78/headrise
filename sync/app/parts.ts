@@ -54,9 +54,22 @@ export const Weight = <M>(h: Html.H<M>, options: {
     h.span("kg")
   )
 
-/** Reads a typed weight, with a comma or a point. Null unless a person could have it on a bar. */
-export const kg = (typed: string): number | null => {
+/** Reads a typed number, with a comma or a point. Null if it is not one, or outside the limits. */
+export const amount = (typed: string, min: number, max: number): number | null => {
   const text = typed.trim().replace(",", ".")
   const value = Number(text)
-  return text !== "" && value >= 20 && value <= 500 ? value : null
+  return text !== "" && value >= min && value <= max ? value : null
 }
+
+/** A weight that a person could have on a bar. */
+export const kg = (typed: string) => amount(typed, 20, 500)
+
+/** The date where you are, some days ago. */
+export const dayName = (now: Date, ago = 0): string => {
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago)
+  const two = (n: number) => String(n).padStart(2, "0")
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`
+}
+
+/** One number without needless digits. */
+export const short = (n: number) => String(Math.round(n * 10) / 10)

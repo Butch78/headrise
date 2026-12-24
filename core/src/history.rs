@@ -298,6 +298,16 @@ impl History {
         for day in self.gym_days()? {
             deeds.entry(day).or_default().gym = true;
         }
+        // The day is a date where you were, so it needs no time zone.
+        self.db.each(
+            "SELECT CAST(julianday(day) + 0.5 AS INTEGER), goal IS NOT NULL AND protein >= goal FROM food_days",
+            &[],
+            |row| {
+                let deeds = deeds.entry(number(row(0))).or_default();
+                deeds.food = true;
+                deeds.protein = number(row(1)) == 1;
+            },
+        )?;
         let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
         let mut progress = tally.progress(today, &deeds, self.lifted()?);
         progress.game.gym_goal = self.gym_goal()?;
@@ -405,6 +415,13 @@ mod tests {
             h.stretch(visit, name, confirmed, q(2.0)).unwrap();
         }
         let p = h.progress(&mut Tally::default()).unwrap();
+        let points = |h: &History| h.progress(&mut Tally::default()).unwrap().game.points;
+        let before = points(&h);
+        h.db.script("INSERT INTO food_days VALUES (date('now', 'localtime'), 90, 100)")
+            .unwrap();
+        assert_eq!(points(&h), before + 10);
+        h.db.script("UPDATE food_days SET protein = 100").unwrap();
+        assert_eq!(points(&h), before + 40);
         assert_eq!(
             (p.breaks, p.streak),
             (1, 0),
