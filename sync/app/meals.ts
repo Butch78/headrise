@@ -3,6 +3,7 @@
 // 100 g, or the label where a product is named. Meat, fish, rice and pasta are weighed uncooked.
 import { Schema } from "effect"
 import type { Portion } from "../src/api.ts"
+import { type Product, PRODUCTS } from "./shops.ts"
 
 interface Ingredient {
   readonly name: string
@@ -33,7 +34,7 @@ const FOOD = {
   tuna: per100("tuna in water, drained", 110, 25, 0.8),
   lentils: per100("tinned lentils, drained", 100, 8, 0.5),
   bread: per100("wholegrain bread", 226, 9.3, 1.6),
-  wrap: per100("wholegrain wraps", 300, 9, 7),
+  wrap: per100("wraps, wholegrain if there are any", 300, 9, 7),
   rice: per100("rice", 355, 7, 0.7),
   pasta: per100("wholegrain pasta", 350, 13, 2.5),
   potato: per100("potatoes", 77, 2, 0.1),
@@ -106,7 +107,15 @@ const measured = (id: FoodId, grams: number): string => {
   const word = count === 1 ? piece.one : piece.many
   return word === "" ? `${count} ${count === 1 ? name.replace(/s$/, "") : name}` : `${count} ${word} ${name}`
 }
-export const ingredients = (meal: Meal) => parts(meal).map(([id, grams]) => measured(id, grams))
+
+export interface Item {
+  readonly text: string
+  /** Null for what looks the same everywhere, such as bananas. */
+  readonly product: Product | null
+}
+const item = ([id, grams]: [FoodId, number]): Item =>
+  ({ text: measured(id, grams), product: (PRODUCTS as Partial<Record<FoodId, Product>>)[id] ?? null })
+export const ingredients = (meal: Meal): ReadonlyArray<Item> => parts(meal).map(item)
 
 /** For one day: how many meals further you went in a slot, or null for a meal you skip. */
 export const Swaps = Schema.Struct({
@@ -126,11 +135,11 @@ export const mealFor = (slot: Slot, { day, moved }: Swaps): Meal | null => {
 }
 
 /** All that these meals need, added up. */
-export const shopping = (meals: ReadonlyArray<Meal>): ReadonlyArray<string> => {
+export const shopping = (meals: ReadonlyArray<Meal>): ReadonlyArray<Item> => {
   const need = new Map<FoodId, number>()
   for (const [id, grams] of meals.flatMap(parts)) need.set(id, (need.get(id) ?? 0) + grams)
   return (Object.keys(FOOD) as Array<FoodId>).flatMap((id) => {
     const grams = need.get(id)
-    return grams === undefined ? [] : [measured(id, grams)]
+    return grams === undefined ? [] : [item([id, grams])]
   })
 }

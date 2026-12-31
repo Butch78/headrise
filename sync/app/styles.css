@@ -106,7 +106,15 @@ progress.full::-moz-progress-bar { background: var(--ink); }
 .meals li { display: grid; gap: 0.35rem; padding: 1rem; border-radius: 12px; background: #f3f7f5; }
 .meals li.done { background: var(--card); }
 .meals strong { font-size: 1.15rem; line-height: 1.25; }
-.meals div { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
+.meals .choose { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
+.photos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.photos:empty { display: none; }
+.photos img { width: 4.5rem; height: 4.5rem; object-fit: contain; border-radius: 8px; background: #fff; }
+.shopping { list-style: none; padding: 0; }
+.shopping li { display: flex; align-items: center; gap: 0.8rem; padding-block: 0.5rem; border-bottom: 1px solid var(--chair); }
+.shopping li > div { display: grid; min-width: 0; }
+.shopping img { flex: none; width: 5rem; height: 5rem; object-fit: contain; border-radius: 8px; background: #fff; }
+.shopping a { color: var(--soft); }
 .meals button.main { flex: 1; }
 .field { display: grid; gap: 0.35rem; font-weight: 600; }
 form.inline { grid-template-columns: 1fr auto; align-items: end; }

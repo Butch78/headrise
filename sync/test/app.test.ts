@@ -10,7 +10,7 @@ import { fat, mealFor, MEALS, portionOf, shopping, SLOTS, swapsOf } from "../app
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
-import { shopFood, SHOPS } from "../app/shops.ts"
+import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { type Gym, Portion } from "../src/api.ts"
@@ -114,6 +114,10 @@ it("offers food from the shops that can be saved, with photos that the app may l
     expect(Schema.is(Portion)(portion)).toBe(true)
     if (photo !== null) expect(allowed).toContain(new URL(photo).origin)
   }
+  for (const { photo, page } of Object.values(PRODUCTS)) {
+    expect(allowed).toContain(new URL(photo).origin)
+    expect(new URL(page).hostname).toMatch(/^(www\.coop|sortiment\.lidl)\.ch$/)
+  }
   expect(new Set(foods.map(({ portion }) => portion.name)).size).toBe(foods.length)
   expect(shopFood("betty bossi mischsalat, 150 g")?.price).toBe(1.95)
   expect(shopFood("Egg")).toBeUndefined()
@@ -135,8 +139,8 @@ it("has another meal each day, and remembers swaps for that day only", () => {
   expect(mealFor("Lunch", swaps)).toBe(mealFor("Lunch", swapsOf(null, "2027-01-01")))
   expect(mealFor("Snack", swaps)).toBeNull()
   expect(swapsOf(swaps, "2027-01-01").moved).toEqual({})
-  expect(shopping([MEALS.Breakfast[1]!, MEALS.Dinner[3]!])).toContain("5 eggs")
-  expect(shopping([MEALS.Snack[0]!, MEALS.Snack[2]!])).toEqual(["2 bottles high-protein milk drink, 500 ml", "1 banana", "1 apple", "5 g almonds"])
+  expect(shopping([MEALS.Breakfast[1]!, MEALS.Dinner[3]!]).map(({ text }) => text)).toContain("5 eggs")
+  expect(shopping([MEALS.Snack[0]!, MEALS.Snack[2]!]).map(({ text }) => text)).toEqual(["2 bottles high-protein milk drink, 500 ml", "1 banana", "1 apple", "5 g almonds"])
 })
 
 it("names Garmin's fields without telling what is in them", () => {

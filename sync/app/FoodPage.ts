@@ -136,6 +136,11 @@ export const FoodPage = Html.component({
         h.input.attrs({ ...extra, autocomplete: "off" }).value(model[field])
           .on("input", ({ value }) => FoodMessage.Typed({ field, value }))
       )
+    /** Decoration: the name is beside it. Without a photo from the shop there is no empty frame. */
+    const picture = (photo: string) =>
+      !model.lost.includes(photo) &&
+      h.img.attrs({ src: photo, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
+        .on("error", FoodMessage.LostPhoto({ photo }))
     const portions = (list: ReadonlyArray<Portion>) =>
       h.ul.class("portions").children(
         list.map((portion) => {
@@ -145,10 +150,7 @@ export const FoodPage = Html.component({
             h.button.attrs({ type: "button", "aria-label": `Add ${portion.name}` }).disabled(busy)
               .on("click", FoodMessage.ChosePortion({ portion }))
               .children(
-                // Decoration: the name is beside it. Without a photo from the shop there is no empty frame.
-                photo !== null && !model.lost.includes(photo) &&
-                  h.img.attrs({ src: photo, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
-                    .on("error", FoodMessage.LostPhoto({ photo })),
+                photo !== null && picture(photo),
                 h.strong(portion.name),
                 h.span(about(portion)),
                 sold !== undefined && sold.price !== null && h.span(`about CHF ${sold.price.toFixed(2)}`)
@@ -177,9 +179,12 @@ export const FoodPage = Html.component({
           h.span.class("soft").children(done ? `${slot}, eaten` : slot),
           meal === null ? h.strong("Skipped") : h.strong(meal.name),
           meal !== null && h.span(about(portionOf(meal))),
-          meal !== null && !done && h.p(`${ingredients(meal).join(", ")}.`),
+          meal !== null && !done && h.div.class("photos").children(
+            ingredients(meal).flatMap(({ product }) => product === null ? [] : [picture(product.photo)])
+          ),
+          meal !== null && !done && h.p(`${ingredients(meal).map(({ text }) => text).join(", ")}.`),
           meal !== null && !done && h.p.class("soft").children(meal.how),
-          !done && h.div.children(
+          !done && h.div.class("choose").children(
             meal !== null && h.button.class("main").attrs({ type: "button", "aria-label": `I ate this: ${meal.name}` }).disabled(busy)
               .on("click", FoodMessage.ChosePortion({ portion: portionOf(meal) })).children("I ate this"),
             meal !== null && h.button.attrs({ type: "button", "aria-label": `Another ${slot.toLowerCase()}` })
@@ -200,8 +205,22 @@ export const FoodPage = Html.component({
         ),
         h.details(
           h.summary("Shopping for three days"),
-          h.p.class("soft").children("For what is left today, tomorrow and the day after. Coop, Aldi or Lidl will do, and packs differ a little. Check what you have at home first."),
-          h.ul.children(shopping([...rest, ...next]).map((item) => h.li.key(item).children(item)))
+          h.p.class("soft").children("For what is left today, tomorrow and the day after. The photos show one that fits, with its price in late 2026. Others will do too. Check what you have at home first."),
+          model.lost.length > 0 && h.p.class("soft").children(
+            `${model.lost.length} ${model.lost.length === 1 ? "photo" : "photos"} on this page did not load from the shops. The names open the shop's page.`
+          ),
+          h.ul.class("shopping").children(
+            shopping([...rest, ...next]).map(({ text, product }) =>
+              h.li.key(text).children(
+                product !== null && picture(product.photo),
+                h.div(
+                  h.strong(text),
+                  product !== null && h.a.attrs({ href: product.page, target: "_blank", rel: "noreferrer" })
+                    .children(`${product.name}, CHF ${product.price.toFixed(2)}`)
+                )
+              )
+            )
+          )
         )
       ]
     }
