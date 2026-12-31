@@ -337,6 +337,14 @@ impl History {
                 deeds.homework = number(row(2)) == 1;
             },
         )?;
+        self.db.each(
+            &format!(
+                "SELECT {} AS day, count(*) FROM answers GROUP BY day",
+                day("at / 1000, 'unixepoch'")
+            ),
+            &[],
+            |row| deeds.entry(number(row(0))).or_default().answers = number(row(1)) as u32,
+        )?;
         Ok(deeds)
     }
 
@@ -462,6 +470,10 @@ mod tests {
         assert_eq!(points(&h), walked + 20 + 20);
         h.db.script("UPDATE german SET done = 1").unwrap();
         assert_eq!(points(&h), walked + 20 + 40);
+        for right in [true, false, true, true, false] {
+            h.german_answer("the head", right).unwrap();
+        }
+        assert_eq!(points(&h), walked + 20 + 40 + 5);
         assert_eq!(
             (p.breaks, p.streak),
             (1, 0),

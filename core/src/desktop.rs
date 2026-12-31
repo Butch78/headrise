@@ -29,6 +29,8 @@ pub enum Show {
     Eyes,
     /// A walk, after this many minutes at the desk.
     Walk(u64),
+    /// A few German questions. With an invitation first, unless you asked for it.
+    German(bool),
 }
 
 /// What you can ask of a monitor that is running.
@@ -49,12 +51,16 @@ pub enum Order {
     WalkSkip,
     WalksOn,
     WalksOff,
+    German,
+    GermanLater,
+    GermanOn,
+    GermanOff,
 }
 
 /// How the monitor is doing, for an icon and its menu. Never holds a picture.
 #[derive(Default)]
 pub struct Status {
-    /// good, checking, slipped, away, no-camera, learning, stretching, resting, walk, paused or off.
+    /// good, checking, slipped, away, no-camera, learning, stretching, resting, walk, german, paused or off.
     pub state: &'static str,
     /// sitting or standing.
     pub stance: &'static str,
@@ -68,6 +74,8 @@ pub struct Status {
     /// Whether eye breaks and walks come by themselves.
     pub eyes: bool,
     pub walks: bool,
+    /// The same for German, which is off until you ask for it.
+    pub german: bool,
     pub progress: Progress,
 }
 

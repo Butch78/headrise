@@ -14,7 +14,7 @@ Ui.BarWidget {
   implicitHeight: button.implicitHeight
 
   readonly property string program: Quickshell.env("HOME") + "/.local/share/headrise/bin/headrise"
-  readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "stretching", "resting", "walk", "off", "starting"]
+  readonly property var known: ["good", "checking", "slipped", "away", "no-camera", "paused", "learning", "stretching", "resting", "walk", "german", "off", "starting"]
 
   property string status: "off"
   property string advice: ""
@@ -31,6 +31,8 @@ Ui.BarWidget {
   /** And so do walks. The time of the next one is like stretchAt. */
   property bool walks: true
   property real walkAt: 0
+  /** German breaks too, once you turn them on. */
+  property bool german: false
   /** Your week is on the desktop background. */
   property bool background: false
   property bool heard: false
@@ -79,6 +81,7 @@ Ui.BarWidget {
       clock = Date.now() / 1000
       eyes = said.eyes !== false
       walks = said.walksOn !== false
+      german = said.germanOn === true
       walkAt = Math.max(0, Number(said.walkAt) || 0)
       stance = said.stance === "standing" ? "standing" : "sitting"
       const number = (value) => typeof value === "number" && isFinite(value) ? Math.round(value) : -1
@@ -145,6 +148,7 @@ Ui.BarWidget {
       : root.status === "stretching" ? "\u{F117C}"
       : root.status === "resting" ? "\u{F0208}"
       : root.status === "walk" ? "\u{F0583}"
+      : root.status === "german" ? "\u{F05CA}"
       : root.status === "learning" ? "\u{F1180}" : "\u{F0CC3}"
     active: root.status === "slipped"
     dimmed: root.status === "paused" || root.status === "off" || root.status === "away" || root.status === "no-camera"
@@ -377,12 +381,15 @@ Ui.BarWidget {
         }
       }
       Pair {
-        visible: root.running && ["stretching", "resting", "walk"].indexOf(root.status) < 0
+        visible: root.running && ["stretching", "resting", "walk", "german"].indexOf(root.status) < 0
         choices: [["action.stretch", "stretch"], ["action.eyes", "look-away"]]
       }
       Pair {
         choices: [root.eyes ? ["eyes.on", "eyes-off"] : ["eyes.off", "eyes-on"],
           root.walks ? ["walks.on", "walks-off"] : ["walks.off", "walks-on"]]
+      }
+      Pair {
+        choices: [["action.german", "german"], root.german ? ["german.on", "german-off"] : ["german.off", "german-on"]]
       }
 
       // Each posture is only compared with itself, so a standing desk needs both.

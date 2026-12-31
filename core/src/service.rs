@@ -2,6 +2,7 @@
 use crate::breaks::{Breaks, AT_DESK};
 use crate::desktop::{Desktop, Order, Show, Source, Status};
 use crate::game::news;
+use crate::german::Lessons;
 use crate::history::History;
 use crate::monitor::{advice, describe, glance, save, saved, Glance, Monitor, Stance};
 use crate::os::{kept, random};
@@ -22,6 +23,8 @@ const WELCOME: u64 = 60 * 60;
 /// Eye breaks and walks come by themselves unless a file with this name exists.
 const NO_EYES: &str = "no-eye-breaks";
 const NO_WALKS: &str = "no-walks";
+/// German comes only if this one exists.
+const GERMAN: &str = "german-breaks";
 
 fn is_on(off: &str) -> Result<bool, String> {
     Ok(!kept(off)?.exists())
@@ -35,6 +38,10 @@ fn switch(off: &str, on: bool) -> Result<bool, String> {
         fs::write(path, "").map_err(|e| e.to_string())?;
     }
     Ok(on)
+}
+
+fn switch_german(on: bool) -> Result<bool, String> {
+    switch(GERMAN, !on).map(|off| !off)
 }
 
 fn count(status: &mut Status, tally: &mut Tally, history: Option<&History>) {
@@ -124,10 +131,12 @@ fn work(
         learn_of: LEARN_GLANCES,
         eyes: is_on(NO_EYES)?,
         walks: is_on(NO_WALKS)?,
+        german: !is_on(GERMAN)?,
         ..Status::default()
     };
     count(&mut status, &mut tally, history.as_ref());
     let mut walks = Walks::default();
+    let mut lessons = Lessons::new();
     let mut mode = Mode::Watching;
     println!("Glancing every {every}s for about 3s. Ctrl+C stops.");
     while !desktop.stopping() {
@@ -147,6 +156,13 @@ fn work(
             Some(Order::EyesOff) => status.eyes = switch(NO_EYES, false)?,
             Some(Order::WalksOn) => status.walks = switch(NO_WALKS, true)?,
             Some(Order::WalksOff) => status.walks = switch(NO_WALKS, false)?,
+            Some(Order::GermanOn) => status.german = switch_german(true)?,
+            Some(Order::GermanOff) => status.german = switch_german(false)?,
+            Some(Order::GermanLater) => lessons.later(began.elapsed().as_secs()),
+            Some(Order::German) => match show(desktop, &mut showing, Show::German(false)) {
+                Ok(()) => lessons.shown(began.elapsed().as_secs()),
+                Err(e) => eprintln!("could not show the German break: {e}"),
+            },
             Some(Order::Walk) => {
                 let now = began.elapsed().as_secs();
                 match show(desktop, &mut showing, Show::Walk(walks.minutes(now))) {
@@ -163,6 +179,7 @@ fn work(
             None => {}
         }
         walks.on = status.walks;
+        lessons.on = status.german;
         if matches!(mode, Mode::Paused) && save_now.is_none() {
             desktop.glow(false)?;
             report(desktop, &mut status, "paused", 0)?;
@@ -201,6 +218,7 @@ fn work(
             let state = match showing {
                 Show::Eyes => "resting",
                 Show::Walk(_) => "walk",
+                Show::German(_) => "german",
                 _ => "stretching",
             };
             report(desktop, &mut status, state, 0)?;
@@ -276,6 +294,7 @@ fn work(
                 // A busy camera usually means a call, which is time at the desk too.
                 let there = !matches!(seen, Glance::Away);
                 breaks.looked(now, there, monitor.state);
+                lessons.looked(now, there);
                 if let Some(away) = walks.looked(now, there) {
                     println!("        WALKED {} min", away / 60);
                     let saved = random(8).and_then(|visit| {
@@ -355,6 +374,19 @@ fn work(
                     } else {
                         println!("        STRETCH");
                         breaks.taken(now);
+                        walks.after_a_break(now);
+                        continue;
+                    }
+                } else if lessons.due(now) && breaks.leaves_room(now) {
+                    if !matches!(seen, Glance::Seen(_)) || desktop.fullscreen() {
+                        lessons.missed(now);
+                    } else if let Err(e) = show(desktop, &mut showing, Show::German(true)) {
+                        eprintln!("could not show the German break: {e}");
+                        lessons.missed(now);
+                    } else {
+                        println!("        GERMAN");
+                        lessons.shown(now);
+                        breaks.after_another(now);
                         walks.after_a_break(now);
                         continue;
                     }

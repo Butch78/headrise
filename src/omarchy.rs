@@ -9,7 +9,7 @@ use std::process::Command;
 use std::{env, fs, process};
 
 /// The words for each order, on the command line and from the bar icon.
-const ORDERS: [(&str, Order); 15] = [
+const ORDERS: [(&str, Order); 19] = [
     ("pause", Order::Pause),
     ("resume", Order::Resume),
     ("learn-work", Order::LearnSitting),
@@ -25,6 +25,10 @@ const ORDERS: [(&str, Order); 15] = [
     ("walk-skip", Order::WalkSkip),
     ("walks-on", Order::WalksOn),
     ("walks-off", Order::WalksOff),
+    ("german", Order::German),
+    ("german-later", Order::GermanLater),
+    ("german-on", Order::GermanOn),
+    ("german-off", Order::GermanOff),
 ];
 
 fn meant(word: &str) -> Option<Order> {
@@ -145,6 +149,9 @@ impl Desktop for Omarchy {
         command.env("HEADRISE_EYES", flag(card == Show::Eyes));
         if let Show::Walk(minutes) = card {
             command.env("HEADRISE_WALK", minutes.to_string());
+        }
+        if let Show::German(invite) = card {
+            command.env("HEADRISE_GERMAN", if invite { "invite" } else { "now" });
         }
         command.env("HEADRISE_SCREEN", screen().unwrap_or_default());
         let program = env::current_exe().map_err(|e| e.to_string())?;

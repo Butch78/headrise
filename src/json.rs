@@ -3,6 +3,7 @@
 use headrise_core::coach::Say;
 use headrise_core::desktop::Status;
 use headrise_core::game::{Game, Kind};
+use headrise_core::german::Step;
 use headrise_core::gym::{Plan, LIFTS};
 use headrise_core::progress::{Progress, GOAL};
 use headrise_core::week::Week;
@@ -93,7 +94,7 @@ pub fn status(s: &Status) -> String {
         .map_or(0, |d| d.as_secs());
     let at = |seconds: Option<u64>| seconds.map_or(0, |s| clock + s);
     format!(
-        "{{\"state\":{:?},\"stance\":{:?},\"advice\":{:?},\"learned\":{},\"learnOf\":{},\"stretchAt\":{},\"walkAt\":{},\"eyes\":{},\"walksOn\":{},{},{},\"pid\":{}}}\n",
+        "{{\"state\":{:?},\"stance\":{:?},\"advice\":{:?},\"learned\":{},\"learnOf\":{},\"stretchAt\":{},\"walkAt\":{},\"eyes\":{},\"walksOn\":{},\"germanOn\":{},{},{},\"pid\":{}}}\n",
         s.state,
         s.stance,
         s.advice,
@@ -103,6 +104,7 @@ pub fn status(s: &Status) -> String {
         at(s.walk_in),
         s.eyes,
         s.walks,
+        s.german,
         progress(&s.progress),
         game(&s.progress.game),
         process::id()
@@ -139,6 +141,29 @@ fn quote(text: &str) -> String {
         }
     }
     quoted + "\""
+}
+
+/// The steps of a German break.
+pub fn quiz(steps: &[Step]) -> String {
+    let steps: Vec<String> = steps
+        .iter()
+        .map(|s| {
+            let choices: Vec<String> = s.choices.iter().map(|c| quote(c)).collect();
+            format!(
+                "{{\"id\":{},\"topic\":{},\"teach\":{},\"ask\":{},\"means\":{},\"choices\":[{}],\"right\":{},\"solved\":{},\"rule\":{}}}",
+                quote(s.id),
+                quote(s.topic),
+                s.teach,
+                quote(&s.ask),
+                quote(s.means),
+                choices.join(","),
+                s.right,
+                quote(&s.solved),
+                quote(s.rule)
+            )
+        })
+        .collect();
+    format!("{{\"steps\":[{}]}}", steps.join(","))
 }
 
 /// For the desktop background. Without a week it is off.

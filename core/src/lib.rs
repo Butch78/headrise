@@ -7,6 +7,7 @@ pub mod calendar;
 pub mod coach;
 pub mod desktop;
 pub mod game;
+pub mod german;
 pub mod gym;
 pub mod history;
 pub mod monitor;

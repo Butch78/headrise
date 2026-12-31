@@ -108,8 +108,15 @@ impl History {
         if used("SELECT 1 FROM health LIMIT 1")? {
             habits.push(habit("steps", &|_, d| done(d.steps)));
         }
-        if app || used("SELECT 1 FROM settings WHERE name = 'german_hour' UNION ALL SELECT 1 FROM german LIMIT 1")? {
-            habits.push(habit("german", &|_, d| done(d.german || d.homework)));
+        if app || used("SELECT 1 FROM settings WHERE name = 'german_hour' UNION ALL SELECT 1 FROM german UNION ALL SELECT 1 FROM answers LIMIT 1")? {
+            habits.push(habit("german", &|_, d| {
+                Some(if d.german || d.homework {
+                    100
+                } else {
+                    // A quiz is a beginning.
+                    50 * u32::from(d.answers > 0)
+                })
+            }));
         }
         let plans = if used("SELECT 1 FROM settings WHERE name = 'planned'")? {
             Some(self.plans(today)?)

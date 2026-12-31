@@ -1,5 +1,6 @@
 //! Points, levels, a small challenge a day and badges. All of it is worked out from the history each
 //! time, so nothing can get out of step, and nothing here ever takes points away.
+use crate::german::ROUND;
 use crate::progress::{Day, GOAL};
 use std::collections::BTreeMap;
 
@@ -20,6 +21,8 @@ pub struct Deeds {
     /// Did some German, and finished homework.
     pub german: bool,
     pub homework: bool,
+    /// Questions answered in the German breaks, right or wrong.
+    pub answers: u32,
 }
 
 const MINUTE: i64 = 60_000;
@@ -34,6 +37,8 @@ const PROTEIN: u32 = 30;
 const STEPS: u32 = 20;
 const GERMAN: u32 = 20;
 const HOMEWORK: u32 = 20;
+/// For a handful of answers in the German breaks.
+const QUIZ: u32 = 5;
 const CHALLENGE: u32 = 50;
 /// The second level takes this many points, the third twice as many again, and so on.
 const LEVEL: u32 = 250;
@@ -152,6 +157,7 @@ pub fn play(
             + u32::from(done.steps) * STEPS
             + u32::from(done.german) * GERMAN
             + u32::from(done.homework) * HOMEWORK
+            + done.answers / ROUND as u32 * QUIZ
             + u32::from(challenge(n, &day).done()) * CHALLENGE;
         sum.breaks += done.breaks;
         sum.eyes += done.eyes;

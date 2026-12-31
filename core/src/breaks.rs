@@ -102,8 +102,18 @@ impl Breaks {
         let Some((since, last)) = self.desk else {
             return false;
         };
-        last >= since.max(self.eyes) + EYES
-            && self.next(now).is_some_and(|stretch| stretch - now >= CLEAR)
+        last >= since.max(self.eyes) + EYES && self.leaves_room(now)
+    }
+
+    /// Whether something else can take a moment now.
+    pub fn leaves_room(&self, now: u64) -> bool {
+        self.next(now).is_some_and(|stretch| stretch - now >= CLEAR)
+    }
+
+    /// That was just shown, so the next one waits a little.
+    pub fn after_another(&mut self, now: u64) {
+        self.not_before = self.not_before.max(now + CLEAR);
+        self.eyes = self.eyes.max((now + CLEAR).saturating_sub(EYES));
     }
 
     /// Leaves some room before a stretch.

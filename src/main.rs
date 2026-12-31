@@ -12,6 +12,7 @@ mod omarchy;
 
 use camera::Source;
 use headrise_core::desktop::{Desktop as _, Source as _, FPS};
+use headrise_core::history::History;
 use headrise_core::reach::{classify, Counter, Event, Pose};
 use headrise_core::{pose, posture, service};
 use omarchy::Omarchy;
@@ -33,13 +34,15 @@ Usage:
   headrise eyes-on | eyes-off  whether eye breaks come by themselves
   headrise walk             show the walk reminder now
   headrise walks-on | walks-off  whether walk reminders come by themselves
+  headrise german           a few German questions now
+  headrise german-on | german-off  whether they come by themselves, about every 90 minutes
   headrise gym              your next gym session (headrise gym help lists more)
   headrise background on | off  your week and your plans above the wallpaper
   headrise open gym | protein | steps | german [DAY]  its page in your browser
   headrise glow             show the posture glow for 10 seconds
   headrise [test options]   live camera test
 
-learn-work, save-now, learn-standing, save-standing, pause, resume, stretch, look-away, walk and the on and off switches talk to a monitor that is already running.
+learn-work, save-now, learn-standing, save-standing, pause, resume, stretch, look-away, walk, german and the on and off switches talk to a monitor that is already running.
 
 learn and watch take --device and --file. watch takes --file more than once: one video per glance.
 
@@ -87,6 +90,17 @@ fn run() -> Result<bool, String> {
     if command == "gym" {
         let words: Vec<String> = std::env::args().skip(2).collect();
         return gym::run(&words).map(|()| true);
+    }
+    // For the German card: its questions, and what you answered.
+    if command == "quiz" {
+        let words: Vec<String> = std::env::args().skip(2).collect();
+        let history = History::open()?;
+        match &words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+            [] => println!("{}", json::quiz(&history.german_round()?)),
+            [card, said @ ("right" | "wrong")] => history.german_answer(card, *said == "right")?,
+            _ => return Err("say headrise quiz, or headrise quiz QUESTION right or wrong".into()),
+        }
+        return Ok(true);
     }
     if command == "background" {
         let word = std::env::args().nth(2).unwrap_or_default();

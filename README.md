@@ -55,7 +55,7 @@ of four a day. A break counts once two stretches are done. Days with less than t
 not end a streak.
 
 Everything good earns points: time upright, breaks, eye breaks, walks, the gym, noting what you ate,
-reaching your protein goal, your steps, and doing your German or its homework. Eating less never earns anything. Nothing takes points away, and levels
+reaching your protein goal, your steps, German breaks, and doing your German or its homework. Eating less never earns anything. Nothing takes points away, and levels
 never drop. Each day brings one small challenge, a little more than your own usual, and there are ten
 badges.
 
@@ -96,10 +96,25 @@ the coming week are kept in the history on this computer. They are not shared wi
 
 ## German
 
-Headrise does not teach German, it prompts you to do it. On the *German* page of
+*German: off* in the menu, or `headrise german-on`, turns on German breaks: about every 90 minutes at the desk a
+card with a few things from A1.2, at first the new ones and then questions with answers to click. What you
+know comes back after 1, 3, 7, 14, 30 and 60 days, what you missed the same day. They keep away from walks,
+stretches, calls and full screen. `headrise german` shows one now.
+
+To practise your own course, put it in `~/.config/headrise/german.txt`. It comes before the
+[built-in lessons](core/src/german.txt) and is written the same way:
+
+    ## Chapter 5
+    > A rule that helps with the sentences of this chapter.
+    Ich ___ gern Tee. | trinke | trinkst | trinkt | trinken | I like to drink tea.
+    the tree = der Baum
+
+What you answered stays in the history on this computer.
+
+For your course itself there is a daily prompt. On the *German* page of
 [the app](#in-the-browser-and-on-several-devices), choose *Remind me every day* and an hour, and write down your
-homework. Once a day, when you are at the desk, a notification on the desktop asks for your German and names
-homework due by tomorrow. *I did German today* keeps it quiet, unless homework is due.
+homework. Once a day, when you are at the desk, a notification asks for your German and names homework due by
+tomorrow. *I did German today* keeps it quiet, unless homework is due.
 
 ## History
 

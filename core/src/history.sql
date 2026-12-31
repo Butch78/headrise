@@ -67,3 +67,7 @@ CREATE TABLE IF NOT EXISTS homework (what TEXT NOT NULL, due TEXT NOT NULL);
 -- What your calendar plans for the coming week, only while the background shows it. In minutes since
 -- 1970, in local time. Stays on this device.
 CREATE TABLE IF NOT EXISTS agenda (start INTEGER NOT NULL, ends INTEGER NOT NULL, whole INTEGER NOT NULL, title TEXT NOT NULL);
+-- The German breaks: how well you know each question, the day it comes back, and every answer you gave.
+-- Stays on this device.
+CREATE TABLE IF NOT EXISTS learned (card TEXT PRIMARY KEY, box INTEGER NOT NULL, due INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS answers (at INTEGER NOT NULL, card TEXT NOT NULL, right INTEGER NOT NULL);
