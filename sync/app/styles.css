@@ -168,3 +168,24 @@ nav a:focus-visible { outline-offset: -3px; }
 .facts li:has(> a) { padding: 0; }
 .facts a { display: grid; gap: 0.1rem; align-content: start; height: 100%; padding: 0.8rem 1rem; text-decoration: none; }
 .facts a strong { font-size: 1.3rem; }
+
+/* On a phone the pages take two rows, so that none hides past the edge. */
+@media (max-width: 34rem) {
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); }
+  nav a { padding-block: 0.45rem; }
+}
+textarea, select { font: inherit; color: inherit; width: 100%; min-height: 3rem; padding: 0.5rem 0.8rem; border: 2px solid var(--chair); border-radius: 12px; background: #f3f7f5; }
+textarea { min-height: 6rem; resize: vertical; }
+.birthday { display: grid; grid-template-columns: 1fr 1.6fr 1.2fr; gap: 0.6rem; }
+.words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.people { list-style: none; padding: 0; }
+.people li { border-bottom: 1px solid var(--chair); }
+.people a { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 3rem; padding-block: 0.4rem; text-decoration: none; }
+.people strong { overflow-wrap: anywhere; }
+.people span { flex: none; color: var(--soft); }
+.people .late { color: #8f2f00; font-weight: 600; }
+.talks { list-style: none; padding: 0; }
+.talks li { display: grid; grid-template-columns: 1fr auto; gap: 0 0.5rem; align-items: center; padding-block: 0.3rem 0.6rem; border-bottom: 1px solid var(--chair); }
+.talks p { grid-column: 1 / -1; }
+.talks button { width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.3rem; background: none; }
+.facts.about strong { font-size: 1.2rem; }

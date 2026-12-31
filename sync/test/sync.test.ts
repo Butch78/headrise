@@ -31,7 +31,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string) =>
   HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0010_people.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -497,3 +497,49 @@ it.effect("keeps your reading, one book at a time, and tells devices only the pa
     expect(yield* kept).toEqual([{ day: next, pages: 8, finished: 0 }])
     expect(yield* read(day)).toEqual({ current: null, noted: [], finished: [] })
   }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("k"))))
+
+it.effect("keeps the people you know, and tells devices nothing about them", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    const [day, next] = ["2026-12-23", "2026-12-24"]
+    expect((yield* app("GET", "/api/people")).status).toBe(401)
+    expect((yield* app("GET", `/api/person?id=${id(1)}`)).status).toBe(401)
+    expect((yield* app("POST", "/api/people", { _tag: "Remove", id: id(1) })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const act = (body: unknown) => app("POST", "/api/people", body).pipe(Effect.map((r) => r.status))
+    const all = app("GET", "/api/people").pipe(Effect.map((r) => r.body))
+    const one = (n: number) => app("GET", `/api/person?id=${id(n)}`).pipe(Effect.map((r) => r.body))
+    expect(yield* all).toEqual([])
+    expect(yield* one(1)).toBeNull()
+
+    const details = { name: "Tom Test", about: "Plays chess", birthday: "02-29", born: null, every: 30 }
+    const add = { _tag: "Add", id: id(1), day, last: "2026-11-01", ...details }
+    expect(yield* act({ ...add, birthday: "13-01" })).toBe(400)
+    expect(yield* act({ ...add, every: 0 })).toBe(400)
+    yield* act(add)
+    yield* act(add)
+    yield* act({ ...add, id: id(2), last: null, name: "anna Example" })
+    expect((yield* all).map((p: { name: string; last: string | null }) => [p.name, p.last])).toEqual([["anna Example", null], ["Tom Test", "2026-11-01"]])
+
+    yield* act({ _tag: "Contact", id: id(3), person: id(1), day: next, note: "New job" })
+    yield* act({ _tag: "Contact", id: id(3), person: id(1), day: next, note: "New job" })
+    yield* act({ _tag: "Contact", id: id(4), person: id(1), day, note: "" })
+    yield* act({ _tag: "Contact", id: id(5), person: id(9), day, note: "Nobody" })
+    yield* act({ _tag: "Change", id: id(1), ...details, name: "Tom T.", every: null })
+    expect(yield* one(1)).toEqual({
+      person: { id: id(1), ...details, name: "Tom T.", every: null, since: day, last: next },
+      contacts: [{ id: id(3), day: next, note: "New job" }, { id: id(4), day, note: "" }, { id: id(1), day: "2026-11-01", note: "" }]
+    })
+    const answer = yield* (yield* client("")).history.gym({ payload: { gym: [], lifts: [], settings: [], undone: [] } })
+    expect(JSON.stringify(answer)).not.toMatch(/Tom|anna|chess|New job/)
+
+    yield* act({ _tag: "RemoveContact", id: id(3) })
+    expect((yield* one(1)).person.last).toBe(day)
+    // Gone with all notes: added again, nothing old comes back.
+    yield* act({ _tag: "Remove", id: id(1) })
+    expect(yield* one(1)).toBeNull()
+    yield* act({ ...add, last: null })
+    expect((yield* one(1)).contacts).toEqual([])
+    expect((yield* all).length).toBe(2)
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("p"))))

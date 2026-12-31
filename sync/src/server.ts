@@ -8,6 +8,7 @@ import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
 import { GymStore } from "./gym.ts"
 import { HealthStore } from "./health.ts"
+import { PeopleStore } from "./people.ts"
 import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
 import { WaterStore } from "./water.ts"
@@ -143,6 +144,11 @@ const app = HttpApiBuilder.group(
         WaterStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("drink", ({ payload }) =>
         WaterStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readPeople", () => PeopleStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readPerson", ({ query }) =>
+        PeopleStore.readOne(query.id).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("notePeople", ({ payload }) =>
+        PeopleStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("addDevice", () => code(sql))
       .handle("signOut", () =>
         Effect.gen(function*() {

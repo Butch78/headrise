@@ -10,11 +10,13 @@ import { goalFor } from "../app/FoodPage.ts"
 import { fat, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
+import { detailsOf, EMPTY, typedOf } from "../app/details.ts"
+import { ago, ahead, birthdays, dueIn, dueNow, nextBirthday } from "../app/people.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
 import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
-import { type Gym, Portion } from "../src/api.ts"
+import { type Gym, type Person, Portion } from "../src/api.ts"
 import { drunk } from "../app/TodayPage.ts"
 import { behind, type Day, litres, pace as pacing } from "../app/today.ts"
 import { reminder } from "../src/remind.ts"
@@ -218,7 +220,7 @@ it("counts a drink once that is on the watch and in the app", () => {
 it("says what is behind by the time of day", () => {
   const nothing: Day = {
     hour: 7.5, protein: { value: 0, goal: 200 }, kcal: 0, water: 0, steps: { value: 0, synced: true },
-    german: { done: false, hour: 18, due: [] }, read: true, gym: { week: 1, goal: 3, left: 4 }, weighed: true
+    german: { done: false, hour: 18, due: [] }, read: true, gym: { week: 1, goal: 3, left: 4 }, weighed: true, people: null
   }
   const names = (day: Partial<Day>) => behind({ ...nothing, ...day }).map(({ what }) => what)
   expect(names({})).toEqual([])
@@ -228,6 +230,7 @@ it("says what is behind by the time of day", () => {
   expect(names({ hour: 18, water: 3500, protein: { value: 200, goal: 200 }, steps: { value: 9000, synced: true } })).toEqual(["German"])
   expect(names({ kcal: 2700, gym: { week: 1, goal: 3, left: 2 } })).toEqual(["Calories", "Gym"])
   expect(names({ german: { done: true, hour: null, due: ["Page 3", "Page 4"] } })).toEqual(["Homework"])
+  expect(names({ people: { birthdays: ["Mia Muster"], due: ["Tom Test"] } })).toEqual(["Birthday", "Keep in touch"])
   // Nothing known is not the same as nothing done.
   expect(names({ hour: 23, protein: null, kcal: null, water: null, steps: null, german: null, read: null, weighed: null })).toEqual([])
   expect(pacing("water", 14)).toBe(0.5)
@@ -274,4 +277,39 @@ it("asks about last night until the evening, and spreads a book over a month", (
   expect(pace(book, "2026-12-31")).toEqual({ pages: 10, by: "2027-01-30" })
   expect(pace({ ...book, read: 290 }, "2027-01-28")).toEqual({ pages: 5, by: "2027-01-30" })
   expect(pace(book, "2027-01-30")).toBeNull()
+})
+
+const mia: Person = { id: "a", name: "Mia Muster", about: "", birthday: null, born: null, every: 30, since: "2026-12-01", last: null }
+
+it("says who to be in touch with, the longest late first", () => {
+  const today = "2026-12-31"
+  expect([dueIn(mia, today), dueIn({ ...mia, last: "2026-12-30" }, today), dueIn({ ...mia, every: null }, today)]).toEqual([0, 29, null])
+  // Over the hour that spring takes away.
+  expect(dueIn({ ...mia, last: "2027-03-20" }, "2027-04-01")).toBe(18)
+  const late = { ...mia, id: "b", last: "2026-01-01" }
+  const quiet = { ...mia, id: "c", every: null }
+  const later = { ...mia, id: "d", last: today }
+  expect(dueNow([mia, quiet, late, later], today).map(({ id }) => id)).toEqual(["b", "a"])
+  expect([ago(0), ago(1), ago(13), ago(21), ago(91), ago(800), ahead(1), ahead(7)])
+    .toEqual(["today", "yesterday", "13 days ago", "3 weeks ago", "3 months ago", "2 years ago", "tomorrow", "in 7 days"])
+})
+
+it("finds the next birthday, over the end of the year too", () => {
+  const born = (birthday: string, year: number | null = null) => ({ ...mia, id: birthday, birthday, born: year })
+  const today = "2026-12-31"
+  expect(nextBirthday(born("12-31", 1996), today)).toMatchObject({ day: today, days: 0, turns: 30 })
+  expect(nextBirthday(born("01-02", 1997), today)).toMatchObject({ day: "2027-01-02", days: 2, turns: 30 })
+  expect(nextBirthday(born("02-29"), today)).toMatchObject({ day: "2027-03-01", turns: null })
+  expect(nextBirthday(mia, today)).toBeNull()
+  expect(birthdays([born("02-29"), born("01-02"), mia, born("12-31")], today, 30).map(({ person }) => person.id)).toEqual(["12-31", "01-02"])
+})
+
+it("takes a birthday without a year, but none that cannot be", () => {
+  const typed = { ...EMPTY, name: " Mia " }
+  expect(detailsOf(typed, 2026)).toEqual({ name: "Mia", about: "", birthday: null, born: null, every: 30 })
+  expect(detailsOf({ ...typed, date: "3", month: "04", every: "" }, 2026)).toMatchObject({ birthday: "04-03", born: null, every: null })
+  const wrong = [{ date: "31", month: "04" }, { date: "3" }, { month: "04" }, { born: "1990" }, { date: "3", month: "04", born: "2027" }, { name: " " }]
+  expect(wrong.map((more) => detailsOf({ ...typed, ...more }, 2026))).toEqual(wrong.map(() => null))
+  const known = { ...mia, birthday: "02-29", born: 1996, every: null }
+  expect(detailsOf(typedOf(known), 2026)).toEqual({ name: mia.name, about: "", birthday: "02-29", born: 1996, every: null })
 })
