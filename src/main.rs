@@ -97,8 +97,18 @@ fn run() -> Result<bool, String> {
         let history = History::open()?;
         match &words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
             [] => println!("{}", json::quiz(&history.german_round()?)),
+            ["check"] => {
+                let (count, odd) = headrise_core::german::check();
+                println!("{count} questions of your own.");
+                for line in odd {
+                    println!("Not understood: {line}");
+                }
+            }
             [card, said @ ("right" | "wrong")] => history.german_answer(card, *said == "right")?,
-            _ => return Err("say headrise quiz, or headrise quiz QUESTION right or wrong".into()),
+            _ => return Err(
+                "say headrise quiz, headrise quiz check, or headrise quiz QUESTION right or wrong"
+                    .into(),
+            ),
         }
         return Ok(true);
     }

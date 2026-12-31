@@ -102,13 +102,11 @@ fn own() -> &'static str {
     text.map_or("", |t| Box::leak(t.into_boxed_str()))
 }
 
-/// Yours first. A question that is in both is only yours.
+/// Yours first, in your order. A question that is in both is only yours.
 fn deck(own: &'static str) -> Vec<Card> {
     let mut deck: Vec<Card> = Vec::new();
-    for card in mixed(own)
-        .into_iter()
-        .chain(mixed(include_str!("german.txt")))
-    {
+    let built_in = mixed(parse(include_str!("german.txt")).0);
+    for card in parse(own).0.into_iter().chain(built_in) {
         if deck.iter().all(|c| c.ask != card.ask) {
             deck.push(card);
         }
@@ -116,51 +114,68 @@ fn deck(own: &'static str) -> Vec<Card> {
     deck
 }
 
-/// Every topic in turn, so that a day is never only about food.
-fn mixed(text: &'static str) -> Vec<Card> {
-    let mut topics: Vec<Vec<Card>> = Vec::new();
+/// How many questions your own lessons have, and the lines that make no sense.
+pub fn check() -> (usize, Vec<&'static str>) {
+    let (cards, odd) = parse(own());
+    (cards.len(), odd)
+}
+
+fn parse(text: &'static str) -> (Vec<Card>, Vec<&'static str>) {
+    let (mut cards, mut odd) = (Vec::new(), Vec::new());
     let (mut topic, mut rule) = ("", "");
     for line in text.lines().map(str::trim) {
+        let parts: Vec<&str> = line.split(" | ").collect();
         if let Some(name) = line.strip_prefix("## ") {
             (topic, rule) = (name, "");
-            topics.push(Vec::new());
         } else if let Some(text) = line.strip_prefix("> ") {
             rule = text;
-        } else if let Some(cards) = topics.last_mut() {
-            let parts: Vec<&str> = line.split(" | ").collect();
-            if let [ask, right, wrong @ .., means] = &parts[..] {
-                // Without a gap or a wrong answer there is no question.
-                if !ask.contains("___") || wrong.is_empty() || means.is_empty() {
-                    continue;
-                }
-                cards.push(Card {
-                    topic,
-                    rule,
-                    ask,
-                    right: vec![right],
-                    wrong: wrong.to_vec(),
-                    means,
-                });
-            } else if let Some((ask, answers)) = line.split_once(" = ") {
-                cards.push(Card {
-                    topic,
-                    rule,
-                    ask,
-                    right: answers.split(" / ").collect(),
-                    wrong: Vec::new(),
-                    means: "",
-                });
+        } else if line.is_empty() || line.starts_with('#') {
+            // A note.
+        } else if let [ask, right, wrong @ .., means] = &parts[..] {
+            // Without a gap or a wrong answer there is no question.
+            if !ask.contains("___") || wrong.is_empty() || wrong.contains(right) {
+                odd.push(line);
+                continue;
             }
+            cards.push(Card {
+                topic,
+                rule,
+                ask,
+                right: vec![right],
+                wrong: wrong.to_vec(),
+                means,
+            });
+        } else if let Some((ask, answers)) = line.split_once(" = ") {
+            cards.push(Card {
+                topic,
+                rule,
+                ask,
+                right: answers.split(" / ").collect(),
+                wrong: Vec::new(),
+                means: "",
+            });
+        } else {
+            odd.push(line);
+        }
+    }
+    (cards, odd)
+}
+
+/// Every topic in turn, so that a day is never only about food.
+fn mixed(cards: Vec<Card>) -> Vec<Card> {
+    let mut topics: Vec<Vec<Card>> = Vec::new();
+    for card in cards {
+        match topics.last_mut() {
+            Some(topic) if topic[0].topic == card.topic => topic.push(card),
+            _ => topics.push(vec![card]),
         }
     }
     let longest = topics.iter().map(Vec::len).max().unwrap_or(0);
     let mut topics: Vec<_> = topics.into_iter().map(Vec::into_iter).collect();
     (0..longest)
         .flat_map(|_| {
-            topics
-                .iter_mut()
-                .filter_map(Iterator::next)
-                .collect::<Vec<_>>()
+            let next = topics.iter_mut().filter_map(Iterator::next);
+            next.collect::<Vec<_>>()
         })
         .collect()
 }
@@ -207,7 +222,7 @@ impl Card {
             choices: Vec::new(),
             right: 0,
             solved: self.solved(),
-            rule: self.rule,
+            rule: if self.means.is_empty() { "" } else { self.rule },
         };
         if teach {
             return Ok(step);
@@ -322,6 +337,7 @@ mod tests {
     #[test]
     fn every_card_has_one_right_answer() {
         let deck = deck("");
+        assert_eq!(parse(include_str!("german.txt")).1, [""; 0]);
         assert!(deck.len() > 130, "{}", deck.len());
         let names: HashSet<_> = deck.iter().map(|c| c.ask).collect();
         assert_eq!(names.len(), deck.len(), "a question is there twice");

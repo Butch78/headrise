@@ -109,6 +109,7 @@ To practise your own course, put it in `~/.config/headrise/german.txt`. It comes
     Ich ___ gern Tee. | trinke | trinkst | trinkt | trinken | I like to drink tea.
     the tree = der Baum
 
+They come in the order you wrote them. `headrise quiz check` counts them and names lines it does not understand.
 What you answered stays in the history on this computer.
 
 For your course itself there is a daily prompt. On the *German* page of
