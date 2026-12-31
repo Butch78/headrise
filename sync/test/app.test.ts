@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Effect, Fiber, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { HttpApiError } from "effect/http-api"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { question } from "../app/ChatPage.ts"
@@ -24,7 +25,7 @@ import { drunk } from "../app/TodayPage.ts"
 import { behind, type Day, litres, pace as pacing } from "../app/today.ts"
 import { isQuiet, timeFor } from "../src/nudges.ts"
 import { reminder } from "../src/remind.ts"
-import { outline, understand } from "../src/garmin.ts"
+import { GarminError, outline, patiently, understand } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
 
 const maxes = { bench: 90, squat: 107.5, deadlift: 135, press: 55 }
@@ -214,6 +215,24 @@ it.effect("understands Garmin's days, also when the watch was off", () =>
     expect(workouts).toEqual([{ id: 3, at: 3000 }])
     expect(yield* understand({ data: [] }, null)).toEqual({ days: [], workouts: [] })
     expect((yield* Effect.flip(understand({ days: [] }, []))).message).toContain("does not know")
+  }))
+
+it.effect("asks Garmin again when it is too busy, but not when it says no", () =>
+  Effect.gen(function*() {
+    const asked = Effect.fnUntraced(function*(...answers: ReadonlyArray<number>) {
+      let times = 0
+      const reading = Effect.suspend(() => {
+        const status = answers[Math.min(times++, answers.length - 1)]!
+        return status === 200 ? Effect.succeed("days") : Effect.fail(new GarminError({ status, path: "the key" }))
+      })
+      const run = yield* Effect.forkChild(Effect.exit(patiently(reading)))
+      yield* TestClock.adjust("1 hour")
+      return [(yield* Fiber.join(run))._tag, times]
+    })
+    expect(yield* asked(504, 0, 200)).toEqual(["Success", 3])
+    expect(yield* asked(504)).toEqual(["Failure", 4])
+    expect(yield* asked(401)).toEqual(["Failure", 1])
+    expect(yield* asked(429)).toEqual(["Failure", 1])
   }))
 
 it("counts a drink once that is on the watch and in the app", () => {

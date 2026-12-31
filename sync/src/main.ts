@@ -9,7 +9,7 @@ import { Config, Console, Effect, Layer, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { GARMIN, open, recent } from "./garmin.ts"
+import { GARMIN, open, patiently, recent } from "./garmin.ts"
 import { HealthStore } from "./health.ts"
 import { History } from "./history.ts"
 import { MINUTES } from "./api.ts"
@@ -40,8 +40,10 @@ const fromWatch = Effect.gen(function*() {
     Config.withDefault(`${homedir()}/.config/headrise/garmin.key`)
   )
   const key = Redacted.make(readFileSync(file, "utf8").trim())
-  const read = yield* open(key, yield* Config.String("HEADRISE_GARMIN_URL").pipe(Config.withDefault(GARMIN)))
-  const { days, workouts } = yield* recent(read, new Date())
+  const base = yield* Config.String("HEADRISE_GARMIN_URL").pipe(Config.withDefault(GARMIN))
+  const { days, workouts } = yield* patiently(
+    Effect.flatMap(open(key, base), (read) => recent(read, new Date()))
+  )
   // First here, for the points, so they count even if the Worker cannot be reached.
   yield* HealthStore.keep(days)
   yield* HealthStore.lifted(workouts)

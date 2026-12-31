@@ -1,5 +1,5 @@
 // Reads your own data from Garmin, with the personal key that you made in Garmin Connect.
-import { Data, Effect, Redacted, Schema } from "effect"
+import { Data, Effect, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { HealthDay } from "./api.ts"
 
@@ -21,6 +21,15 @@ export class GarminError extends Data.TaggedError("GarminError")<{ readonly stat
     return `${about} (${status}, ${path}).`
   }
 }
+
+/** Garmin is often too busy to answer on the full hour. Tries again after 4, 12 and 28 minutes, but not
+    when it refused the key or asked to slow down. */
+export const patiently = <A, R>(reading: Effect.Effect<A, GarminError, R>) =>
+  reading.pipe(Effect.retry({
+    while: ({ status }) => status === 0 || status >= 500,
+    times: 3,
+    schedule: Schedule.exponential("4 minutes")
+  }))
 
 /** Trades the key for a token that works for a day, and returns a way to read with it. */
 export const open = Effect.fnUntraced(function*(key: Redacted.Redacted, base: string = GARMIN) {

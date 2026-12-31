@@ -74,10 +74,11 @@ cat > "$units/headrise-garmin.timer" <<UNIT
 [Unit]
 Description=Read your days and workouts from Garmin every hour
 
+# Not on the full hour, when Garmin is often too busy to answer.
 # By the clock: a reload just when a first run is due would cancel all later ones too.
 [Timer]
 OnActiveSec=2min
-OnCalendar=hourly
+OnCalendar=*:17
 
 [Install]
 WantedBy=timers.target
