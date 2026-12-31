@@ -1,0 +1,87 @@
+// How far the day is, and what is behind. By the time of day, so a morning is not a failure.
+import type { AppRoute } from "./routes.ts"
+
+/** For a day of the cut: ml, steps, and the most calories. The protein goal is on the food page. */
+export const AIM = { water: 3500, steps: 8000, kcal: 2600 } as const
+
+/** The hours between which something adds up, more or less evenly. */
+const SPREAD = { protein: [8, 20], water: [7, 21], steps: [8, 21] } as const
+/** How much of the goal you can be late before it is worth a word. */
+const SLACK = 0.15
+/** The hour from which the evening's habits are due. */
+const EVENING = 17
+/** After this, a lot of water only costs sleep. */
+const LATE = 21
+/** Weighed after breakfast, a weight does not compare with other mornings. */
+const MORNING = 11
+
+/** What part of the day's goal you would have by now, at an even pace. */
+export const pace = (what: keyof typeof SPREAD, hour: number): number => {
+  const [from, to] = SPREAD[what]
+  return Math.min(Math.max((hour - from) / (to - from), 0), 1)
+}
+
+export const number = (n: number) => Math.round(n).toLocaleString("en-GB")
+export const litres = (ml: number) => `${(ml / 1000).toFixed(ml % 1000 === 0 || ml % 100 === 0 ? 1 : 2)} l`
+
+/** Null where nothing is known, which is not the same as nothing done. */
+export interface Day {
+  /** Such as 14.5 for half past two. */
+  readonly hour: number
+  readonly protein: { readonly value: number; readonly goal: number } | null
+  readonly kcal: number | null
+  readonly water: number | null
+  /** `synced` is false while the watch has not sent anything today. */
+  readonly steps: { readonly value: number; readonly synced: boolean } | null
+  readonly german: { readonly done: boolean; readonly hour: number | null; readonly due: ReadonlyArray<string> } | null
+  /** Whether last night's pages are noted. Null without a book. */
+  readonly read: boolean | null
+  /** `left` is how many days this week still has, today included unless you went already. */
+  readonly gym: { readonly week: number; readonly goal: number; readonly left: number }
+  readonly weighed: boolean | null
+}
+
+type Page = Exclude<AppRoute["_tag"], "NotFound">
+export interface Behind {
+  readonly what: string
+  readonly says: string
+  /** Where to do something about it. Null if that is here. */
+  readonly page: Page | null
+}
+
+export const behind = (day: Day): ReadonlyArray<Behind> => {
+  const { hour, protein, kcal, water, steps, german, gym } = day
+  const list: Array<Behind> = []
+  const add = (what: string, says: string, page: Page | null) => list.push({ what, says, page })
+  const late = (what: keyof typeof SPREAD, value: number, goal: number) => value < goal * (pace(what, hour) - SLACK)
+
+  if (german !== null && german.due.length > 0) {
+    add("Homework", german.due.length === 1 ? german.due[0]! : `${german.due[0]!}, and ${german.due.length - 1} more`, "German")
+  }
+  if (water !== null && late("water", water, AIM.water)) {
+    add("Water", hour >= LATE
+      ? `${litres(water)} of ${litres(AIM.water)}. Do not make up for it right before bed.`
+      : `${litres(water)} so far. On pace is about ${litres(Math.round(AIM.water * pace("water", hour) / 100) * 100)}.`, null)
+  }
+  if (protein !== null && late("protein", protein.value, protein.goal)) {
+    add("Protein", `${number(protein.value)} g so far. On pace is about ${number(protein.goal * pace("protein", hour))} g.`, "Food")
+  }
+  if (kcal !== null && kcal > AIM.kcal) {
+    add("Calories", `${number(kcal)} kcal, which is ${number(kcal - AIM.kcal)} over your most for a day.`, "Food")
+  }
+  if (steps !== null && steps.synced && late("steps", steps.value, AIM.steps)) {
+    const missing = AIM.steps - steps.value
+    // About 100 steps a minute.
+    add("Steps", `${number(steps.value)} so far. ${number(missing)} more is about ${Math.ceil(missing / 1000) * 10} minutes of walking.`, "Health")
+  }
+  if (gym.week < gym.goal && gym.goal - gym.week >= gym.left) {
+    const missing = gym.goal - gym.week
+    add("Gym", missing > gym.left
+      ? `${gym.week} of ${gym.goal} sessions, and the week is nearly over.`
+      : `${gym.week} of ${gym.goal} sessions. ${missing === 1 ? "Today is the last day for it." : "You need every day that is left this week."}`, "Gym")
+  }
+  if (german !== null && !german.done && hour >= (german.hour ?? EVENING)) add("German", "Nothing yet today.", "German")
+  if (day.read === false) add("Reading", "Note last night's pages.", "Reading")
+  if (day.weighed === false && hour < MORNING) add("Weight", "Weigh yourself before breakfast.", "Food")
+  return list
+}

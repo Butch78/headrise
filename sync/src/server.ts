@@ -10,6 +10,7 @@ import { GymStore } from "./gym.ts"
 import { HealthStore } from "./health.ts"
 import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
+import { WaterStore } from "./water.ts"
 
 /** Compares digests in full, so the time taken says nothing about the token. */
 const same = Effect.fnUntraced(function*(a: string, b: string) {
@@ -82,7 +83,7 @@ const history = HttpApiBuilder.group(
           Effect.orDie
         ))
       .handle("watch", ({ payload }) =>
-        HealthStore.keep(payload.days).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+        HealthStore.keep(payload.days).pipe(Effect.andThen(WaterStore.keep(payload.days)), Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("invite", () => code(sql))
       .handle("signOutAll", () =>
         Door.everyoneLeaves.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
@@ -138,6 +139,10 @@ const app = HttpApiBuilder.group(
         ReadingStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("noteReading", ({ payload }) =>
         ReadingStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readWater", ({ query }) =>
+        WaterStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("drink", ({ payload }) =>
+        WaterStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("addDevice", () => code(sql))
       .handle("signOut", () =>
         Effect.gen(function*() {

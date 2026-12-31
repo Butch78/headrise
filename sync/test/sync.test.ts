@@ -31,7 +31,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string) =>
   HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -368,6 +368,31 @@ it.effect("shows the days and workouts from the watch", () =>
     // Only what you noted yourself can be taken back or moves the programme on.
     expect(last).toBe(5)
   }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("i"))))
+
+it.effect("keeps what you drank, from the app and from the watch", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    const [day, path] = ["2026-12-23", "/api/water?day=2026-12-23"]
+    expect((yield* app("GET", path)).status).toBe(401)
+    expect((yield* app("POST", "/api/water", { _tag: "Drink", id: id(1), day, ml: 500 })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    expect((yield* app("GET", path)).body).toEqual({ drinks: [], watch: null })
+    // Sent twice, it is one drink.
+    for (const n of [1, 1, 2]) yield* app("POST", "/api/water", { _tag: "Drink", id: id(n), day, ml: 250 * n })
+    yield* app("POST", "/api/water", { _tag: "Drink", id: id(3), day: "2026-12-24", ml: 330 })
+    expect((yield* app("POST", "/api/water", { _tag: "Drink", id: id(4), day, ml: 9000 })).status).toBe(400)
+    yield* app("POST", "/api/water", { _tag: "Remove", id: id(1) })
+
+    const seen = { day, steps: 100, goal: 7500, walks: 0, active: 5, resting: 54, stress: null, battery: 40, charged: 88 }
+    const history = (yield* client("")).history
+    yield* history.watch({ payload: { days: [{ ...seen, water: 750 }] } })
+    // A computer that does not ask Garmin for water yet leaves it alone.
+    yield* history.watch({ payload: { days: [seen] } })
+    expect((yield* app("GET", path)).body).toEqual({ drinks: [{ id: id(2), ml: 500 }], watch: 750 })
+    yield* history.watch({ payload: { days: [{ ...seen, water: 0 }] } })
+    expect((yield* app("GET", path)).body.watch).toBe(0)
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("water"))))
 
 it.effect("keeps your German, and reminds you once at the desk", () =>
   Effect.gen(function*() {

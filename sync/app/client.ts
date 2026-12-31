@@ -49,6 +49,22 @@ export class ReadReading extends UiHttpApi.QueryService<ReadReading>()("app/Read
   staleTime: "10 seconds"
 }) {}
 
+export class ReadWater extends UiHttpApi.QueryService<ReadWater>()("app/ReadWater", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readWater",
+  staleTime: "10 seconds"
+}) {}
+
+export class Drink extends UiHttpApi.CommandService<Drink>()("app/Drink", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "drink",
+  invalidates: () => [ReadWater]
+}) {}
+
 export class NoteReading extends UiHttpApi.CommandService<NoteReading>()("app/NoteReading", {
   api: BrowserApi,
   client: Client,
@@ -78,7 +94,7 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   client: Client,
   group: "door",
   endpoint: "signIn",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater]
 }) {}
 
 export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", {
@@ -86,7 +102,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
   client: Client,
   group: "app",
   endpoint: "signOut",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater]
 }) {}
 
 export class Act extends UiHttpApi.CommandService<Act>()("app/Act", {
@@ -114,7 +130,7 @@ export class NewId extends Command.Service<NewId>()("app/NewId", {
 /** Looks again, after an answer that shows this page is behind. */
 export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
   success: Schema.Void,
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
 }
@@ -125,6 +141,8 @@ export const live = Layer.mergeAll(
   ReadHealth.layer,
   ReadGerman.layer,
   ReadReading.layer,
+  ReadWater.layer,
+  Drink.layer,
   NoteReading.layer,
   Learn.layer,
   Eat.layer,

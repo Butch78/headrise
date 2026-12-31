@@ -130,6 +130,13 @@ how many pages it has. Each morning, note how many pages you read last night: un
 about last night, after that about tonight. It shows how far you are and how many pages a night finish the book within
 a month. A night you read is worth 10 points, and a finished book 100.
 
+## Today and water
+
+[The app](#in-the-browser-and-on-several-devices) opens on *Today*: protein, calories, water and steps, your habits,
+and what is behind for the time of day, so an empty morning is not a failure. One tap adds a glass or a bottle of water.
+What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
+the one that counts, so log a drink in either place.
+
 ## History
 
 Each look is saved to `~/.local/state/headrise/history.db`, a SQLite file only you can read: the
@@ -150,6 +157,7 @@ your own Cloudflare account. Every 15 minutes a separate program shares these th
   and your weight are only in your database in Cloudflare, not on the other devices. The food page plans
   meals for a day of about 2,500 kcal and 200 g protein. It loads its photos from coop.ch, sortiment.lidl.ch and
   Aldi's image server, so those shops see that a browser asked for them, but not what you ate.
+- what you drank stays in your database in Cloudflare too, and is not on the other devices.
 - which days you did German, and homework still to do, so the desktop can remind you.
 - how many pages you read each night and when you finished a book, for the points. The titles are only in your
   database in Cloudflare.
@@ -161,7 +169,7 @@ The monitor itself still has no internet access. Then:
   it. `sync/app.sh out` signs out every browser. The app needs a connection to save a session.
 - `sync/garmin.sh` connects a Garmin watch with a personal key that you make in Garmin Connect. Every hour
   this computer reads the last four weeks and shares each day's steps, recorded walks, active minutes,
-  resting heart rate, stress and Body Battery with your database. A workout with weights counts as a gym
+  resting heart rate, stress, Body Battery and logged water with your database. A workout with weights counts as a gym
   session. Where you were, your name and your heart rate through the day are left out.
 - `sync/days.sh` shows the last two weeks from all devices.
 - After an update, run `sync/setup.sh` again to bring the app up to date. Or run `sync/automatic.sh` once: then

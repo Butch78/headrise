@@ -46,6 +46,7 @@ const fromWatch = Effect.gen(function*() {
   yield* HealthStore.keep(days)
   yield* HealthStore.lifted(workouts)
   yield* Console.log(`Your watch knows ${days.length} of the last 28 days.`)
+  if (days.some(({ water }) => (water ?? 0) > 0)) yield* Console.log("It also knows what you drank.")
   yield* (yield* client(yield* url)).history.watch({ payload: { days } })
   yield* shareGym(yield* url)
 }).pipe(Effect.provide(Database))

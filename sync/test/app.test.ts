@@ -15,6 +15,8 @@ import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { type Gym, Portion } from "../src/api.ts"
+import { drunk } from "../app/TodayPage.ts"
+import { behind, type Day, litres, pace as pacing } from "../app/today.ts"
 import { reminder } from "../src/remind.ts"
 import { outline, understand } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
@@ -187,10 +189,11 @@ it.effect("understands Garmin's days, also when the watch was off", () =>
           heartRate: { restingValue: 54 },
           stress: { avgLevel: 31 },
           bodyBattery: { latestValue: 40, maxValue: 88 },
-          intensityMinutes: { goal: 150, moderate: 20, vigorous: 10 }
+          intensityMinutes: { goal: 150, moderate: 20, vigorous: 10 },
+          hydration: { goalInMl: 2800, consumedInFractionalMl: 1250.4 }
         },
         { calendarDate: day, movement: { steps: { value: 12, goal: 7500 } } },
-        { calendarDate: "2026-12-24", movement: { steps: { goal: 7500 } }, heartRate: {}, bodyBattery: {}, stress: { avgLevel: -1 } }
+        { calendarDate: "2026-12-24", movement: { steps: { goal: 7500 } }, heartRate: {}, bodyBattery: {}, hydration: {}, stress: { avgLevel: -1 } }
       ]
     }, [
       activity(1, "walking", `${day} 08:00:00`, 1500),
@@ -199,13 +202,37 @@ it.effect("understands Garmin's days, also when the watch was off", () =>
       activity(4, "strength_training", `${day} 19:30:00`, 20)
     ])
     expect(days).toEqual([
-      { day, steps: 8123, goal: 7500, walks: 1, active: 40, resting: 54, stress: 31, battery: 40, charged: 88 },
-      { day: "2026-12-24", steps: null, goal: 7500, walks: 0, active: null, resting: null, stress: null, battery: null, charged: null }
+      { day, steps: 8123, goal: 7500, walks: 1, active: 40, resting: 54, stress: 31, battery: 40, charged: 88, water: 1250 },
+      { day: "2026-12-24", steps: null, goal: 7500, walks: 0, active: null, resting: null, stress: null, battery: null, charged: null, water: null }
     ])
     expect(workouts).toEqual([{ id: 3, at: 3000 }])
     expect(yield* understand({ data: [] }, null)).toEqual({ days: [], workouts: [] })
     expect((yield* Effect.flip(understand({ days: [] }, []))).message).toContain("does not know")
   }))
+
+it("counts a drink once that is on the watch and in the app", () => {
+  const drinks = [{ id: "a", ml: 500 }, { id: "b", ml: 250 }]
+  expect([drunk({ drinks, watch: null }), drunk({ drinks, watch: 500 }), drunk({ drinks, watch: 1000 })]).toEqual([750, 750, 1000])
+})
+
+it("says what is behind by the time of day", () => {
+  const nothing: Day = {
+    hour: 7.5, protein: { value: 0, goal: 200 }, kcal: 0, water: 0, steps: { value: 0, synced: true },
+    german: { done: false, hour: 18, due: [] }, read: true, gym: { week: 1, goal: 3, left: 4 }, weighed: true
+  }
+  const names = (day: Partial<Day>) => behind({ ...nothing, ...day }).map(({ what }) => what)
+  expect(names({})).toEqual([])
+  expect(names({ read: false, weighed: false })).toEqual(["Reading", "Weight"])
+  expect(names({ hour: 13, weighed: false })).toEqual(["Water", "Protein", "Steps"])
+  expect(names({ hour: 13, water: 1400, protein: { value: 70, goal: 200 }, steps: { value: 0, synced: false } })).toEqual([])
+  expect(names({ hour: 18, water: 3500, protein: { value: 200, goal: 200 }, steps: { value: 9000, synced: true } })).toEqual(["German"])
+  expect(names({ kcal: 2700, gym: { week: 1, goal: 3, left: 2 } })).toEqual(["Calories", "Gym"])
+  expect(names({ german: { done: true, hour: null, due: ["Page 3", "Page 4"] } })).toEqual(["Homework"])
+  // Nothing known is not the same as nothing done.
+  expect(names({ hour: 23, protein: null, kcal: null, water: null, steps: null, german: null, read: null, weighed: null })).toEqual([])
+  expect(pacing("water", 14)).toBe(0.5)
+  expect([500, 1250, 330, 3000].map(litres)).toEqual(["0.5 l", "1.25 l", "0.33 l", "3.0 l"])
+})
 
 it("compares with your usual, and counts one session a day", () => {
   const day = (day: string, resting: number | null, active: number | null) =>

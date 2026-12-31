@@ -5,7 +5,7 @@ use std::process::Command;
 
 /// Pages of the app, by the habit that they are about.
 const PAGES: [(&str, &str); 5] = [
-    ("gym", "/"),
+    ("gym", "/training"),
     ("protein", "/food"),
     ("steps", "/health"),
     ("german", "/german"),
@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn a_page_on_a_day() {
-        assert_eq!(path("gym", "").unwrap(), "/");
+        assert_eq!(path("gym", "").unwrap(), "/training");
         assert_eq!(
             path("protein", "2026-12-30").unwrap(),
             "/food?day=2026-12-30"

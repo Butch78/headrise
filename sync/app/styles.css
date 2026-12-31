@@ -152,3 +152,19 @@ input::placeholder { color: var(--soft); opacity: 1; }
 .tasks li > span { color: var(--soft); }
 .tasks li > .late { color: #8f2f00; font-weight: 600; }
 .tasks li > button, .noted button { width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.3rem; background: none; }
+
+/* More pages than fit beside each other on a phone. */
+nav { gap: 0.1rem; overflow-x: auto; scrollbar-width: none; }
+nav a { flex: 1 0 auto; padding-inline: 0.3rem; font-size: 0.92rem; }
+nav a:focus-visible { outline-offset: -3px; }
+.behind { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
+.behind a { display: grid; padding: 0.55rem 1rem; line-height: 1.35; border-radius: 12px; background: var(--more); text-decoration: none; }
+.behind strong { font-size: 1.1rem; }
+.sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+.sizes button { display: grid; justify-items: center; gap: 0; padding-inline: 0.25rem; line-height: 1.2; }
+.sizes strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.sizes span { font-weight: 500; font-size: 0.9rem; }
+#water { scroll-margin-top: 1rem; }
+.facts li:has(> a) { padding: 0; }
+.facts a { display: grid; gap: 0.1rem; align-content: start; height: 100%; padding: 0.8rem 1rem; text-decoration: none; }
+.facts a strong { font-size: 1.3rem; }

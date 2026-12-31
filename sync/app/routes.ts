@@ -6,7 +6,10 @@ import { DayName } from "../src/api.ts"
 const search = { day: Schema.optional(DayName) }
 
 export const AppRoute = Route.union({
-  Gym: Route.make("/", { search }),
+  /** Before version 1.23 the gym was here, and the desktop may still ask for it on a day. */
+  Today: Route.make("/", { search }),
+  /** Not /gym, where devices send their records. */
+  Gym: Route.make("/training", { search }),
   Food: Route.make("/food", { search }),
   Health: Route.make("/health"),
   German: Route.make("/german", { search }),

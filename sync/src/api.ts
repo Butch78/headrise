@@ -126,7 +126,9 @@ export const HealthDay = Schema.Struct({
   stress: Count,
   battery: Count,
   /** The most that the battery had that day. */
-  charged: Count
+  charged: Count,
+  /** Ml that you noted on the watch or in Garmin Connect. Missing if Garmin did not say. */
+  water: Schema.optionalKey(Count)
 })
 export type HealthDay = typeof HealthDay.Type
 
@@ -246,6 +248,24 @@ const readHealth = HttpApiEndpoint.get("readHealth", "/api/health", { success: S
 
 const Id = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/))
 const Text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+export const Water = Schema.Struct({
+  drinks: Schema.Array(Schema.Struct({ id: Schema.String, ml: Schema.Int })),
+  /** What the watch counted for the whole day, in ml. It cannot say which drinks those were. */
+  watch: Schema.NullOr(Schema.Int)
+})
+export type Water = typeof Water.Type
+
+export const WaterAction = Schema.TaggedUnion({
+  /** The browser picks the id, so sending it twice notes it once. */
+  Drink: { id: Id, day: DayName, ml: Schema.Int.check(Schema.isBetween({ minimum: 10, maximum: 3000 })) },
+  Remove: { id: Id }
+})
+export type WaterAction = typeof WaterAction.Type
+
+const readWater = HttpApiEndpoint.get("readWater", "/api/water", { query: { day: DayName }, success: Water })
+const drink = HttpApiEndpoint.post("drink", "/api/water", { payload: WaterAction, success: Schema.Void })
+
 export const HOURS = [8, 21] as const
 
 export const German = Schema.Struct({
@@ -310,7 +330,7 @@ export type ReadingAction = typeof ReadingAction.Type
 const readReading = HttpApiEndpoint.get("readReading", "/api/reading", { query: { day: DayName }, success: Reading })
 const noteReading = HttpApiEndpoint.post("noteReading", "/api/reading", { payload: ReadingAction, success: Schema.Void })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, addDevice, signOut).middleware(SignedIn) {}
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

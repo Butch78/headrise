@@ -1,0 +1,177 @@
+import { Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { Gym, type Water, type WaterAction } from "../src/api.ts"
+import { Drink, LookAgain, NewId, ReadFood, ReadGerman, ReadHealth, ReadReading, ReadWater } from "./client.ts"
+import { TARGET } from "./meals.ts"
+import { dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
+import { AppRoute } from "./routes.ts"
+import { AIM, behind, type Day, litres, number } from "./today.ts"
+
+/** A glass, a can, a small bottle and a large one, in ml. */
+const SIZES = [250, 330, 500, 750] as const
+
+/** The larger count, since a drink that is in both should not count twice. */
+export const drunk = ({ drinks, watch }: Water): number =>
+  Math.max(drinks.reduce((sum, { ml }) => sum + ml, 0), watch ?? 0)
+
+export const TodayMessage = UiSchema.TaggedEnum({
+  ClickedDrink: { ml: Schema.Int },
+  GotId: { id: Schema.String, day: Schema.String, ml: Schema.Int },
+  ClickedRemove: { id: Schema.String, ml: Schema.Int },
+  Saved: { said: Schema.String },
+  Failed: { behind: Schema.Boolean },
+  Ticked: {}
+})
+
+const save = (action: WaterAction, said: string) =>
+  Drink.make({ payload: action }).pipe(Command.match({
+    onSuccess: () => TodayMessage.Saved({ said }),
+    onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
+  }))
+
+const hourOf = (time: Date) => time.getHours() + time.getMinutes() / 60
+
+export const TodayPage = Html.component({
+  name: "TodayPage",
+  props: Schema.Struct({ now: Schema.Date, gym: Gym, /** For the tests. */ hour: Schema.optionalKey(Schema.Finite) }),
+  model: Schema.Struct({
+    hour: Schema.Finite,
+    said: Schema.NullOr(Schema.String),
+    trouble: Schema.NullOr(Schema.String)
+  }),
+  message: TodayMessage,
+  queries: {
+    food: { query: ReadFood, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
+    water: { query: ReadWater, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
+    health: { query: ReadHealth, args: () => ({}) },
+    german: { query: ReadGerman, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
+    lastNight: { query: ReadReading, args: ({ props }) => ({ query: { day: dayName(props.now, 1) } }) }
+  }
+}).make({
+  init: ($) => ({ hour: $.props.hour ?? hourOf(new Date()), said: null, trouble: null }),
+  subscriptions: () => [Subscription.make("clock", Stream.tick("1 minute").pipe(Stream.as(TodayMessage.Ticked())))],
+  update: ($, message) => {
+    const day = dayName($.props.now)
+    const quiet = $.evolve({ said: null, trouble: null })
+    return TodayMessage.match(message, {
+      ClickedDrink: ({ ml }) => quiet.run(NewId.make().pipe(Command.map((id) => TodayMessage.GotId({ id, day, ml })))),
+      GotId: ({ id, day, ml }) => $.run(save({ _tag: "Drink", id, day, ml }, `${ml} ml added.`)),
+      ClickedRemove: ({ id, ml }) => quiet.run(save({ _tag: "Remove", id }, `${ml} ml taken back.`)),
+      Saved: ({ said }) => $.evolve({ said }),
+      Failed: ({ behind }) => {
+        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
+        return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
+      },
+      Ticked: () => $.evolve({ hour: $.props.hour ?? hourOf(new Date()) })
+    })
+  },
+  view: (h, model) => {
+    const { now, gym } = h.props
+    const busy = h.isRunning(Drink) || h.isRunning(NewId)
+    const today = dayName(now)
+    const { food, water, health, german, lastNight } = h.queries
+    const all = [food, water, health, german, lastNight]
+    const known = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | null =>
+      AsyncResult.match(result, { onInitial: () => null, onFailure: () => null, onSuccess: ({ value }) => value as A | null })
+
+    const page = () => {
+      const [eaten, drinks, days, learning, night] = [known(food), known(water), known(health), known(german), known(lastNight)]
+      const watch = days?.find(({ day }) => day === today)
+      const week = daysThisWeek(gym.sessions, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, -1))
+      const went = gym.sessions.some(({ at }) => dayName(new Date(at)) === today)
+      const protein = eaten === null
+        ? null
+        : { value: eaten.eaten.reduce((sum, { protein }) => sum + protein, 0), goal: eaten.goal ?? TARGET.protein }
+      const kcal = eaten === null ? null : eaten.eaten.reduce((sum, { kcal }) => sum + (kcal ?? 0), 0)
+      const weight = eaten?.weights[0]
+      const open = learning?.homework.filter(({ done }) => !done) ?? []
+      const pages = night?.noted.reduce((sum, { pages }) => sum + pages, 0) ?? 0
+      const day: Day = {
+        hour: model.hour,
+        protein,
+        kcal,
+        water: drinks === null ? null : drunk(drinks),
+        // Without any day from a watch there is none to speak of.
+        steps: days === null || days.length === 0 ? null : { value: watch?.steps ?? 0, synced: typeof watch?.steps === "number" },
+        german: learning === null
+          ? null
+          : { done: learning.done, hour: learning.hour, due: open.filter(({ due }) => due <= today).map(({ what }) => what) },
+        read: night === null || (night.current === null && night.noted.length === 0) ? null : night.noted.length > 0,
+        gym: { week, goal: gym.goal, left: 7 - (now.getDay() + 6) % 7 - (went ? 1 : 0) },
+        weighed: eaten === null ? null : weight?.day === today
+      }
+      const list = behind(day)
+      const wheel = (label: string, value: number, target: number, unit: string) => Wheel(h, { label, value, planned: 0, target, unit })
+      const fact = (page: Exclude<AppRoute["_tag"], "NotFound">, label: string, value: string, about: string | null) =>
+        h.li.key(label).children(
+          h.a.attr("href", AppRoute[page].href()).children(h.span(label), h.strong(value), about !== null && h.span.class("soft").children(about))
+        )
+
+      return h.div.class("page").children(
+        all.some(({ _tag }) => _tag === "Failure") &&
+          h.p.class("trouble").attr("role", "alert").children("Some of this could not be loaded. Check your connection and load the page again."),
+        h.section(
+          h.h2(list.length === 0 ? "Nothing is behind" : "Behind right now"),
+          list.length === 0
+            ? h.p.class("outlook good").children("You are on pace for this time of day.")
+            : h.ul.class("behind").children(
+              list.map(({ what, says, page }) => {
+                const words = [h.strong(what), h.span(says)]
+                return h.li.key(what).children(
+                  h.a.attr("href", page === null ? "#water" : AppRoute[page].href()).children(...words)
+                )
+              })
+            )
+        ),
+        drinks !== null && h.section.attr("id", "water").children(
+          h.h2("Add water"),
+          h.div.class("sizes").children(
+            SIZES.map((ml) =>
+              h.button.key(String(ml)).attrs({ type: "button", "aria-label": `Add ${ml} ml` }).disabled(busy)
+                .on("click", TodayMessage.ClickedDrink({ ml })).children(h.strong(String(ml)), h.span("ml"))
+            )
+          ),
+          drinks.watch !== null && drinks.watch > 0 && h.p.class("soft").children(
+            `Your watch says ${litres(drinks.watch)}, and here you added ${
+              litres(drinks.drinks.reduce((sum, { ml }) => sum + ml, 0))
+            }. The larger one counts, so no drink counts twice.`
+          ),
+          drinks.drinks.length > 0 && h.button.attr("type", "button").disabled(busy)
+            .on("click", TodayMessage.ClickedRemove(drinks.drinks.at(-1)!)).children(`Take back the last ${drinks.drinks.at(-1)!.ml} ml`)
+        ),
+        h.section(
+          h.h2("Today so far"),
+          h.div.class("wheels").children(
+            protein !== null && wheel("Protein", protein.value, protein.goal, "g"),
+            kcal !== null && wheel("Calories", kcal, TARGET.kcal, "kcal"),
+            day.water !== null && wheel("Water", day.water, AIM.water, "ml"),
+            day.steps !== null && wheel("Steps", day.steps.value, AIM.steps, "steps")
+          ),
+          day.steps?.synced === false &&
+            h.p.class("soft").children("No steps from your watch yet today. They arrive once an hour while your computer is on.")
+        ),
+        h.section(
+          h.h2("Habits"),
+          h.ul.class("facts").children(
+            fact("Gym", "Gym this week", `${week} of ${gym.goal}`, went ? "you went today" : null),
+            learning !== null && fact("German", "German", learning.done ? "Done" : "Not yet",
+              open.length === 0 ? null : `${open.length} homework open, next ${open[0]!.due === today ? "today" : shown(open[0]!.due)}`),
+            night !== null && fact("Reading", "Read last night", night.noted.length > 0 ? `${pages} ${pages === 1 ? "page" : "pages"}` : "Not noted",
+              night.current?.title ?? null),
+            eaten !== null && fact("Food", "Weight", weight === undefined ? "None yet" : `${short(weight.kg)} kg`,
+              weight === undefined ? null : weight.day === today ? "this morning" : shown(weight.day))
+          )
+        )
+      )
+    }
+
+    return h.main(
+      h.header(h.h1("Today"), h.p.class("soft").children(shown(today))),
+      h.div.class("news").attr("role", "status").children(model.said !== null && h.p(model.said)),
+      model.trouble !== null && h.p.class("trouble").attr("role", "alert").children(model.trouble),
+      all.some(({ _tag }) => _tag === "Initial") ? h.p.class("soft").children("Loading…") : page()
+    )
+  }
+})

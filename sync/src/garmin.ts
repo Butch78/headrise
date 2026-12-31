@@ -78,7 +78,9 @@ const Days = Schema.Struct({
     heartRate: part({ restingValue: Maybe }),
     stress: part({ avgLevel: Maybe }),
     bodyBattery: part({ latestValue: Maybe, maxValue: Maybe }),
-    intensityMinutes: part({ moderate: Maybe, vigorous: Maybe })
+    intensityMinutes: part({ moderate: Maybe, vigorous: Maybe }),
+    // Nothing measures it: it is what you tapped on the watch or in Garmin Connect.
+    hydration: part({ consumedInFractionalMl: Maybe })
   }))
 })
 
@@ -104,7 +106,7 @@ export const understand = Effect.fnUntraced(function*(days: unknown, activities:
     recorded.filter((a) => kind.test(a.activityType.typeKey) && (a.duration ?? 0) >= seconds)
   const walks = long(WALK, /walk|hiking/)
   const known = new Map<string, HealthDay>()
-  for (const { calendarDate: day, movement, heartRate, stress, bodyBattery, intensityMinutes } of data) {
+  for (const { calendarDate: day, movement, heartRate, stress, bodyBattery, intensityMinutes, hydration } of data) {
     const steps = whole(movement?.steps?.value)
     // More than one source can know a day. The one with most steps was on your wrist.
     if ((known.get(day)?.steps ?? -1) > (steps ?? -1)) continue
@@ -118,7 +120,8 @@ export const understand = Effect.fnUntraced(function*(days: unknown, activities:
       resting: whole(heartRate?.restingValue),
       stress: whole(stress?.avgLevel),
       battery: whole(bodyBattery?.latestValue),
-      charged: whole(bodyBattery?.maxValue)
+      charged: whole(bodyBattery?.maxValue),
+      water: whole(hydration?.consumedInFractionalMl)
     })
   }
   return {

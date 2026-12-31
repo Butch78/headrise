@@ -13,15 +13,17 @@ import { ReadingPage } from "./ReadingPage.ts"
 import { AppRoute } from "./routes.ts"
 import { readSwaps, SaveSwaps } from "./swaps.ts"
 import { SignInPage } from "./SignInPage.ts"
+import { TodayPage } from "./TodayPage.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ClickedTryAgain: {}
 })
 
-/** An address that does not exist shows the gym. */
-const pageOf = (route: AppRoute) => route._tag === "NotFound" ? "Gym" : route._tag
-const PAGES = ["Gym", "Food", "Health", "German", "Reading"] as const
+/** An address that does not exist shows today. */
+const pageOf = (route: AppRoute) =>
+  route._tag === "NotFound" ? "Today" : route._tag === "Today" && route.search.day !== undefined ? "Gym" : route._tag
+const PAGES = ["Today", "Gym", "Food", "Health", "German", "Reading"] as const
 
 export const AppNoDeps = Html.component({
   name: "App",
@@ -58,7 +60,9 @@ export const AppNoDeps = Html.component({
                 .children(page)
             )
           ),
-          route._tag === "Food"
+          pageOf(route) === "Today"
+            ? TodayPage(h, { key: "today", props: { now: today, gym: value } })
+            : route._tag === "Food"
             ? FoodPage(h, { key: `food ${ago}`, props: { now: today, ago, initialSwaps: readSwaps() } })
             : route._tag === "Health"
             ? HealthPage(h, { key: "health", props: { now: today } })

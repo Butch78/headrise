@@ -25,7 +25,7 @@ link=$(app code 2>/dev/null)
 xdg-open "$link" >/dev/null 2>&1 || echo "Open this in your browser: $link"
 
 phone=$(app code 2>/dev/null)
-echo "Your gym is open in the browser. On your phone, scan this:"
+echo "The app is open in the browser. On your phone, scan this:"
 echo
 if command -v qrencode >/dev/null; then qrencode -t ANSIUTF8 -m 2 "$phone"; fi
 echo "Or open ${phone%%/#*} and type ${phone##*#}"
