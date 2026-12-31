@@ -101,6 +101,7 @@ progress.full::-moz-progress-bar { background: var(--ink); }
 .portions { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .portions button { width: 100%; height: 100%; display: grid; gap: 0.1rem; align-content: center; text-align: start; line-height: 1.3; }
 .portions span { color: var(--soft); font-weight: 500; font-size: 0.95rem; }
+.portions img { width: 100%; height: 6rem; margin-bottom: 0.35rem; object-fit: contain; border-radius: 8px; background: #fff; }
 .field { display: grid; gap: 0.35rem; font-weight: 600; }
 form.inline { grid-template-columns: 1fr auto; align-items: end; }
 /* The router tells screen readers which page this is. Its own inline style is blocked by our policy. */

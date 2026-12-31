@@ -34,14 +34,14 @@ export default Cloudflare.Worker(
   {
     main: import.meta.url,
     ...named("HEADRISE_WORKER"),
-    // The app in the browser. Everything else is an answer from the code below.
+    // The app in the browser. Only the photos of Coop's food come from elsewhere. Everything else is an answer from the code below.
     assets: {
       directory: "./dist",
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*", "/checks", "/days", "/gym", "/watch", "/codes", "/sign-out-all"],
       headers: [
         "/*",
-        "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://www.coop.ch; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         "  Referrer-Policy: no-referrer",
         "  X-Content-Type-Options: nosniff",
         "  X-Robots-Tag: noindex"

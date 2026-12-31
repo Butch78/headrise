@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html"
 import { type Food, FOOD_LIMITS, type FoodAction, Portion } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
 import { COMMON } from "./common.ts"
+import { COOP, coopFood } from "./coop.ts"
 import { amount, dayName, short, shown } from "./parts.ts"
 
 /** Grams of protein per kg you weigh. Studies of people who lift found little gain beyond it. */
@@ -25,6 +26,7 @@ export const FoodMessage = UiSchema.TaggedEnum({
   SubmittedGoal: {},
   ChoseGoal: { grams: Schema.Int },
   SubmittedWeight: {},
+  LostPhoto: { photo: Schema.String },
   MovedDay: { ago: Schema.Int },
   Saved: { said: Schema.String },
   Failed: { behind: Schema.Boolean }
@@ -59,6 +61,8 @@ export const FoodPage = Html.component({
     kcal: Schema.String,
     weight: Schema.String,
     goal: Schema.String,
+    /** Photos that Coop did not send. */
+    lost: Schema.Array(Schema.String),
     said: Schema.NullOr(Schema.String),
     trouble: Schema.NullOr(Schema.String)
   }),
@@ -72,7 +76,7 @@ export const FoodPage = Html.component({
     }
   }
 }).make({
-  init: ($) => ({ ago: $.props.ago, ...EMPTY, weight: "", goal: "", said: null, trouble: null }),
+  init: ($) => ({ ago: $.props.ago, ...EMPTY, weight: "", goal: "", lost: [], said: null, trouble: null }),
   update: ($, message) => {
     const day = dayName($.props.now, $.model.ago)
     const quiet = $.evolve({ said: null, trouble: null })
@@ -97,6 +101,7 @@ export const FoodPage = Html.component({
         const kg = amount($.model.weight, ...FOOD_LIMITS.kg)
         return kg === null ? $.model : quiet.run(save({ _tag: "Weigh", day, kg }, "Weight saved."))
       },
+      LostPhoto: ({ photo }) => $.evolve({ lost: [...$.model.lost, photo] }),
       MovedDay: ({ ago }) => $.evolve({ ago: Math.max(ago, 0), said: null, trouble: null }),
       Saved: ({ said }) => {
         const typed = typedPortion($.model)
@@ -123,13 +128,23 @@ export const FoodPage = Html.component({
       )
     const portions = (list: ReadonlyArray<Portion>) =>
       h.ul.class("portions").children(
-        list.map((portion) =>
-          h.li.key(portion.name).children(
+        list.map((portion) => {
+          const coop = coopFood(portion.name)
+          const photo = coop?.photo ?? null
+          return h.li.key(portion.name).children(
             h.button.attrs({ type: "button", "aria-label": `Add ${portion.name}` }).disabled(busy)
               .on("click", FoodMessage.ChosePortion({ portion }))
-              .children(h.strong(portion.name), h.span(about(portion)))
+              .children(
+                // Decoration: the name is beside it. Without a photo from Coop there is no empty frame.
+                photo !== null && !model.lost.includes(photo) &&
+                  h.img.attrs({ src: photo, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
+                    .on("error", FoodMessage.LostPhoto({ photo })),
+                h.strong(portion.name),
+                h.span(about(portion)),
+                coop !== undefined && coop.price !== null && h.span(`about CHF ${coop.price.toFixed(2)}`)
+              )
           )
-        )
+        })
       )
 
     const page = ({ eaten, goal, usual, weights }: Food) => {
@@ -171,6 +186,11 @@ export const FoodPage = Html.component({
             ),
             h.button.class("main").attr("type", "submit").disabled(busy || typedPortion(model) === null).children("Add")
           )
+        ),
+        h.details.attr("open", "").children(
+          h.summary("From Coop"),
+          h.p.class("soft").children("One pack each, unless it says otherwise. Prices are from late 2026."),
+          portions(COOP.map(({ portion }) => portion))
         ),
         h.details.attr("open", usual.length < 4 ? "" : undefined).children(
           h.summary("Common food"),

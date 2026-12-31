@@ -1,17 +1,18 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Act, LookAgain, SignIn } from "../app/client.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
+import { COOP, coopFood } from "../app/coop.ts"
 import { goalFor } from "../app/FoodPage.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
-import type { Gym } from "../src/api.ts"
+import { type Gym, Portion } from "../src/api.ts"
 import { reminder } from "../src/remind.ts"
 import { outline, understand } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
@@ -102,6 +103,16 @@ it("names the day where you are, and picks a goal for your weight", () => {
   expect(dayName(new Date(2027, 0, 1, 0, 5))).toBe("2027-01-01")
   expect(dayName(new Date(2027, 0, 1, 23, 55), 1)).toBe("2026-12-31")
   expect([80, 82.4, 40, 250].map(goalFor)).toEqual([130, 130, 65, 300])
+})
+
+it("offers Coop's food as portions that can be saved, with photos from Coop only", () => {
+  for (const { portion, photo } of COOP) {
+    expect(Schema.is(Portion)(portion)).toBe(true)
+    if (photo !== null) expect(photo).toMatch(/^https:\/\/www\.coop\.ch\/img\//)
+  }
+  expect(new Set(COOP.map(({ portion }) => portion.name)).size).toBe(COOP.length)
+  expect(coopFood("betty bossi mischsalat, 150 g")?.price).toBe(1.95)
+  expect(coopFood("Egg")).toBeUndefined()
 })
 
 it("names Garmin's fields without telling what is in them", () => {
