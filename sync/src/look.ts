@@ -17,6 +17,8 @@ const parts = (last: Date): Record<string, string> => {
     stress: `/usersummary-service/stats/stress/daily/${from}/${to}`,
     battery: `/wellness-service/wellness/bodyBattery/reports/daily?startDate=${day(last, 6)}&endDate=${to}`,
     heart: `/wellness-service/wellness/dailyHeartRate?date=${to}`,
+    water: `/usersummary-service/stats/hydration/daily/${from}/${to}`,
+    "water today": `/usersummary-service/usersummary/hydration/daily/${to}`,
     weight: `/weight-service/weight/range/${from}/${to}?includeAll=true`
   }
 }
