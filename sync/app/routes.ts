@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Route } from "effect/ui"
-import { DayName } from "../src/api.ts"
+import { DayName, PersonId } from "../src/api.ts"
 
 /** A day that is over, to note something you forgot. Without it a page is about today. */
 const search = { day: Schema.optional(DayName) }
@@ -14,6 +14,8 @@ export const AppRoute = Route.union({
   Health: Route.make("/health"),
   German: Route.make("/german", { search }),
   Reading: Route.make("/reading", { search }),
+  /** With an id, the page of that one person. */
+  People: Route.make("/people", { search: { who: Schema.optional(PersonId) } }),
   NotFound: Route.make("/*")
 })
 export type AppRoute = typeof AppRoute.Type

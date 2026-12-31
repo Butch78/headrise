@@ -39,6 +39,8 @@ export interface Day {
   /** `left` is how many days this week still has, today included unless you went already. */
   readonly gym: { readonly week: number; readonly goal: number; readonly left: number }
   readonly weighed: boolean | null
+  /** Names: whose birthday is today, unless you were in touch, and who it is time to be in touch with. */
+  readonly people: { readonly birthdays: ReadonlyArray<string>; readonly due: ReadonlyArray<string> } | null
 }
 
 type Page = Exclude<AppRoute["_tag"], "NotFound">
@@ -55,6 +57,9 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
   const add = (what: string, says: string, page: Page | null) => list.push({ what, says, page })
   const late = (what: keyof typeof SPREAD, value: number, goal: number) => value < goal * (pace(what, hour) - SLACK)
 
+  if (day.people !== null && day.people.birthdays.length > 0) {
+    add("Birthday", `Wish ${day.people.birthdays.join(" and ")} a happy birthday.`, "People")
+  }
   if (german !== null && german.due.length > 0) {
     add("Homework", german.due.length === 1 ? german.due[0]! : `${german.due[0]!}, and ${german.due.length - 1} more`, "German")
   }
@@ -83,5 +88,9 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
   if (german !== null && !german.done && hour >= (german.hour ?? EVENING)) add("German", "Nothing yet today.", "German")
   if (day.read === false) add("Reading", "Note last night's pages.", "Reading")
   if (day.weighed === false && hour < MORNING) add("Weight", "Weigh yourself before breakfast.", "Food")
+  if (day.people !== null && day.people.due.length > 0) {
+    const [first, ...more] = day.people.due
+    add("Keep in touch", more.length === 0 ? `It is time to write to ${first}.` : `${first}, and ${more.length} more.`, "People")
+  }
   return list
 }

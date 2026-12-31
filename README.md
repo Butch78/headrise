@@ -137,6 +137,13 @@ and what is behind for the time of day, so an empty morning is not a failure. On
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
 
+## People
+
+The *People* page of [the app](#in-the-browser-and-on-several-devices) helps you stay in touch. For each person, note what
+you want to remember, their birthday and how often you want to be in touch. It shows who it is time for and whose
+birthday is near, and so does *Today*. One tap notes that you were in touch, and on a person's own page you can add
+what you talked about. Removing a person removes every note about them.
+
 ## History
 
 Each look is saved to `~/.local/state/headrise/history.db`, a SQLite file only you can read: the
@@ -158,6 +165,8 @@ your own Cloudflare account. Every 15 minutes a separate program shares these th
   meals for a day of about 2,500 kcal and 200 g protein. It loads its photos from coop.ch, sortiment.lidl.ch and
   Aldi's image server, so those shops see that a browser asked for them, but not what you ate.
 - what you drank stays in your database in Cloudflare too, and is not on the other devices.
+- the people you know, and your notes on them, are only in your database in Cloudflare. They are not encrypted beyond
+  what Cloudflare does itself, and anyone who opens the app in a browser that is signed in can read them.
 - which days you did German, and homework still to do, so the desktop can remind you.
 - how many pages you read each night and when you finished a book, for the points. The titles are only in your
   database in Cloudflare.

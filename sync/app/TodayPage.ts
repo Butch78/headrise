@@ -3,9 +3,10 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Gym, type Water, type WaterAction } from "../src/api.ts"
-import { Drink, LookAgain, NewId, ReadFood, ReadGerman, ReadHealth, ReadReading, ReadWater } from "./client.ts"
+import { Drink, LookAgain, NewId, ReadFood, ReadGerman, ReadHealth, ReadPeople, ReadReading, ReadWater } from "./client.ts"
 import { TARGET } from "./meals.ts"
 import { dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
+import { birthdays, dueNow } from "./people.ts"
 import { AppRoute } from "./routes.ts"
 import { AIM, behind, type Day, litres, number } from "./today.ts"
 
@@ -47,7 +48,8 @@ export const TodayPage = Html.component({
     water: { query: ReadWater, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     health: { query: ReadHealth, args: () => ({}) },
     german: { query: ReadGerman, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
-    lastNight: { query: ReadReading, args: ({ props }) => ({ query: { day: dayName(props.now, 1) } }) }
+    lastNight: { query: ReadReading, args: ({ props }) => ({ query: { day: dayName(props.now, 1) } }) },
+    people: { query: ReadPeople, args: () => ({}) }
   }
 }).make({
   init: ($) => ({ hour: $.props.hour ?? hourOf(new Date()), said: null, trouble: null }),
@@ -71,13 +73,14 @@ export const TodayPage = Html.component({
     const { now, gym } = h.props
     const busy = h.isRunning(Drink) || h.isRunning(NewId)
     const today = dayName(now)
-    const { food, water, health, german, lastNight } = h.queries
-    const all = [food, water, health, german, lastNight]
+    const { food, water, health, german, lastNight, people } = h.queries
+    const all = [food, water, health, german, lastNight, people]
     const known = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | null =>
       AsyncResult.match(result, { onInitial: () => null, onFailure: () => null, onSuccess: ({ value }) => value as A | null })
 
     const page = () => {
       const [eaten, drinks, days, learning, night] = [known(food), known(water), known(health), known(german), known(lastNight)]
+      const everyone = known(people)
       const watch = days?.find(({ day }) => day === today)
       const week = daysThisWeek(gym.sessions, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, -1))
       const went = gym.sessions.some(({ at }) => dayName(new Date(at)) === today)
@@ -100,7 +103,11 @@ export const TodayPage = Html.component({
           : { done: learning.done, hour: learning.hour, due: open.filter(({ due }) => due <= today).map(({ what }) => what) },
         read: night === null || (night.current === null && night.noted.length === 0) ? null : night.noted.length > 0,
         gym: { week, goal: gym.goal, left: 7 - (now.getDay() + 6) % 7 - (went ? 1 : 0) },
-        weighed: eaten === null ? null : weight?.day === today
+        weighed: eaten === null ? null : weight?.day === today,
+        people: everyone === null ? null : {
+          birthdays: birthdays(everyone, today, 0).filter(({ person }) => person.last !== today).map(({ person }) => person.name),
+          due: dueNow(everyone, today).map(({ name }) => name)
+        }
       }
       const list = behind(day)
       const wheel = (label: string, value: number, target: number, unit: string) => Wheel(h, { label, value, planned: 0, target, unit })

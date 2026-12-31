@@ -330,7 +330,47 @@ export type ReadingAction = typeof ReadingAction.Type
 const readReading = HttpApiEndpoint.get("readReading", "/api/reading", { query: { day: DayName }, success: Reading })
 const noteReading = HttpApiEndpoint.post("noteReading", "/api/reading", { payload: ReadingAction, success: Schema.Void })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, addDevice, signOut).middleware(SignedIn) {}
+/** A person's id, also in the address of their page. */
+export const PersonId = Id
+const Note = Schema.String.check(Schema.isMaxLength(2000))
+/** What you know of a person. */
+const about = {
+  name: Name,
+  about: Note,
+  /** Month and day, such as 04-23. Many people never tell you the year. */
+  birthday: Schema.NullOr(Schema.String.check(Schema.isPattern(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/))),
+  born: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1900, maximum: 2100 }))),
+  /** Days until it is time to be in touch again. Null for no reminder. */
+  every: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 })))
+}
+export const PersonDetails = Schema.Struct(about)
+export type PersonDetails = typeof PersonDetails.Type
+export const Person = Schema.Struct({ id: Schema.String, ...about, since: DayName, last: Schema.NullOr(DayName) })
+export type Person = typeof Person.Type
+export const PersonNotes = Schema.Struct({
+  person: Person,
+  /** The newest first. */
+  contacts: Schema.Array(Schema.Struct({ id: Schema.String, day: DayName, note: Schema.String }))
+})
+export type PersonNotes = typeof PersonNotes.Type
+
+export const PeopleAction = Schema.TaggedUnion({
+  /** `last` is when you were in touch before you added them, if you know. */
+  Add: { id: Id, day: DayName, last: Schema.NullOr(DayName), ...about },
+  Change: { id: Id, ...about },
+  /** With all that you noted. */
+  Remove: { id: Id },
+  Contact: { id: Id, person: Id, day: DayName, note: Note },
+  RemoveContact: { id: Id }
+})
+export type PeopleAction = typeof PeopleAction.Type
+
+const readPeople = HttpApiEndpoint.get("readPeople", "/api/people", { success: Schema.Array(Person) })
+/** Null if you removed them. */
+const readPerson = HttpApiEndpoint.get("readPerson", "/api/person", { query: { id: Id }, success: Schema.NullOr(PersonNotes) })
+const notePeople = HttpApiEndpoint.post("notePeople", "/api/people", { payload: PeopleAction, success: Schema.Void })
+
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readPeople, readPerson, notePeople, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}
