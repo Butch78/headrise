@@ -29,6 +29,9 @@ const FOOD = {
   strips: per100("cooked chicken strips, 130 g", 122, 24, 2.5, { grams: 130, one: "pack", many: "packs" }),
   beef: per100("lean minced beef", 175, 20, 10.5),
   salmon: per100("salmon fillet", 205, 20, 13.5),
+  // An estimate from Betty Bossi's other Caesar salads, with half of the dressing.
+  caesar: per100("Betty Bossi Caesar salad with schnitzel", 174, 8.7, 9.6, { grams: 230, one: "", many: "" }),
+  paprika: per100("Betty Bossi chicken strips, paprika and honey, 130 g", 129, 24, 2.9, { grams: 130, one: "pack", many: "packs" }),
   // An estimate from the bowls that Aldi sells in Germany and Britain.
   poke: per100("salmon poke bowl from Aldi", 128.6, 4.6, 2.6, { grams: 350, one: "", many: "" }),
   tuna: per100("tuna in water, drained", 110, 25, 0.8),
@@ -72,7 +75,8 @@ export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
     { name: "Chicken, rice and vegetables", how: "Fry the chicken until no pink is left. Cook twice the amount for another day.", grams: { chicken: 210, rice: 90, veg: 200, oil: 15 } },
     { name: "Tuna and lentil salad", how: "No cooking. Rinse the lentils.", grams: { tuna: 120, lentils: 240, salad: 150, tomato: 100, bread: 80, oil: 15 } },
     { name: "Chicken wraps with feta", how: "Fry the chicken without oil until no pink is left, then roll it all up.", grams: { chicken: 170, wrap: 130, salad: 150, tomato: 100, feta: 40 } },
-    { name: "Aldi salmon poke bowl with a protein drink", how: "Nothing to prepare. The drink adds the protein that the bowl lacks.", grams: { poke: 350, drink: 500 } }
+    { name: "Aldi salmon poke bowl with a protein drink", how: "Nothing to prepare. The drink adds the protein that the bowl lacks.", grams: { poke: 350, drink: 500 } },
+    { name: "Caesar salad with chicken strips", how: "All from Coop, nothing to cook. Put the strips on the salad and use half of the dressing. Skyr and a banana after it.", grams: { caesar: 230, paprika: 130, skyr: 100, banana: 120 } }
   ],
   Snack: [
     { name: "Protein drink and a banana", how: "Good before or after training.", grams: { drink: 500, banana: 120 } },

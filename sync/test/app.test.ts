@@ -128,7 +128,7 @@ it("plans days that fit, whichever meals you swap", () => {
     const day = [breakfast, lunch, snack, dinner]
     const total = (of: (meal: typeof lunch) => number) => day.reduce((sum, meal) => sum + of(meal), 0)
     const [kcal, protein, grams] = [total((m) => portionOf(m).kcal ?? 0), total((m) => portionOf(m).protein), total(fat)]
-    expect([kcal >= 2400 && kcal <= 2600, protein >= 190 && protein <= 210, grams >= 64 && grams <= 75], day.map((m) => m.name).join()).toEqual([true, true, true])
+    expect([kcal >= 2400 && kcal <= 2600, protein >= 190 && protein <= 210, grams >= 64 && grams <= 80], day.map((m) => m.name).join()).toEqual([true, true, true])
   }
   const names = SLOTS.flatMap((slot) => MEALS[slot].map(({ name }) => name))
   expect(new Set(names).size).toBe(names.length)

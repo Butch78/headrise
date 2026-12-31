@@ -32,6 +32,9 @@ export const SHOPS: Record<"Coop" | "Aldi" | "Lidl", ReadonlyArray<ShopFood>> = 
   Coop: [
     food("Coop High Protein Drink strawberry, 500 ml", 40, 285, 1.95, `${COOP}6876664_001.jpg`),
     food("Bell salt and pepper chicken strips, 130 g", 31.2, 159, 6.1, `${COOP}3958397_001.jpg`),
+    food("Betty Bossi chicken strips paprika and honey, 130 g", 31.2, 168, 5.95, `${COOP}6661313_001.jpg`),
+    // An estimate from Betty Bossi's other Caesar salads.
+    food("Betty Bossi Caesar salad with schnitzel, half the dressing", 20, 400, null, null),
     food("Betty Bossi grilled chicken breast, 110 g", 25.3, 130, 4.95, `${COOP}6690821_001.jpg`),
     food("Coop High Protein Cottage Cheese, 200 g", 30, 160, null, null),
     food("Emmi High Protein Double Zero Choco, 330 ml", 26.4, 205, 3.15, `${COOP}7420361_001.jpg`),
@@ -69,6 +72,7 @@ export const PRODUCTS = {
   feta: lidl("Feta AOP, 200 g", 2.59, "4/8/48087_PSXX", "id/13772/s/feta-aop-0048087/category/62/"),
   chicken: lidl("Pouletbrust, 700 g", 9.45, "1/5/158795_FKBF_1", "_ignore_category/1/id/14707/s/pouletbrust-0158795/"),
   strips: coop("Bell chicken strips at Coop, 130 g", 6.1, "3958397_001", "en/food/meat-fish/breaded-ready-to-cook/meat-fish/bell-diced-salted-peppered-chicken-breast/p/3958397"),
+  paprika: coop("Betty Bossi strips at Coop, 130 g", 5.95, "6661313_001", "en/food/meat-fish/breaded-ready-to-cook/meat-fish/betty-bossi-chicken-strips-paprika-honey/p/6661313"),
   beef: lidl("Rindshackfleisch, 300 g", 5.95, "5/1/5110568_FKBF", "_ignore_category/1/id/15411/s/rindshackfleisch-5110568/"),
   salmon: lidl("ASC Lachsfilet, 3 × 125 g", 11.99, "1/5/158757_PSXX_1", "_ignore_category/1/id/14238/s/asc-lachsfilet-portionen-0158757/"),
   tuna: {
