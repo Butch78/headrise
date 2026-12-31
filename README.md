@@ -147,8 +147,9 @@ your own Cloudflare account. Every 15 minutes a separate program shares these th
   on the device, since they only fit its camera.
 - your gym sessions, training maxes and goal, in both directions.
 - how much protein you ate each day, and the goal, so the desktop can count the points. What you ate
-  and your weight are only in your database in Cloudflare, not on the other devices. The food page loads its
-  photos of Coop's food from coop.ch, so Coop sees that a browser asked for them, but not what you ate.
+  and your weight are only in your database in Cloudflare, not on the other devices. The food page plans
+  meals for a day of about 2,500 kcal and 200 g protein. It loads its photos from coop.ch, sortiment.lidl.ch and
+  Aldi's image server, so those shops see that a browser asked for them, but not what you ate.
 - which days you did German, and homework still to do, so the desktop can remind you.
 - how many pages you read each night and when you finished a book, for the points. The titles are only in your
   database in Cloudflare.

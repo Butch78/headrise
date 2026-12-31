@@ -11,6 +11,7 @@ import { HealthPage } from "./HealthPage.ts"
 import { daysAgo } from "./parts.ts"
 import { ReadingPage } from "./ReadingPage.ts"
 import { AppRoute } from "./routes.ts"
+import { readSwaps, SaveSwaps } from "./swaps.ts"
 import { SignInPage } from "./SignInPage.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
@@ -58,7 +59,7 @@ export const AppNoDeps = Html.component({
             )
           ),
           route._tag === "Food"
-            ? FoodPage(h, { key: `food ${ago}`, props: { now: today, ago } })
+            ? FoodPage(h, { key: `food ${ago}`, props: { now: today, ago, initialSwaps: readSwaps() } })
             : route._tag === "Health"
             ? HealthPage(h, { key: "health", props: { now: today } })
             : route._tag === "German"
@@ -82,4 +83,4 @@ export const AppNoDeps = Html.component({
   }
 })
 
-export const App = AppNoDeps.pipe(Component.provide(live), Component.provide(SaveDraft.layer))
+export const App = AppNoDeps.pipe(Component.provide(live), Component.provide(SaveDraft.layer), Component.provide(SaveSwaps.layer))

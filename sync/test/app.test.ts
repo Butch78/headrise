@@ -5,11 +5,12 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Act, LookAgain, SignIn } from "../app/client.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
-import { COOP, coopFood } from "../app/coop.ts"
 import { goalFor } from "../app/FoodPage.ts"
+import { fat, mealFor, MEALS, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
+import { shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { type Gym, Portion } from "../src/api.ts"
@@ -105,14 +106,37 @@ it("names the day where you are, and picks a goal for your weight", () => {
   expect([80, 82.4, 40, 250].map(goalFor)).toEqual([130, 130, 65, 300])
 })
 
-it("offers Coop's food as portions that can be saved, with photos from Coop only", () => {
-  for (const { portion, photo } of COOP) {
+it("offers food from the shops that can be saved, with photos that the app may load", async () => {
+  const { readFileSync } = await import("node:fs")
+  const allowed = /img-src ([^;]+);/.exec(readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8"))![1]!.split(" ")
+  const foods = Object.values(SHOPS).flat()
+  for (const { portion, photo } of foods) {
     expect(Schema.is(Portion)(portion)).toBe(true)
-    if (photo !== null) expect(photo).toMatch(/^https:\/\/www\.coop\.ch\/img\//)
+    if (photo !== null) expect(allowed).toContain(new URL(photo).origin)
   }
-  expect(new Set(COOP.map(({ portion }) => portion.name)).size).toBe(COOP.length)
-  expect(coopFood("betty bossi mischsalat, 150 g")?.price).toBe(1.95)
-  expect(coopFood("Egg")).toBeUndefined()
+  expect(new Set(foods.map(({ portion }) => portion.name)).size).toBe(foods.length)
+  expect(shopFood("betty bossi mischsalat, 150 g")?.price).toBe(1.95)
+  expect(shopFood("Egg")).toBeUndefined()
+})
+
+it("plans days that fit, whichever meals you swap", () => {
+  for (const breakfast of MEALS.Breakfast) for (const lunch of MEALS.Lunch) for (const snack of MEALS.Snack) for (const dinner of MEALS.Dinner) {
+    const day = [breakfast, lunch, snack, dinner]
+    const total = (of: (meal: typeof lunch) => number) => day.reduce((sum, meal) => sum + of(meal), 0)
+    const [kcal, protein, grams] = [total((m) => portionOf(m).kcal ?? 0), total((m) => portionOf(m).protein), total(fat)]
+    expect([kcal >= 2400 && kcal <= 2600, protein >= 190 && protein <= 210, grams >= 64 && grams <= 75], day.map((m) => m.name).join()).toEqual([true, true, true])
+  }
+  const names = SLOTS.flatMap((slot) => MEALS[slot].map(({ name }) => name))
+  expect(new Set(names).size).toBe(names.length)
+})
+
+it("has another meal each day, and remembers swaps for that day only", () => {
+  const swaps = { day: "2026-12-31", moved: { Lunch: 1, Snack: null } }
+  expect(mealFor("Lunch", swaps)).toBe(mealFor("Lunch", swapsOf(null, "2027-01-01")))
+  expect(mealFor("Snack", swaps)).toBeNull()
+  expect(swapsOf(swaps, "2027-01-01").moved).toEqual({})
+  expect(shopping([MEALS.Breakfast[1]!, MEALS.Dinner[3]!])).toContain("5 eggs")
+  expect(shopping([MEALS.Snack[0]!, MEALS.Snack[2]!])).toEqual(["2 bottles high-protein milk drink, 500 ml", "1 banana", "1 apple", "5 g almonds"])
 })
 
 it("names Garmin's fields without telling what is in them", () => {

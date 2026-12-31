@@ -5,8 +5,10 @@ import { Html } from "effect/ui/html"
 import { type Food, FOOD_LIMITS, type FoodAction, Portion } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
 import { COMMON } from "./common.ts"
-import { COOP, coopFood } from "./coop.ts"
+import { ingredients, type Meal, mealFor, MEALS, portionOf, shopping, type Slot, SLOTS, Swaps, swapsOf } from "./meals.ts"
 import { amount, dayName, short, shown } from "./parts.ts"
+import { shopFood, SHOPS } from "./shops.ts"
+import { SaveSwaps } from "./swaps.ts"
 
 /** Grams of protein per kg you weigh. Studies of people who lift found little gain beyond it. */
 const PER_KG = 1.6
@@ -27,6 +29,8 @@ export const FoodMessage = UiSchema.TaggedEnum({
   ChoseGoal: { grams: Schema.Int },
   SubmittedWeight: {},
   LostPhoto: { photo: Schema.String },
+  /** To the next meal, or null to skip it. */
+  MovedMeal: { slot: Schema.Literals(SLOTS), by: Schema.NullOr(Schema.Int) },
   MovedDay: { ago: Schema.Int },
   Saved: { said: Schema.String },
   Failed: { behind: Schema.Boolean }
@@ -52,7 +56,7 @@ const about = ({ protein, kcal }: Portion) => `${short(protein)} g protein${kcal
 
 export const FoodPage = Html.component({
   name: "FoodPage",
-  props: Schema.Struct({ now: Schema.Date, ago: Schema.Int }),
+  props: Schema.Struct({ now: Schema.Date, ago: Schema.Int, initialSwaps: Schema.NullOr(Swaps) }),
   model: Schema.Struct({
     /** How many days before today this shows. */
     ago: Schema.Int,
@@ -61,8 +65,9 @@ export const FoodPage = Html.component({
     kcal: Schema.String,
     weight: Schema.String,
     goal: Schema.String,
-    /** Photos that Coop did not send. */
+    /** Photos that a shop did not send. */
     lost: Schema.Array(Schema.String),
+    swaps: Swaps,
     said: Schema.NullOr(Schema.String),
     trouble: Schema.NullOr(Schema.String)
   }),
@@ -76,7 +81,7 @@ export const FoodPage = Html.component({
     }
   }
 }).make({
-  init: ($) => ({ ago: $.props.ago, ...EMPTY, weight: "", goal: "", lost: [], said: null, trouble: null }),
+  init: ($) => ({ ago: $.props.ago, ...EMPTY, weight: "", goal: "", lost: [], swaps: swapsOf($.props.initialSwaps, dayName($.props.now)), said: null, trouble: null }),
   update: ($, message) => {
     const day = dayName($.props.now, $.model.ago)
     const quiet = $.evolve({ said: null, trouble: null })
@@ -102,6 +107,11 @@ export const FoodPage = Html.component({
         return kg === null ? $.model : quiet.run(save({ _tag: "Weigh", day, kg }, "Weight saved."))
       },
       LostPhoto: ({ photo }) => $.evolve({ lost: [...$.model.lost, photo] }),
+      MovedMeal: ({ slot, by }) => {
+        const { day, moved } = $.model.swaps
+        const swaps = { day, moved: { ...moved, [slot]: by } }
+        return $.evolve({ swaps }).run(SaveSwaps.make({ swaps }).pipe(Command.asNoop))
+      },
       MovedDay: ({ ago }) => $.evolve({ ago: Math.max(ago, 0), said: null, trouble: null }),
       Saved: ({ said }) => {
         const typed = typedPortion($.model)
@@ -129,23 +139,72 @@ export const FoodPage = Html.component({
     const portions = (list: ReadonlyArray<Portion>) =>
       h.ul.class("portions").children(
         list.map((portion) => {
-          const coop = coopFood(portion.name)
-          const photo = coop?.photo ?? null
+          const sold = shopFood(portion.name)
+          const photo = sold?.photo ?? null
           return h.li.key(portion.name).children(
             h.button.attrs({ type: "button", "aria-label": `Add ${portion.name}` }).disabled(busy)
               .on("click", FoodMessage.ChosePortion({ portion }))
               .children(
-                // Decoration: the name is beside it. Without a photo from Coop there is no empty frame.
+                // Decoration: the name is beside it. Without a photo from the shop there is no empty frame.
                 photo !== null && !model.lost.includes(photo) &&
                   h.img.attrs({ src: photo, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
                     .on("error", FoodMessage.LostPhoto({ photo })),
                 h.strong(portion.name),
                 h.span(about(portion)),
-                coop !== undefined && coop.price !== null && h.span(`about CHF ${coop.price.toFixed(2)}`)
+                sold !== undefined && sold.price !== null && h.span(`about CHF ${sold.price.toFixed(2)}`)
               )
           )
         })
       )
+
+    /** What to eat today, and what to buy for today and the two days after. */
+    const plan = (eaten: Food["eaten"]) => {
+      const { swaps } = model
+      const names = new Set(eaten.map(({ name }) => name))
+      const today = SLOTS.map((slot) => {
+        const had = MEALS[slot].find(({ name }) => names.has(name))
+        return { slot, meal: had ?? mealFor(slot, swaps), done: had !== undefined }
+      })
+      const rest = today.flatMap(({ meal, done }) => meal === null || done ? [] : [meal])
+      const all = [...eaten, ...rest.map(portionOf)]
+      const kcal = all.reduce((sum, food) => sum + (food.kcal ?? 0), 0)
+      const protein = all.reduce((sum, food) => sum + food.protein, 0)
+      const next = [-1, -2].flatMap((ago) =>
+        SLOTS.flatMap((slot) => mealFor(slot, swapsOf(null, dayName(h.props.now, ago))) ?? [])
+      )
+      const row = ({ slot, meal, done }: { readonly slot: Slot; readonly meal: Meal | null; readonly done: boolean }) =>
+        h.li.key(slot).class(done && "done").children(
+          h.span.class("soft").children(done ? `${slot}, eaten` : slot),
+          meal === null ? h.strong("Skipped") : h.strong(meal.name),
+          meal !== null && h.span(about(portionOf(meal))),
+          meal !== null && !done && h.p(`${ingredients(meal).join(", ")}.`),
+          meal !== null && !done && h.p.class("soft").children(meal.how),
+          !done && h.div.children(
+            meal !== null && h.button.class("main").attrs({ type: "button", "aria-label": `I ate this: ${meal.name}` }).disabled(busy)
+              .on("click", FoodMessage.ChosePortion({ portion: portionOf(meal) })).children("I ate this"),
+            meal !== null && h.button.attrs({ type: "button", "aria-label": `Another ${slot.toLowerCase()}` })
+              .on("click", FoodMessage.MovedMeal({ slot, by: (swaps.moved[slot] ?? 0) + 1 })).children("Swap"),
+            meal !== null && h.button.attrs({ type: "button", "aria-label": `Skip ${slot.toLowerCase()}` })
+              .on("click", FoodMessage.MovedMeal({ slot, by: null })).children("Skip"),
+            meal === null && h.button.attrs({ type: "button", "aria-label": `Plan ${slot.toLowerCase()} again` })
+              .on("click", FoodMessage.MovedMeal({ slot, by: 0 })).children("Plan it again")
+          )
+        )
+      return [
+        h.section(
+          h.h2("Your meals today"),
+          rest.length > 0 && h.p.class("soft").children(
+            `If you eat the rest of this, today comes to about ${Math.round(kcal / 10) * 10} kcal and ${Math.round(protein)} g protein.`
+          ),
+          h.ul.class("meals").children(today.map(row))
+        ),
+        h.details(
+          h.summary("Shopping for three days"),
+          h.p.class("soft").children("For what is left today, tomorrow and the day after. Coop, Aldi or Lidl will do, and packs differ a little. Check what you have at home first."),
+          h.ul.children(shopping([...rest, ...next]).map((item) => h.li.key(item).children(item)))
+        )
+      ]
+    }
 
     const page = ({ eaten, goal, usual, weights }: Food) => {
       const protein = eaten.reduce((sum, food) => sum + food.protein, 0)
@@ -175,8 +234,9 @@ export const FoodPage = Html.component({
             )
           )
         ),
+        ...(ago === 0 ? plan(eaten) : []),
         h.section(
-          h.h2("Add food"),
+          h.h2(ago === 0 ? "Something else you ate" : "Add food"),
           usual.length > 0 && portions(usual),
           h.form.attr("novalidate", "").on("submit", FoodMessage.SubmittedFood()).children(
             input("name", "What", { inputmode: "text" }),
@@ -187,10 +247,16 @@ export const FoodPage = Html.component({
             h.button.class("main").attr("type", "submit").disabled(busy || typedPortion(model) === null).children("Add")
           )
         ),
-        h.details.attr("open", "").children(
-          h.summary("From Coop"),
-          h.p.class("soft").children("One pack each, unless it says otherwise. Prices are from late 2026."),
-          portions(COOP.map(({ portion }) => portion))
+        ...Object.entries(SHOPS).map(([shop, foods]) =>
+          h.details.key(shop).attr("open", "").children(
+            h.summary(`From ${shop}`),
+            h.p.class("soft").children(
+              shop === "Aldi"
+                ? "The poke bowl is an estimate, so check its label. Prices are from late 2026."
+                : "One pack each, unless it says otherwise. Prices are from late 2026."
+            ),
+            portions(foods.map(({ portion }) => portion))
+          )
         ),
         h.details.attr("open", usual.length < 4 ? "" : undefined).children(
           h.summary("Common food"),
