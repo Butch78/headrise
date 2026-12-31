@@ -152,8 +152,8 @@ Cloudflare, under *Settings*, *Variables and Secrets*, as a secret named `HEADRI
 The app stops asking at $5 a month (`CHAT_LIMIT` in `sync/src/api.ts`), and a limit in the Claude Console is a good
 second one.
 
-- It can read food, weight, water, the watch's days, gym, German, reading and posture. It cannot read *People*, and it
-  cannot log or change anything there.
+- It can read food, weight, water, the watch's days, gym, German, reading, posture, and *People* when you ask about
+  someone. It cannot log or change anything there.
 - It keeps short notes about what you tell it. The page lists them, and you can remove each one.
 - Your questions, the notes and what it looks up go to Anthropic. The conversation and the notes stay in your database.
 

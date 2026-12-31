@@ -149,7 +149,7 @@ export const ChatPage = Html.component({
             value.messages.length > 0 &&
               h.button.attr("type", "button").disabled(busy).on("click", ChatMessage.ClickedClear()).children("Delete this conversation"),
             h.p.class("soft").children(
-              `$${value.spent.toFixed(2)} of $${CHAT_LIMIT} used this month. Your questions, and what it looks up to answer them, go to Anthropic. It can only read, and it cannot see People or Money.`
+              `$${value.spent.toFixed(2)} of $${CHAT_LIMIT} used this month. Your questions, and what it looks up to answer them, go to Anthropic. It can only read, and it cannot see money. It looks at People when you ask about someone.`
             )
           )
       })

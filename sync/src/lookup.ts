@@ -1,10 +1,10 @@
-// What the assistant may read of the app. Only reads, and only what is listed here: there is nothing about people
-// or money on purpose, so no question can bring that to the model.
+// What the assistant may read of the app. Only reads, and only what is listed here: there is nothing about money
+// on purpose, so no question can bring that to the model.
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { DayName } from "./api.ts"
 
-export const AREAS = ["food", "weight", "water", "health", "gym", "german", "reading", "posture"] as const
+export const AREAS = ["food", "weight", "water", "health", "gym", "german", "reading", "posture", "people"] as const
 /** Days that one look may span. */
 export const SPAN = 92
 /** Letters that one look may bring back. More would be slow and dear. */
@@ -78,6 +78,19 @@ const area = Effect.fnUntraced(function*(name: Look["areas"][number], from: stri
         SELECT ${day} AS day, count(*) AS checks, round(100.0 * sum(state = 'good') / count(*)) AS good_percent FROM checks
         WHERE state IN ('good', 'checking', 'slipped') AND ${day} BETWEEN ${from} AND ${to} GROUP BY 1 ORDER BY 1
       `
+    case "people":
+      // Everyone, whatever the days, and what you noted in them. Long notes are cut, so that many people fit.
+      return {
+        everyone: yield* sql`
+          SELECT name, substr(about, 1, 500) AS about, birthday, born, every AS be_in_touch_every_days, since AS added_on,
+            (SELECT max(day) FROM contacts WHERE person = people.id) AS last_in_touch
+          FROM people ORDER BY name COLLATE NOCASE, rowid
+        `,
+        contacts: yield* sql`
+          SELECT day, name, substr(note, 1, 500) AS note FROM contacts JOIN people ON people.id = person
+          WHERE day BETWEEN ${from} AND ${to} ORDER BY day, contacts.rowid
+        `
+      }
   }
 })
 

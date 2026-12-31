@@ -13,6 +13,7 @@ import type { Assistant } from "../src/chat.ts"
 import { CHAT_LIMIT } from "../src/api.ts"
 import { HealthStore } from "../src/health.ts"
 import { History } from "../src/history.ts"
+import { Lookup } from "../src/lookup.ts"
 import * as Server from "../src/server.ts"
 import { plan, raise, type WorkoutId } from "../src/nsuns.ts"
 import { remind } from "../src/remind.ts"
@@ -33,7 +34,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string, assistant?: Assistant) =>
   HttpRouter.serve(Server.layer(token, assistant), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0011_chat.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0010_chat.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -598,11 +599,11 @@ it.effect("says when the chat has no key", () =>
   const look = { areas: ["food", "weight", "water", "health", "gym", "german", "reading", "posture"], from: "2026-12-18", to: "2026-12-24" }
   const { sent, assistant } = model(
     reply("tool_use", uses("look_up", look), uses("remember", { fact: "Does not eat mushrooms." })),
-    reply("tool_use", uses("look_up", { ...look, areas: ["people"] })),
+    reply("tool_use", uses("look_up", { ...look, areas: ["money"] })),
     reply("tool_use", uses("look_up", { ...look, from: "2020-01-01" })),
     says("You had 24 g of protein.")
   )
-  it.effect("answers from your days, remembers you, and never sees people", () =>
+  it.effect("answers from your days, remembers you, and sees people only when it asks for them", () =>
     Effect.gen(function*() {
       yield* TestClock.setTime(Date.UTC(2026, 11, 24, 16, 20))
       const mine = yield* signedInBrowser
@@ -624,6 +625,9 @@ it.effect("says when the chat has no key", () =>
       expect(wrong[0].is_error).toBe(true)
       expect(long[0].is_error).toBe(true)
       expect(JSON.stringify(sent)).not.toMatch(/Zora|chess/)
+      expect(yield* Lookup.look({ areas: ["people"], from: "2026-12-24", to: "2026-12-24" }, 60).pipe(
+        Effect.map(({ text }) => JSON.parse(text)), Effect.provide(SqliteClient.layer({ filename: join(folder, "chat-days") }))
+      )).toMatchObject({ people: { everyone: [{ name: "Zora Example", about: "Likes chess", be_in_touch_every_days: 7 }], contacts: [] } })
 
       // Sent twice, it is paid once.
       yield* mine("POST", "/api/ask", question)
