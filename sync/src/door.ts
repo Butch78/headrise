@@ -54,11 +54,14 @@ export const check = Effect.fnUntraced(function*(key: Redacted.Redacted) {
 
 export const leave = Effect.fnUntraced(function*(key: Redacted.Redacted) {
   const sql = yield* SqlClient.SqlClient
-  yield* sql`DELETE FROM visitors WHERE digest = ${yield* digest(Redacted.value(key))}`
+  const id = yield* digest(Redacted.value(key))
+  yield* sql`DELETE FROM push_devices WHERE visitor = ${id}`
+  yield* sql`DELETE FROM visitors WHERE digest = ${id}`
 })
 
 export const everyoneLeaves = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
+  yield* sql`DELETE FROM push_devices`
   yield* sql`DELETE FROM visitors`
   yield* sql`DELETE FROM codes`
 })

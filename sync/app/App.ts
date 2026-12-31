@@ -13,6 +13,8 @@ import { daysAgo } from "./parts.ts"
 import { PeoplePage } from "./PeoplePage.ts"
 import { PersonPage } from "./PersonPage.ts"
 import { ReadingPage } from "./ReadingPage.ts"
+import { Subscribe, readStanding } from "./push.ts"
+import { RemindersPage } from "./RemindersPage.ts"
 import { AppRoute } from "./routes.ts"
 import { readSwaps, SaveSwaps } from "./swaps.ts"
 import { SignInPage } from "./SignInPage.ts"
@@ -75,6 +77,8 @@ export const AppNoDeps = Html.component({
             ? ReadingPage(h, { key: `reading ${ago}`, props: { now: today, ago } })
             : route._tag === "Chat"
             ? ChatPage(h, { key: "chat", props: {} })
+            : route._tag === "Reminders"
+            ? RemindersPage(h, { key: "reminders", props: { initialStanding: readStanding() } })
             : route._tag === "People"
             ? route.search.who === undefined
               ? PeoplePage(h, { key: "people", props: { now: today } })
@@ -96,4 +100,5 @@ export const AppNoDeps = Html.component({
   }
 })
 
-export const App = AppNoDeps.pipe(Component.provide(live), Component.provide(SaveDraft.layer), Component.provide(SaveSwaps.layer))
+export const App = AppNoDeps.pipe(Component.provide(live), Component.provide(SaveDraft.layer), Component.provide(SaveSwaps.layer),
+  Component.provide(Subscribe.layer))

@@ -3,6 +3,8 @@ import * as SQL from "@alchemy.run/cloudflare/D1/SQL"
 import * as RemovalPolicy from "alchemy/RemovalPolicy"
 import { Config, Effect, Layer, Path } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
+import { NudgeStore } from "./nudges.ts"
+import { post } from "./push.ts"
 import * as Server from "./server.ts"
 
 // A run on GitHub starts without the local record, and finds what is there by these names. On your own
@@ -41,7 +43,7 @@ export default Cloudflare.Worker(
       runWorkerFirst: ["/api/*", "/checks", "/days", "/gym", "/watch", "/codes", "/sign-out-all"],
       headers: [
         "/*",
-        "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://www.coop.ch https://sortiment.lidl.ch https://dm.emea.cms.aldi.cx; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://www.coop.ch https://sortiment.lidl.ch https://dm.emea.cms.aldi.cx; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         "  Referrer-Policy: no-referrer",
         "  X-Content-Type-Options: nosniff",
         "  X-Robots-Tag: noindex"
@@ -54,6 +56,12 @@ export default Cloudflare.Worker(
     // You add this one to the Worker in Cloudflare yourself. A deployment leaves it alone as long as it is not set here.
     const key = yield* Config.Redacted("HEADRISE_CLAUDE_KEY").pipe(Config.withDefault(null))
     const d1 = yield* Cloudflare.D1.QueryDatabase(Database)
+    // Looks every quarter of an hour whether there is something to say. Cloudflare's clock is UTC, so the hours are worked out there.
+    yield* Cloudflare.Workers.cron("*/15 * * * *", ({ scheduledTime }) =>
+      NudgeStore.look(token, scheduledTime, post).pipe(
+        Effect.tapCause((cause) => Effect.logError("No reminders this time", cause)),
+        Effect.provide(SQL.D1Layer(d1))
+      ))
     return {
       fetch: yield* HttpRouter.toHttpEffect(
         Server.layer(token, { key }).pipe(
@@ -62,5 +70,5 @@ export default Cloudflare.Worker(
         )
       )
     }
-  }).pipe(Effect.provide(Cloudflare.D1.QueryDatabaseBinding))
+  }).pipe(Effect.provide([Cloudflare.D1.QueryDatabaseBinding, Cloudflare.Workers.CronEventSourceLive]))
 )

@@ -1,6 +1,6 @@
 // When it is time to be in touch again, and whose birthday is near.
 import type { Person } from "../src/api.ts"
-import { dayName } from "./parts.ts"
+import { dayName } from "./day.ts"
 
 const noon = (day: string) => new Date(`${day}T12:00:00`)
 /** Rounded, since a day in spring is an hour short. */

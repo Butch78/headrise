@@ -15,6 +15,8 @@ import { HealthStore } from "../src/health.ts"
 import { History } from "../src/history.ts"
 import { Lookup } from "../src/lookup.ts"
 import * as Server from "../src/server.ts"
+import { NudgeStore } from "../src/nudges.ts"
+import { encrypt, type Post, signer } from "../src/push.ts"
 import { plan, raise, type WorkoutId } from "../src/nsuns.ts"
 import { remind } from "../src/remind.ts"
 import { authorize, client, push, shareGym } from "../src/sync.ts"
@@ -32,9 +34,9 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 }
 
 /** The Worker's code on a real local port, over its real tables. */
-const server = (name: string, assistant?: Assistant) =>
-  HttpRouter.serve(Server.layer(token, assistant), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0010_chat.sql")),
+const server = (name: string, assistant?: Assistant, post?: Post) =>
+  HttpRouter.serve(Server.layer(token, assistant, post), { disableLogger: true }).pipe(
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0010_chat.sql", "../migrations/0011_push.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -683,4 +685,143 @@ it.effect("says when the chat has no key", () =>
       yield* TestClock.setTime(Date.UTC(2027, 0, 1, 1))
       expect(yield* spent).toBe(0)
     }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-cost", assistant))))
+}
+
+/** The browser's side of the example in RFC 8291, section 5. */
+const example = {
+  p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+  auth: "BTBZMqHH6r4Tts7J_aSIgg",
+  d: "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"
+}
+const raw = (text: string) => Uint8Array.fromBase64(text, { alphabet: "base64url" })
+const ecKey = (key: string, d: string) =>
+  crypto.subtle.importKey("jwk", {
+    kty: "EC", crv: "P-256", d,
+    x: Buffer.from(raw(key).slice(1, 33)).toString("base64url"),
+    y: Buffer.from(raw(key).slice(33)).toString("base64url")
+  }, { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])
+
+/** Opens a message as the browser does. */
+const opened = async (body: Uint8Array): Promise<any> => {
+  const hkdf = async (secret: BufferSource, salt: BufferSource, info: BufferSource, length: number) =>
+    new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info },
+      await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]), length * 8))
+  const [salt, sender, sealed] = [body.slice(0, 16), body.slice(21, 86), body.slice(86)]
+  const theirs = await crypto.subtle.importKey("raw", sender, { name: "ECDH", namedCurve: "P-256" }, false, [])
+  const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: theirs }, await ecKey(example.p256dh, example.d), 256)
+  const text = (words: string) => new TextEncoder().encode(words)
+  const secret = await hkdf(shared, raw(example.auth), Buffer.concat([text("WebPush: info\0"), raw(example.p256dh), sender]), 32)
+  const key = await crypto.subtle.importKey("raw", await hkdf(secret, salt, text("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["decrypt"])
+  const iv = await hkdf(secret, salt, text("Content-Encoding: nonce\0"), 12)
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, sealed))
+  expect(plain.at(-1)).toBe(2)
+  return JSON.parse(new TextDecoder().decode(plain.slice(0, -1)))
+}
+
+it("encrypts notifications as in the example of the standard", async () => {
+  const sender = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
+  const pair = {
+    privateKey: await ecKey(sender, "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"),
+    publicKey: await crypto.subtle.importKey("raw", raw(sender), { name: "ECDH", namedCurve: "P-256" }, true, [])
+  }
+  const sealed = await encrypt(example, "When I grow up, I want to be a watermelon", raw("DGv6ra1nlYgDCS1FRnbzlw"), pair)
+  expect(Buffer.from(sealed).toString("base64url")).toBe(
+    "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
+  )
+})
+
+{
+  const sent: Array<{ url: string; init: RequestInit }> = []
+  let answer = 201
+  const post: Post = async (url, init) => {
+    sent.push({ url, init })
+    return new Response(null, { status: answer })
+  }
+  const endpoint = "https://fcm.googleapis.com/fcm/send/phone"
+  const device = { endpoint, p256dh: example.p256dh, auth: example.auth }
+  const layer = server("nudges", undefined, post)
+
+  it.effect("sends reminders to your phone, few and without private things", () =>
+    Effect.gen(function*() {
+      const store = SqliteClient.layer({ filename: join(folder, "nudges") })
+      /** The Worker's clock runs, at this time in UTC. */
+      const at = (time: string) =>
+        Effect.gen(function*() {
+          sent.length = 0
+          yield* NudgeStore.look(token, Date.parse(`${time}Z`), post).pipe(Effect.provide(store))
+          return yield* Effect.promise(() => Promise.all(sent.map(({ init }) => opened(init.body as Uint8Array))))
+        })
+      yield* TestClock.setTime(Date.parse("2027-01-04T06:00:00Z"))
+      const stranger = yield* browser
+      expect((yield* stranger("GET", "/api/nudges")).status).toBe(401)
+      expect((yield* stranger("POST", "/api/nudges/try")).status).toBe(401)
+      expect((yield* stranger("POST", "/api/nudges", { _tag: "TurnOn", device })).status).toBe(401)
+
+      const mine = yield* signedInBrowser
+      const act = (body: unknown) => mine("POST", "/api/nudges", body).pipe(Effect.map((r) => r.status))
+      const { key } = yield* Effect.promise(() => signer(token))
+      expect((yield* mine("GET", "/api/nudges")).body).toEqual({ here: false, key, on: ["reading", "weight", "food", "german", "people"], quiet: { from: 1260, to: 450 } })
+      expect((yield* mine("POST", "/api/nudges/try")).body).toEqual({ said: "gone" })
+      for (const elsewhere of ["https://example.com/x", "http://fcm.googleapis.com/x", "https://fcm.googleapis.com.example.com/x", "https://fcm.googleapis.com@example.com/x"]) {
+        expect(yield* act({ _tag: "TurnOn", device: { ...device, endpoint: elsewhere } })).toBe(400)
+      }
+      // Nobody to tell yet, so the morning is not used up.
+      expect(yield* at("2027-01-04T07:00")).toEqual([])
+      expect(yield* act({ _tag: "TurnOn", device })).toBeLessThan(300)
+      expect((yield* mine("GET", "/api/nudges")).body.here).toBe(true)
+
+      expect((yield* mine("POST", "/api/nudges/try")).body).toEqual({ said: "sent" })
+      const { url, init } = sent.at(-1)!
+      expect(url).toBe(endpoint)
+      const [, claims, signature, k] = /^vapid t=([\w-]+\.[\w-]+)\.([\w-]+), k=([\w-]+)$/.exec((init.headers as Record<string, string>)["Authorization"]!)!
+      expect(k).toBe(key)
+      const checker = yield* Effect.promise(() => crypto.subtle.importKey("raw", raw(key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]))
+      expect(yield* Effect.promise(() => crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, checker, raw(signature!), new TextEncoder().encode(claims)))).toBe(true)
+      expect(JSON.parse(Buffer.from(claims!.split(".")[1]!, "base64url").toString())).toMatchObject({ aud: "https://fcm.googleapis.com" })
+
+      // Monday morning, with a book and a weight still to note.
+      yield* mine("POST", "/api/reading", { _tag: "Start", id: id(1), title: "Secret book", pages: 300, before: 0, day: "2027-01-01" })
+      yield* mine("POST", "/api/people", { _tag: "Add", id: id(2), name: "Tom Test", about: "", birthday: "01-05", born: null, every: 1, day: "2027-01-01", last: null })
+      yield* mine("POST", "/api/german", { _tag: "AddHomework", id: id(3), what: "Secret page", due: "2027-01-04" })
+      expect(yield* at("2027-01-04T06:45")).toEqual([])
+      expect(yield* at("2027-01-04T07:00")).toEqual([
+        { title: "Good morning", body: "Note last night's pages.\nWeigh yourself before breakfast.", page: "/", tag: "reminder" }
+      ])
+      expect(yield* at("2027-01-04T07:15")).toEqual([])
+      const [afternoon] = yield* at("2027-01-04T13:00")
+      expect(afternoon.body).toBe("Water: 0.0 l so far. On pace is about 1.8 l.\nProtein: 0 g so far. On pace is about 100 g.\nIt is time to get in touch with someone.")
+      const [evening] = yield* at("2027-01-04T17:00")
+      expect(evening.body).toMatch(/Homework is due\.[^]*No German yet today\./)
+      expect(JSON.stringify([afternoon, evening])).not.toMatch(/Tom|Secret/)
+      expect(yield* at("2027-01-04T20:15")).toEqual([])
+
+      // The next day: a birthday, but no second word about who is due. What is switched off stays out.
+      yield* act({ _tag: "Choose", nudge: "food", on: false })
+      expect((yield* at("2027-01-05T13:00"))[0].body).toBe("Someone you know has their birthday today.")
+      yield* mine("POST", "/api/german", { _tag: "MarkDay", day: "2027-01-05", done: true })
+      yield* mine("POST", "/api/german", { _tag: "MarkHomework", id: id(3), day: "2027-01-05", done: true })
+      expect(yield* at("2027-01-05T17:00")).toEqual([])
+
+      // Quiet until half past nine: the morning waits. Until noon it is left out.
+      yield* act({ _tag: "KeepQuiet", quiet: { from: 1260, to: 570 } })
+      expect(yield* at("2027-01-06T07:00")).toEqual([])
+      expect((yield* at("2027-01-06T08:30")).length).toBe(1)
+      yield* act({ _tag: "KeepQuiet", quiet: { from: 1260, to: 720 } })
+      expect(yield* at("2027-01-07T11:00")).toEqual([])
+      yield* act({ _tag: "KeepQuiet", quiet: { from: 1260, to: 450 } })
+
+      // In summer the same hour is another one in UTC.
+      yield* TestClock.setTime(Date.parse("2027-04-01T06:00:00Z"))
+      expect((yield* mine("GET", "/api/nudges")).status).toBe(200)
+      expect((yield* at("2027-04-05T06:00")).length).toBe(1)
+
+      // A phone that took back its permission is forgotten. So is one that signs out.
+      answer = 410
+      expect((yield* mine("POST", "/api/nudges/try")).body).toEqual({ said: "gone" })
+      answer = 201
+      expect((yield* mine("GET", "/api/nudges")).body.here).toBe(false)
+      yield* act({ _tag: "TurnOn", device })
+      yield* mine("POST", "/api/sign-out")
+      expect(yield* at("2027-04-06T06:00")).toEqual([])
+    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(layer)))
 }

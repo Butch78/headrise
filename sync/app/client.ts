@@ -121,6 +121,30 @@ export class TidyChat extends UiHttpApi.CommandService<TidyChat>()("app/TidyChat
   invalidates: () => [ReadChat]
 }) {}
 
+export class ReadNudges extends UiHttpApi.QueryService<ReadNudges>()("app/ReadNudges", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readNudges",
+  staleTime: "10 seconds"
+}) {}
+
+export class SetNudges extends UiHttpApi.CommandService<SetNudges>()("app/SetNudges", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "setNudges",
+  invalidates: () => [ReadNudges]
+}) {}
+
+export class TryNudge extends UiHttpApi.CommandService<TryNudge>()("app/TryNudge", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "tryNudge",
+  invalidates: () => [ReadNudges]
+}) {}
+
 export class Learn extends UiHttpApi.CommandService<Learn>()("app/Learn", {
   api: BrowserApi,
   client: Client,
@@ -142,7 +166,7 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   client: Client,
   group: "door",
   endpoint: "signIn",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat, ReadNudges]
 }) {}
 
 export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", {
@@ -150,7 +174,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
   client: Client,
   group: "app",
   endpoint: "signOut",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat, ReadNudges]
 }) {}
 
 export class Act extends UiHttpApi.CommandService<Act>()("app/Act", {
@@ -178,7 +202,7 @@ export class NewId extends Command.Service<NewId>()("app/NewId", {
 /** Looks again, after an answer that shows this page is behind. */
 export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
   success: Schema.Void,
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat, ReadNudges]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
 }
@@ -198,6 +222,9 @@ export const live = Layer.mergeAll(
   ReadChat.layer,
   Ask.layer,
   TidyChat.layer,
+  ReadNudges.layer,
+  SetNudges.layer,
+  TryNudge.layer,
   Learn.layer,
   Eat.layer,
   NewId.layer,

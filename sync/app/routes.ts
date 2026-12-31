@@ -17,6 +17,8 @@ export const AppRoute = Route.union({
   /** With an id, the page of that one person. */
   People: Route.make("/people", { search: { who: Schema.optional(PersonId) } }),
   Chat: Route.make("/chat"),
+  /** Not among the pages at the top: Today leads to it, and a test notification. */
+  Reminders: Route.make("/reminders"),
   NotFound: Route.make("/*")
 })
 export type AppRoute = typeof AppRoute.Type

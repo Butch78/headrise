@@ -2,6 +2,9 @@ import type { Html } from "effect/ui/html"
 import { Meter } from "effect/ui/kit"
 import type { Session } from "../src/api.ts"
 import type { WorkoutId } from "../src/nsuns.ts"
+import { dayName } from "./day.ts"
+
+export { dayName }
 
 export const WORKOUT_NAMES: Record<WorkoutId, string> = {
   volume: "Bench press, volume",
@@ -101,13 +104,6 @@ export const amount = (typed: string, min: number, max: number): number | null =
 
 /** A weight that a person could have on a bar. */
 export const kg = (typed: string) => amount(typed, 20, 500)
-
-/** The date where you are, some days ago. */
-export const dayName = (now: Date, ago = 0): string => {
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago)
-  const two = (n: number) => String(n).padStart(2, "0")
-  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`
-}
 
 /** One number without needless digits. */
 export const short = (n: number) => String(Math.round(n * 10) / 10)

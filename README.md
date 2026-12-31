@@ -157,6 +157,21 @@ second one.
 - It keeps short notes about what you tell it. The page lists them, and you can remove each one.
 - Your questions, the notes and what it looks up go to Anthropic. The conversation and the notes stay in your database.
 
+## Reminders on your phone
+
+[The app](#in-the-browser-and-on-several-devices) can send notifications to your phone, also while it is closed. In Chrome
+on Android, choose *Add to home screen* and *Install*, open Headrise from there, and on *Today* follow *Reminders on this
+phone*. *Send a test* shows whether they arrive.
+
+- At most three a day, around 8:00, 14:00 and 18:00 Swiss time (`ZONE` and `TIMES` in `sync/src/nudges.ts`), and none
+  when there is nothing to do: last night's pages, your weight, water and protein when you are behind, German and
+  homework, birthdays and people to get in touch with.
+- Each kind has a switch, and nothing comes in the quiet hours, at first 21:00 to 7:30.
+- Names, homework, titles, weights and money are never in them, because others may see your locked screen.
+- They travel through the push service of your browser, for Chrome that is Google's. It sees when one is sent, but not
+  what it says. The key that signs them is made from the app's secret token, so there is nothing more to set up.
+- Signing out also stops them on that device.
+
 ## History
 
 Each look is saved to `~/.local/state/headrise/history.db`, a SQLite file only you can read: the

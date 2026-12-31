@@ -9,7 +9,9 @@ import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
 import { GymStore } from "./gym.ts"
 import { HealthStore } from "./health.ts"
+import { NudgeStore } from "./nudges.ts"
 import { PeopleStore } from "./people.ts"
+import { type Post, post } from "./push.ts"
 import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
 import { WaterStore } from "./water.ts"
@@ -116,7 +118,7 @@ const door = HttpApiBuilder.group(
   })
 )
 
-const app = (assistant: Assistant) => HttpApiBuilder.group(
+const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) => HttpApiBuilder.group(
   HeadriseApi,
   "app",
   Effect.fnUntraced(function*(handlers) {
@@ -155,6 +157,21 @@ const app = (assistant: Assistant) => HttpApiBuilder.group(
         ChatStore.ask(assistant, payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("tidyChat", ({ payload }) =>
         ChatStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readNudges", () =>
+        Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.read(key, token)).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.orDie
+        ))
+      .handle("setNudges", ({ payload }) =>
+        Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.act(key, payload)).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.orDie
+        ))
+      .handle("tryNudge", () =>
+        Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.attempt(key, token, send)).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.orDie
+        ))
       .handle("addDevice", () => code(sql))
       .handle("signOut", () =>
         Effect.gen(function*() {
@@ -165,5 +182,5 @@ const app = (assistant: Assistant) => HttpApiBuilder.group(
   })
 )
 
-export const layer = (token: Redacted.Redacted, assistant: Assistant = { key: null }) =>
-  HttpApiBuilder.layer(HeadriseApi).pipe(Layer.provide([history, door, app(assistant)]), Layer.provide([authorized(token), signedIn]))
+export const layer = (token: Redacted.Redacted, assistant: Assistant = { key: null }, send: Post = post) =>
+  HttpApiBuilder.layer(HeadriseApi).pipe(Layer.provide([history, door, app(token, assistant, send)]), Layer.provide([authorized(token), signedIn]))

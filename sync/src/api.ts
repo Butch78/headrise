@@ -409,7 +409,54 @@ const readChat = HttpApiEndpoint.get("readChat", "/api/chat", { success: Chat })
 const ask = HttpApiEndpoint.post("ask", "/api/ask", { payload: Question, success: Asked })
 const tidyChat = HttpApiEndpoint.post("tidyChat", "/api/chat", { payload: ChatAction, success: Schema.Void })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readPeople, readPerson, notePeople, readChat, ask, tidyChat, addDevice, signOut).middleware(SignedIn) {}
+/** What a notification can be about. Each has its own switch. */
+export const NUDGES = ["reading", "weight", "food", "german", "people"] as const
+export const Nudge = Schema.Literals(NUDGES)
+export type Nudge = typeof Nudge.Type
+/** Minutes after midnight. */
+const Minute = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1439 }))
+/** Nothing is sent from one until the other. The same twice means never quiet. */
+export const Quiet = Schema.Struct({ from: Minute, to: Minute })
+export type Quiet = typeof Quiet.Type
+
+export const Nudges = Schema.Struct({
+  /** Whether this browser is one that gets them. */
+  here: Schema.Boolean,
+  /** The public half of the key that signs them. A browser wants it before it takes any. */
+  key: Schema.String,
+  on: Schema.Array(Nudge),
+  quiet: Quiet
+})
+export type Nudges = typeof Nudges.Type
+
+/** The push services of Chrome, Firefox, Safari and Edge. The Worker sends to no other address. */
+const SERVICES = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//
+export const Device = Schema.Struct({
+  endpoint: Schema.String.check(Schema.isMaxLength(1000), Schema.isPattern(SERVICES)),
+  // 65 and 16 bytes, in the letters that addresses can have.
+  p256dh: Schema.String.check(Schema.isPattern(/^[\w-]{87}$/)),
+  auth: Schema.String.check(Schema.isPattern(/^[\w-]{22}$/))
+})
+export type Device = typeof Device.Type
+
+export const NudgeAction = Schema.TaggedUnion({
+  /** For the browser that asks. */
+  TurnOn: { device: Device },
+  TurnOff: {},
+  /** For all of them. */
+  Choose: { nudge: Nudge, on: Schema.Boolean },
+  KeepQuiet: { quiet: Quiet }
+})
+export type NudgeAction = typeof NudgeAction.Type
+/** "gone" is when the browser no longer takes any. */
+export const Tried = Schema.Struct({ said: Schema.Literals(["sent", "gone", "trouble"]) })
+export type Tried = typeof Tried.Type
+
+const readNudges = HttpApiEndpoint.get("readNudges", "/api/nudges", { success: Nudges })
+const setNudges = HttpApiEndpoint.post("setNudges", "/api/nudges", { payload: NudgeAction, success: Schema.Void })
+const tryNudge = HttpApiEndpoint.post("tryNudge", "/api/nudges/try", { success: Tried })
+
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readPeople, readPerson, notePeople, readChat, ask, tidyChat, readNudges, setNudges, tryNudge, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

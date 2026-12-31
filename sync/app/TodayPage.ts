@@ -170,7 +170,8 @@ export const TodayPage = Html.component({
             eaten !== null && fact("Food", "Weight", weight === undefined ? "None yet" : `${short(weight.kg)} kg`,
               weight === undefined ? null : weight.day === today ? "this morning" : shown(weight.day))
           )
-        )
+        ),
+        h.p(h.a.attr("href", AppRoute.Reminders.href()).children("Reminders on this phone"))
       )
     }
 

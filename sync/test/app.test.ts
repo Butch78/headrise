@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { question } from "../app/ChatPage.ts"
-import { Act, LookAgain, SignIn } from "../app/client.ts"
+import { Act, LookAgain, SetNudges, SignIn } from "../app/client.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
 import { COFFEE } from "../app/common.ts"
@@ -13,6 +13,8 @@ import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { detailsOf, EMPTY, typedOf } from "../app/details.ts"
 import { ago, ahead, birthdays, dueIn, dueNow, nextBirthday } from "../app/people.ts"
+import { Subscribe } from "../app/push.ts"
+import { minuteOf, RemindersPage, timeOf } from "../app/RemindersPage.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
 import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
@@ -20,6 +22,7 @@ import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { type Gym, type Person, Portion } from "../src/api.ts"
 import { drunk } from "../app/TodayPage.ts"
 import { behind, type Day, litres, pace as pacing } from "../app/today.ts"
+import { isQuiet, timeFor } from "../src/nudges.ts"
 import { reminder } from "../src/remind.ts"
 import { outline, understand } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
@@ -321,3 +324,27 @@ it("asks with the day and the time where you are", () => {
     id: "a", words: "How was my week?", day: "2026-12-31", time: "09:05", offset: 0 - now.getTimezoneOffset()
   })
 })
+
+it("knows the quiet hours, also past midnight", () => {
+  const night = { from: 21 * 60, to: 7 * 60 + 30 }
+  expect([20 * 60 + 59, 21 * 60, 0, 449, 450].map((minute) => isQuiet(night, minute))).toEqual([false, true, true, true, false])
+  expect(isQuiet({ from: 600, to: 600 }, 600)).toBe(false)
+  expect([479, 480, 659, 660, 840, 1080, 1259, 1260].map((minute) => timeFor(night, minute)?.name))
+    .toEqual([undefined, "morning", "morning", undefined, "afternoon", "evening", "evening", undefined])
+  expect(["07:30", "23:59", "", "24:00"].map(minuteOf)).toEqual([450, 1439, null, null])
+  expect(timeOf(450)).toBe("07:30")
+})
+
+it.effect("turns reminders on for this phone, and keeps the quiet hours", () =>
+  Effect.gen(function*() {
+    const nudges = { here: false, key: "key", on: ["food" as const], quiet: { from: 1260, to: 450 } }
+    const device = { endpoint: "https://fcm.googleapis.com/x", p256dh: "p".repeat(87), auth: "a".repeat(22) }
+    const s = yield* HtmlScene.make(RemindersPage, { initialStanding: { permission: "default", installed: true } })
+    s.loaded("nudges", nudges)
+      .click(button("Turn on reminders"))
+      .expectExact(Subscribe.make({ key: "key" }))
+      .resolve(Subscribe, device)
+      .expectExact(SetNudges.make({ payload: { _tag: "TurnOn", device } }))
+      .resolve(SetNudges, undefined)
+      .expect(HtmlLocator.role("status")).toHaveText(/Reminders are on/)
+  }))
