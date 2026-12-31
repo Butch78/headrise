@@ -98,11 +98,16 @@ export const GermanNews = Schema.Struct({
 })
 export type GermanNews = typeof GermanNews.Type
 
+/** How a night of reading went. All that devices learn: which book it was stays in the database. */
+export const ReadingDay = Schema.Struct({ day: DayName, pages: Schema.Int, finished: Schema.Int })
+export type ReadingDay = typeof ReadingDay.Type
+
 /** A device sends its records, and gets back everybody's. */
 const gym = HttpApiEndpoint.post("gym", "/gym", {
   payload: GymRecords,
   // Optional, because devices and the Worker are not brought up to date at the same moment.
-  success: Schema.Struct({ ...GymRecords.fields, food: Schema.optionalKey(Schema.Array(FoodDay)), learning: Schema.optionalKey(GermanNews) })
+  success: Schema.Struct({ ...GymRecords.fields, food: Schema.optionalKey(Schema.Array(FoodDay)), learning: Schema.optionalKey(GermanNews),
+    reading: Schema.optionalKey(Schema.Array(ReadingDay)) })
 })
 
 const Count = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 200_000 })))
@@ -264,7 +269,48 @@ export type GermanAction = typeof GermanAction.Type
 const readGerman = HttpApiEndpoint.get("readGerman", "/api/german", { query: { day: DayName }, success: German })
 const learn = HttpApiEndpoint.post("learn", "/api/german", { payload: GermanAction, success: Schema.Void })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, addDevice, signOut).middleware(SignedIn) {}
+export const BOOK_LIMITS = { pages: 5000, night: 1000 } as const
+const Pages = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: BOOK_LIMITS.pages }))
+
+export const Book = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  pages: Schema.Int,
+  /** Pages read so far, those from before you noted any included. */
+  read: Schema.Int,
+  started: DayName
+})
+export type Book = typeof Book.Type
+
+export const Reading = Schema.Struct({
+  current: Schema.NullOr(Book),
+  /** What you read on the night that began on this day. */
+  noted: Schema.Array(Schema.Struct({ book: Schema.String, title: Schema.String, pages: Schema.Int })),
+  /** The newest first. */
+  finished: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, day: DayName }))
+})
+export type Reading = typeof Reading.Type
+
+export const ReadingAction = Schema.TaggedUnion({
+  Start: {
+    id: Id,
+    title: Text,
+    pages: Pages,
+    before: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: BOOK_LIMITS.pages })),
+    day: DayName
+  },
+  Change: { book: Id, title: Text, pages: Pages },
+  /** The pages of one night. None takes it back. */
+  Note: { day: DayName, book: Id, pages: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: BOOK_LIMITS.night })) },
+  End: { book: Id, day: DayName, finished: Schema.Boolean },
+  Reopen: { book: Id }
+})
+export type ReadingAction = typeof ReadingAction.Type
+
+const readReading = HttpApiEndpoint.get("readReading", "/api/reading", { query: { day: DayName }, success: Reading })
+const noteReading = HttpApiEndpoint.post("noteReading", "/api/reading", { payload: ReadingAction, success: Schema.Void })
+
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

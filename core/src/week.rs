@@ -72,7 +72,7 @@ impl History {
         done
     }
 
-    /// `app` is whether you have the app in the browser, where food and German are noted.
+    /// `app` is whether you have the app in the browser, where food, German and reading are noted.
     pub fn week(&self, app: bool) -> Result<Week, String> {
         let mut tally = Tally::default();
         self.progress(&mut tally)?;
@@ -118,6 +118,9 @@ impl History {
                     (100 * d.answers / LESSON).min(100)
                 })
             }));
+        }
+        if app || used("SELECT 1 FROM reading LIMIT 1")? {
+            habits.push(habit("reading", &|_, d| done(d.reading)));
         }
         let plans = if used("SELECT 1 FROM settings WHERE name = 'planned'")? {
             Some(self.plans(today)?)
@@ -188,6 +191,10 @@ mod tests {
         }
         let german = h.week(false).unwrap().habits.pop().unwrap();
         assert_eq!((german.name, german.days[today]), ("german", Some(25)));
+        h.db.script("INSERT INTO reading VALUES (date('now', 'localtime'), 12, 0)")
+            .unwrap();
+        let reading = h.week(false).unwrap().habits.pop().unwrap();
+        assert_eq!((reading.name, reading.days[today]), ("reading", Some(100)));
         assert_eq!(on("gym")[today], Some(0));
         assert_eq!(on("upright")[today], None, "too little to go by");
         assert!(on("gym")[today + 1..].iter().all(Option::is_none));

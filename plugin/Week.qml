@@ -21,7 +21,7 @@ Rectangle {
   readonly property int minutes: now.getHours() * 60 + now.getMinutes()
 
   // What can be noted, or looked up, in the browser. These come last, so their squares are one block.
-  readonly property var pages: ["gym", "protein", "steps", "german"]
+  readonly property var pages: ["gym", "protein", "steps", "german", "reading"]
   readonly property int weekday: (now.getDay() + 6) % 7
   readonly property int measured: habits.filter((habit) => !pages.includes(habit.name)).length
   /** The squares that can be clicked. Everywhere else, clicks belong to the desktop. */

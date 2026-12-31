@@ -5,6 +5,7 @@ import { Authorized, HeadriseApi } from "./api.ts"
 import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
 import { History } from "./history.ts"
+import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
 
 export const client = (baseUrl: string) =>
@@ -38,4 +39,5 @@ export const shareGym = Effect.fn("Sync.shareGym")(function*(baseUrl: string) {
   yield* Records.merge(everybody)
   if (everybody.food !== undefined) yield* FoodStore.keep(everybody.food)
   if (everybody.learning !== undefined) yield* GermanStore.keep(everybody.learning)
+  if (everybody.reading !== undefined) yield* ReadingStore.keep(everybody.reading)
 })

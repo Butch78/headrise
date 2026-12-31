@@ -8,6 +8,7 @@ import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
 import { GymStore } from "./gym.ts"
 import { HealthStore } from "./health.ts"
+import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
 
 /** Compares digests in full, so the time taken says nothing about the token. */
@@ -75,8 +76,8 @@ const history = HttpApiBuilder.group(
       .handle("gym", ({ payload }) =>
         Records.merge(payload).pipe(
           Effect.andThen(Records.move(payload)),
-          Effect.andThen(Effect.all([Records.all, FoodStore.days, GermanStore.news])),
-          Effect.map(([records, food, learning]) => ({ ...records, food, learning })),
+          Effect.andThen(Effect.all([Records.all, FoodStore.days, GermanStore.news, ReadingStore.days])),
+          Effect.map(([records, food, learning, reading]) => ({ ...records, food, learning, reading })),
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.orDie
         ))
@@ -133,6 +134,10 @@ const app = HttpApiBuilder.group(
         GermanStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("learn", ({ payload }) =>
         GermanStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readReading", ({ query }) =>
+        ReadingStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("noteReading", ({ payload }) =>
+        ReadingStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("addDevice", () => code(sql))
       .handle("signOut", () =>
         Effect.gen(function*() {

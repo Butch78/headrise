@@ -9,6 +9,7 @@ import { GermanPage } from "./GermanPage.ts"
 import { GymPage } from "./GymPage.ts"
 import { HealthPage } from "./HealthPage.ts"
 import { daysAgo } from "./parts.ts"
+import { ReadingPage } from "./ReadingPage.ts"
 import { AppRoute } from "./routes.ts"
 import { SignInPage } from "./SignInPage.ts"
 
@@ -19,7 +20,7 @@ export const AppMessage = UiSchema.TaggedEnum({
 
 /** An address that does not exist shows the gym. */
 const pageOf = (route: AppRoute) => route._tag === "NotFound" ? "Gym" : route._tag
-const PAGES = ["Gym", "Food", "Health", "German"] as const
+const PAGES = ["Gym", "Food", "Health", "German", "Reading"] as const
 
 export const AppNoDeps = Html.component({
   name: "App",
@@ -62,6 +63,8 @@ export const AppNoDeps = Html.component({
             ? HealthPage(h, { key: "health", props: { now: today } })
             : route._tag === "German"
             ? GermanPage(h, { key: `german ${ago}`, props: { now: today, ago } })
+            : route._tag === "Reading"
+            ? ReadingPage(h, { key: `reading ${ago}`, props: { now: today, ago } })
             : GymPage(h, {
               key: `gym ${ago}`,
               props: { now: today, ago, gym: value, address: h.props.address, initialDraft: h.props.initialDraft }

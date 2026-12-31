@@ -21,6 +21,9 @@ pub struct Deeds {
     /// Did some German, and finished homework.
     pub german: bool,
     pub homework: bool,
+    /// Read some pages, and finished books.
+    pub reading: bool,
+    pub books: u32,
     /// Questions answered in the German breaks or in Anki, right or wrong.
     pub answers: u32,
 }
@@ -37,6 +40,8 @@ const PROTEIN: u32 = 30;
 const STEPS: u32 = 20;
 const GERMAN: u32 = 20;
 const HOMEWORK: u32 = 20;
+const READING: u32 = 10;
+const BOOK: u32 = 100;
 /// For a handful of answers.
 const QUIZ: u32 = 5;
 const CHALLENGE: u32 = 50;
@@ -157,6 +162,8 @@ pub fn play(
             + u32::from(done.steps) * STEPS
             + u32::from(done.german) * GERMAN
             + u32::from(done.homework) * HOMEWORK
+            + u32::from(done.reading) * READING
+            + done.books * BOOK
             + done.answers / ROUND as u32 * QUIZ
             + u32::from(challenge(n, &day).done()) * CHALLENGE;
         sum.breaks += done.breaks;

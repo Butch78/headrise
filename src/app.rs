@@ -4,11 +4,12 @@ use std::fs;
 use std::process::Command;
 
 /// Pages of the app, by the habit that they are about.
-const PAGES: [(&str, &str); 4] = [
+const PAGES: [(&str, &str); 5] = [
     ("gym", "/"),
     ("protein", "/food"),
     ("steps", "/health"),
     ("german", "/german"),
+    ("reading", "/reading"),
 ];
 
 /// Where your app is, if you have set it up. The file also has a secret, which is left alone.
@@ -25,7 +26,7 @@ fn path(habit: &str, day: &str) -> Result<String, String> {
     let (_, page) = PAGES
         .iter()
         .find(|(name, _)| *name == habit)
-        .ok_or("say headrise open gym, protein, steps or german")?;
+        .ok_or("say headrise open gym, protein, steps, german or reading")?;
     let shape: String = day
         .chars()
         .map(|c| if c.is_ascii_digit() { '0' } else { c })

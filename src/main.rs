@@ -39,7 +39,7 @@ Usage:
   headrise german-on | german-off  whether they come by themselves, about every 90 minutes
   headrise gym              your next gym session (headrise gym help lists more)
   headrise background on | off  your week and your plans above the wallpaper
-  headrise open gym | protein | steps | german [DAY]  its page in your browser
+  headrise open gym | protein | steps | german | reading [DAY]  its page in your browser
   headrise glow             show the posture glow for 10 seconds
   headrise [test options]   live camera test
 

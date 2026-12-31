@@ -41,6 +41,22 @@ export class ReadGerman extends UiHttpApi.QueryService<ReadGerman>()("app/ReadGe
   staleTime: "10 seconds"
 }) {}
 
+export class ReadReading extends UiHttpApi.QueryService<ReadReading>()("app/ReadReading", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readReading",
+  staleTime: "10 seconds"
+}) {}
+
+export class NoteReading extends UiHttpApi.CommandService<NoteReading>()("app/NoteReading", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "noteReading",
+  invalidates: () => [ReadReading]
+}) {}
+
 export class Learn extends UiHttpApi.CommandService<Learn>()("app/Learn", {
   api: BrowserApi,
   client: Client,
@@ -62,7 +78,7 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   client: Client,
   group: "door",
   endpoint: "signIn",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading]
 }) {}
 
 export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", {
@@ -70,7 +86,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
   client: Client,
   group: "app",
   endpoint: "signOut",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading]
 }) {}
 
 export class Act extends UiHttpApi.CommandService<Act>()("app/Act", {
@@ -98,7 +114,7 @@ export class NewId extends Command.Service<NewId>()("app/NewId", {
 /** Looks again, after an answer that shows this page is behind. */
 export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
   success: Schema.Void,
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
 }
@@ -108,6 +124,8 @@ export const live = Layer.mergeAll(
   ReadFood.layer,
   ReadHealth.layer,
   ReadGerman.layer,
+  ReadReading.layer,
+  NoteReading.layer,
   Learn.layer,
   Eat.layer,
   NewId.layer,

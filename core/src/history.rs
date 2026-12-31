@@ -345,6 +345,15 @@ impl History {
             },
         )?;
         self.db.each(
+            "SELECT CAST(julianday(day) + 0.5 AS INTEGER), pages > 0, finished FROM reading",
+            &[],
+            |row| {
+                let deeds = deeds.entry(number(row(0))).or_default();
+                deeds.reading = number(row(1)) == 1;
+                deeds.books = number(row(2)) as u32;
+            },
+        )?;
+        self.db.each(
             &format!(
                 "SELECT {} AS day, count(*) FROM answers GROUP BY day",
                 day("at / 1000, 'unixepoch'")
@@ -481,6 +490,12 @@ mod tests {
             h.german_answer("the head", right).unwrap();
         }
         assert_eq!(points(&h), walked + 20 + 40 + 5);
+        let before_reading = points(&h);
+        h.db.script("INSERT INTO reading VALUES (date('now', 'localtime'), 12, 0)")
+            .unwrap();
+        assert_eq!(points(&h), before_reading + 10);
+        h.db.script("UPDATE reading SET finished = 1").unwrap();
+        assert_eq!(points(&h), before_reading + 110);
         assert_eq!(
             (p.breaks, p.streak),
             (1, 0),

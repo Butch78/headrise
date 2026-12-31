@@ -10,6 +10,7 @@ export const AppRoute = Route.union({
   Food: Route.make("/food", { search }),
   Health: Route.make("/health"),
   German: Route.make("/german", { search }),
+  Reading: Route.make("/reading", { search }),
   NotFound: Route.make("/*")
 })
 export type AppRoute = typeof AppRoute.Type

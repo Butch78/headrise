@@ -84,9 +84,9 @@ whether or not you went. Only their time and the event's id are kept, unless you
 
 *Week on the background* in the menu, or `headrise background on`, puts a card above your wallpaper and below
 your windows. Each habit has a row and each day a square that fills up: time upright, breaks, a walk, the gym,
-and protein, steps and German if you use them. It follows your theme.
+and protein, steps, German and reading if you use them. It follows your theme.
 
-With the app set up, a click on a square for the gym, protein, steps or German opens its page in your browser,
+With the app set up, a click on a square for the gym, protein, steps, German or reading opens its page in your browser,
 on that day, so you can note what you forgot. What you note shows up on the card within a minute or so. Every
 other click goes through to the desktop.
 
@@ -123,6 +123,13 @@ For your course itself there is a daily prompt. On the *German* page of
 homework. Once a day, when you are at the desk, a notification asks for your German and names homework due by
 tomorrow. *I did German today* keeps it quiet, unless homework is due.
 
+## Reading
+
+On the *Reading* page of [the app](#in-the-browser-and-on-several-devices), write down the book you are reading and
+how many pages it has. Each morning, note how many pages you read last night: until five in the afternoon the page asks
+about last night, after that about tonight. It shows how far you are and how many pages a night finish the book within
+a month. A night you read is worth 10 points, and a finished book 100.
+
 ## History
 
 Each look is saved to `~/.local/state/headrise/history.db`, a SQLite file only you can read: the
@@ -142,6 +149,8 @@ your own Cloudflare account. Every 15 minutes a separate program shares these th
 - how much protein you ate each day, and the goal, so the desktop can count the points. What you ate
   and your weight are only in your database in Cloudflare, not on the other devices.
 - which days you did German, and homework still to do, so the desktop can remind you.
+- how many pages you read each night and when you finished a book, for the points. The titles are only in your
+  database in Cloudflare.
 
 The monitor itself still has no internet access. Then:
 

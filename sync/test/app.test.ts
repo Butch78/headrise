@@ -8,6 +8,7 @@ import { GymPage } from "../app/GymPage.ts"
 import { goalFor } from "../app/FoodPage.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
+import { nightOf, pace } from "../app/ReadingPage.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import type { Gym } from "../src/api.ts"
@@ -188,4 +189,12 @@ it("prompts you to do German and homework, in the evening only", () => {
 it("finds the day in an address, but no day to come", () => {
   const now = new Date(2027, 0, 1)
   expect([undefined, "2027-01-01", "2026-12-30", "2027-01-02", "2020-01-01"].map((day) => daysAgo(now, day))).toEqual([0, 0, 2, 0, 0])
+})
+
+it("asks about last night until the evening, and spreads a book over a month", () => {
+  expect([nightOf(0, 8), nightOf(0, 16), nightOf(0, 17), nightOf(3, 8)]).toEqual([1, 1, 0, 3])
+  const book = { id: "a", title: "Momo", pages: 300, read: 0, started: "2026-12-31" }
+  expect(pace(book, "2026-12-31")).toEqual({ pages: 10, by: "2027-01-30" })
+  expect(pace({ ...book, read: 290 }, "2027-01-28")).toEqual({ pages: 5, by: "2027-01-30" })
+  expect(pace(book, "2027-01-30")).toBeNull()
 })

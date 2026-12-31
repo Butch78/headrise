@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS health (
 DROP TABLE IF EXISTS german_days;
 CREATE TABLE IF NOT EXISTS german (day TEXT PRIMARY KEY, done INTEGER NOT NULL, homework INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS homework (what TEXT NOT NULL, due TEXT NOT NULL);
+-- Reading, from the app in the browser: pages on the night that began on this day, and books finished.
+CREATE TABLE IF NOT EXISTS reading (day TEXT PRIMARY KEY, pages INTEGER NOT NULL, finished INTEGER NOT NULL);
 -- What your calendar plans for the coming week, only while the background shows it. In minutes since
 -- 1970, in local time. Stays on this device.
 CREATE TABLE IF NOT EXISTS agenda (start INTEGER NOT NULL, ends INTEGER NOT NULL, whole INTEGER NOT NULL, title TEXT NOT NULL);

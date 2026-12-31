@@ -31,7 +31,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string) =>
   HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -424,3 +424,51 @@ it.effect("keeps your German, and reminds you once at the desk", () =>
       expect(yield* sql`SELECT * FROM german`).toEqual([{ day, done: 0, homework: 1 }])
     }).pipe(Effect.provideContext(desk))
   }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("j"))))
+
+it.effect("keeps your reading, one book at a time, and tells devices only the pages", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    const [day, next] = ["2026-12-23", "2026-12-24"]
+    expect((yield* app("GET", `/api/reading?day=${day}`)).status).toBe(401)
+    expect((yield* app("POST", "/api/reading", { _tag: "Reopen", book: id(1) })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const act = (body: unknown) => app("POST", "/api/reading", body).pipe(Effect.map((r) => r.status))
+    const read = (day: string) => app("GET", `/api/reading?day=${day}`).pipe(Effect.map((r) => r.body))
+    expect(yield* read(day)).toEqual({ current: null, noted: [], finished: [] })
+
+    const start = { _tag: "Start", id: id(1), title: "Momo", pages: 300, before: 40, day }
+    expect(yield* act({ ...start, pages: 0 })).toBe(400)
+    yield* act(start)
+    yield* act(start)
+    yield* act({ ...start, id: id(2), title: "Another" })
+    // Noted again, it is corrected and not added up.
+    yield* act({ _tag: "Note", day, book: id(1), pages: 21 })
+    yield* act({ _tag: "Note", day, book: id(1), pages: 12 })
+    yield* act({ _tag: "Note", day: next, book: id(1), pages: 8 })
+    yield* act({ _tag: "Note", day, book: id(9), pages: 8 })
+    expect(yield* act({ _tag: "Note", day, book: id(1), pages: -1 })).toBe(400)
+    yield* act({ _tag: "Change", book: id(1), title: "Momo", pages: 304 })
+    expect(yield* read(day)).toEqual({
+      current: { id: id(1), title: "Momo", pages: 304, read: 60, started: day },
+      noted: [{ book: id(1), title: "Momo", pages: 12 }],
+      finished: []
+    })
+
+    const desk = yield* Layer.build(device("reader", 0))
+    const share = shareGym("").pipe(Effect.provideContext(desk))
+    const kept = Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT * FROM reading ORDER BY day`).pipe(Effect.provideContext(desk))
+    yield* act({ _tag: "End", book: id(1), day: next, finished: true })
+    yield* share
+    expect(yield* kept).toEqual([{ day, pages: 12, finished: 0 }, { day: next, pages: 8, finished: 1 }])
+    expect((yield* read(day)).finished).toEqual([{ id: id(1), title: "Momo", day: next }])
+
+    // Taken back, one night too, and then put aside.
+    yield* act({ _tag: "Reopen", book: id(1) })
+    yield* act({ _tag: "Note", day, book: id(1), pages: 0 })
+    expect((yield* read(day)).current.read).toBe(48)
+    yield* act({ _tag: "End", book: id(1), day: next, finished: false })
+    yield* share
+    expect(yield* kept).toEqual([{ day: next, pages: 8, finished: 0 }])
+    expect(yield* read(day)).toEqual({ current: null, noted: [], finished: [] })
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("k"))))
