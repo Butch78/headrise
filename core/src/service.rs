@@ -1,4 +1,5 @@
 //! The monitor as it runs all day: glances, asks for the glow and the cards, and takes orders.
+use crate::anki;
 use crate::breaks::{Breaks, AT_DESK};
 use crate::desktop::{Desktop, Order, Show, Source, Status};
 use crate::game::news;
@@ -45,6 +46,9 @@ fn switch_german(on: bool) -> Result<bool, String> {
 }
 
 fn count(status: &mut Status, tally: &mut Tally, history: Option<&History>) {
+    if let Some(Err(e)) = history.map(|h| h.anki(&anki::collections())) {
+        eprintln!("could not read Anki: {e}");
+    }
     match history.map(|h| h.progress(tally)) {
         Some(Ok(progress)) => status.progress = progress,
         Some(Err(e)) => eprintln!("could not read the history: {e}"),

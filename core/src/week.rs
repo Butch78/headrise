@@ -5,6 +5,8 @@ use crate::history::{now, History, Value};
 use crate::progress::{Tally, GOAL};
 
 const DAY: i64 = 24 * 60;
+/// So many German answers in a day are as good as a lesson.
+const LESSON: u32 = 20;
 /// The number that history gives to the first day of 1970.
 const EPOCH: i64 = 2_440_588;
 
@@ -113,8 +115,7 @@ impl History {
                 Some(if d.german || d.homework {
                     100
                 } else {
-                    // A quiz is a beginning.
-                    50 * u32::from(d.answers > 0)
+                    (100 * d.answers / LESSON).min(100)
                 })
             }));
         }
@@ -181,6 +182,12 @@ mod tests {
         assert_eq!(on("breaks")[today], Some(25));
         assert_eq!(on("protein")[today], Some(50));
         assert_eq!(on("german")[today], Some(100));
+        h.db.script("UPDATE german SET done = 0").unwrap();
+        for _ in 0..5 {
+            h.german_answer("the head", true).unwrap();
+        }
+        let german = h.week(false).unwrap().habits.pop().unwrap();
+        assert_eq!((german.name, german.days[today]), ("german", Some(25)));
         assert_eq!(on("gym")[today], Some(0));
         assert_eq!(on("upright")[today], None, "too little to go by");
         assert!(on("gym")[today + 1..].iter().all(Option::is_none));

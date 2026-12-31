@@ -112,6 +112,12 @@ To practise your own course, put it in `~/.config/headrise/german.txt`. It comes
 They come in the order you wrote them. `headrise quiz check` counts them and names lines it does not understand.
 What you answered stays in the history on this computer.
 
+If you use [Anki](https://apps.ankiweb.net) on this computer, the card offers to open it too, and `headrise anki` does
+the same. Your reviews of the last month then count like answers here, also those from your phone once Anki has
+synced. Only their times and whether you knew the card are read, while Anki is closed, and nothing is written to
+its files. That is every review, whatever the deck is about. The German square
+fills with each answer, up to twenty in a day.
+
 For your course itself there is a daily prompt. On the *German* page of
 [the app](#in-the-browser-and-on-several-devices), choose *Remind me every day* and an hour, and write down your
 homework. Once a day, when you are at the desk, a notification asks for your German and names homework due by

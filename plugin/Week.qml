@@ -52,6 +52,8 @@ Rectangle {
     const have = habit.days[today]
     if (habit.name === "upright") return have >= 0 ? strings.t("week.percent").arg(Commons.I18n.formatNumber(have)) : ""
     if (habit.name === "breaks") return strings.t("week.of").arg(Commons.I18n.formatNumber(Math.round(have * week.goal / 100))).arg(Commons.I18n.formatNumber(week.goal))
+    // Until it is a whole lesson, which is twenty answers.
+    if (habit.name === "german" && have > 0 && have < 100) return strings.t("week.of").arg(Commons.I18n.formatNumber(Math.round(have / 5))).arg(Commons.I18n.formatNumber(20))
     return ""
   }
 

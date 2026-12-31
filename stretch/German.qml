@@ -7,12 +7,14 @@ Rectangle {
 
   /** Begins with an invitation. */
   property bool invite: false
+  /** You have Anki, so you can choose. */
+  property bool anki: false
   property var steps: []
   property int at: 0
   /** What you picked, or -1. */
   property int picked: -1
   property int known: 0
-  property bool began: !invite
+  property bool began: !invite && !anki
   signal finished()
   signal order(string word)
   signal answered(string id, bool right)
@@ -23,6 +25,14 @@ Rectangle {
   readonly property color ink: "#12302c"
   readonly property color soft: "#48625d"
 
+  function begin() {
+    began = true
+    idle.restart()
+  }
+  function later() {
+    order("german-later")
+    finished()
+  }
   function next() {
     if (over) return
     picked = -1
@@ -106,15 +116,27 @@ Rectangle {
       spacing: 4
       visible: !root.began
       Title { text: "A little German?" }
-      Words { width: parent.width; text: "A few clicks, about a minute." }
+      Words { width: parent.width; text: root.anki ? "Your Anki cards, or a minute of questions here." : "A few clicks, about a minute." }
     }
     Row {
       width: parent.width
       spacing: 10
-      visible: !root.began
-      Choice { width: (parent.width - 20) * 0.26; label: "Start"; onChosen: { root.began = true; idle.restart() } }
-      Choice { width: (parent.width - 20) * 0.42; label: "In 10 minutes"; onChosen: { root.order("german-later"); root.finished() } }
+      visible: !root.began && !root.anki
+      Choice { width: (parent.width - 20) * 0.26; label: "Start"; onChosen: root.begin() }
+      Choice { width: (parent.width - 20) * 0.42; label: "In 10 minutes"; onChosen: root.later() }
       Choice { width: (parent.width - 20) * 0.32; label: "Not now"; onChosen: root.finished() }
+    }
+    Grid {
+      id: choices
+      readonly property real half: (width - 10) / 2
+      width: parent.width
+      columns: 2
+      spacing: 10
+      visible: !root.began && root.anki
+      Choice { width: choices.half; label: "Open Anki"; onChosen: { root.order("anki"); root.finished() } }
+      Choice { width: choices.half; label: "Quick quiz"; onChosen: root.begin() }
+      Choice { width: choices.half; label: "In 10 minutes"; onChosen: root.later() }
+      Choice { width: choices.half; label: "Not now"; onChosen: root.finished() }
     }
 
     // One step.

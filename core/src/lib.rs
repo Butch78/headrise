@@ -2,6 +2,7 @@
 //! stretch, decides when a break is due, plans the gym and remembers how it all went. It draws
 //! nothing itself.
 //! What it needs from the computer it runs on is in `desktop`.
+pub mod anki;
 pub mod breaks;
 pub mod calendar;
 pub mod coach;

@@ -2,6 +2,7 @@
 //! monitor through two small files in the runtime folder, which is emptied at logout.
 use crate::glow::{quickshell, stopping, Glow, Window};
 use crate::{assets, json};
+use headrise_core::anki;
 use headrise_core::desktop::{Desktop, Order, Show, Status};
 use headrise_core::os::dir;
 use std::path::PathBuf;
@@ -108,6 +109,24 @@ pub fn screen() -> Option<String> {
     Some(name.to_string())
 }
 
+/// Goes to Anki, or starts it. The user's service manager does that, since what the monitor starts itself
+/// has no internet either, and Anki needs it to sync.
+pub fn open_anki() -> Result<(), String> {
+    let windows = hyprctl("clients").unwrap_or_default().to_lowercase();
+    let mut command = if windows.contains("\"class\": \"anki\"") {
+        let mut focus = Command::new("omarchy-launch-or-focus");
+        focus.arg("^anki$");
+        focus
+    } else {
+        let mut start = Command::new("systemd-run");
+        start.args(["--user", "--quiet", "--collect", "--"]);
+        start.args(["uwsm-app", "--", "anki"]);
+        start
+    };
+    let done = command.status().is_ok_and(|s| s.success());
+    done.then_some(()).ok_or("Anki did not open".into())
+}
+
 /// The glow and the card are taken down when this is dropped.
 #[derive(Default)]
 pub struct Omarchy {
@@ -152,6 +171,7 @@ impl Desktop for Omarchy {
         }
         if let Show::German(invite) = card {
             command.env("HEADRISE_GERMAN", if invite { "invite" } else { "now" });
+            command.env("HEADRISE_ANKI", flag(!anki::collections().is_empty()));
         }
         command.env("HEADRISE_SCREEN", screen().unwrap_or_default());
         let program = env::current_exe().map_err(|e| e.to_string())?;

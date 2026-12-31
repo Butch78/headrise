@@ -1,12 +1,18 @@
 //! `headrise background`: your week on the desktop, above the wallpaper and below the windows. The plugin
 //! draws it from a small file in the runtime folder.
 use crate::{app, json, omarchy};
+use headrise_core::anki;
 use headrise_core::history::History;
 use std::process::Command;
 
 /// Brings the file up to date.
 pub fn refresh(history: &History) -> Result<bool, String> {
     let on = history.background()?;
+    if on {
+        if let Err(e) = history.anki(&anki::collections()) {
+            eprintln!("could not read Anki: {e}");
+        }
+    }
     let app = app::address().is_some();
     let week = if on { Some(history.week(app)?) } else { None };
     omarchy::show_week(&json::week(week.as_ref(), app))?;

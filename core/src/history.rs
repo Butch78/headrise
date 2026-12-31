@@ -19,7 +19,12 @@ type Column = extern "C" fn(*mut c_void);
 
 #[link(name = "sqlite3")]
 extern "C" {
-    fn sqlite3_open(path: *const c_char, db: *mut *mut c_void) -> c_int;
+    fn sqlite3_open_v2(
+        path: *const c_char,
+        db: *mut *mut c_void,
+        flags: c_int,
+        vfs: *const c_char,
+    ) -> c_int;
     fn sqlite3_close(db: *mut c_void) -> c_int;
     fn sqlite3_busy_timeout(db: *mut c_void, ms: c_int) -> c_int;
     fn sqlite3_errmsg(db: *mut c_void) -> *const c_char;
@@ -53,6 +58,8 @@ extern "C" {
 
 const ROW: c_int = 100;
 const DONE: c_int = 101;
+/// To read and write, made if it is not there. Other files can be added by address.
+const OPEN: c_int = 0x02 | 0x04 | 0x40;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Value<'a> {
@@ -74,7 +81,7 @@ impl Db {
     fn open(path: &Path) -> Result<Self, String> {
         let name = c_path(path)?;
         let mut db = Self(null_mut());
-        let ok = unsafe { sqlite3_open(name.as_ptr(), &mut db.0) } == 0;
+        let ok = unsafe { sqlite3_open_v2(name.as_ptr(), &mut db.0, OPEN, null()) } == 0;
         if !ok {
             return Err(db.error());
         }

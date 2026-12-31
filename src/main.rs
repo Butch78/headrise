@@ -34,7 +34,8 @@ Usage:
   headrise eyes-on | eyes-off  whether eye breaks come by themselves
   headrise walk             show the walk reminder now
   headrise walks-on | walks-off  whether walk reminders come by themselves
-  headrise german           a few German questions now
+  headrise german           the German break now
+  headrise anki             goes to Anki, or starts it
   headrise german-on | german-off  whether they come by themselves, about every 90 minutes
   headrise gym              your next gym session (headrise gym help lists more)
   headrise background on | off  your week and your plans above the wallpaper
@@ -111,6 +112,9 @@ fn run() -> Result<bool, String> {
             ),
         }
         return Ok(true);
+    }
+    if command == "anki" {
+        return omarchy::open_anki().map(|()| true);
     }
     if command == "background" {
         let word = std::env::args().nth(2).unwrap_or_default();

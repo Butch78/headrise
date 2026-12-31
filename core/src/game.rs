@@ -21,7 +21,7 @@ pub struct Deeds {
     /// Did some German, and finished homework.
     pub german: bool,
     pub homework: bool,
-    /// Questions answered in the German breaks, right or wrong.
+    /// Questions answered in the German breaks or in Anki, right or wrong.
     pub answers: u32,
 }
 
@@ -37,7 +37,7 @@ const PROTEIN: u32 = 30;
 const STEPS: u32 = 20;
 const GERMAN: u32 = 20;
 const HOMEWORK: u32 = 20;
-/// For a handful of answers in the German breaks.
+/// For a handful of answers.
 const QUIZ: u32 = 5;
 const CHALLENGE: u32 = 50;
 /// The second level takes this many points, the third twice as many again, and so on.

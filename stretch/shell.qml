@@ -85,6 +85,7 @@ ShellRoot {
         id: german
         German {
           invite: root.german === "invite"
+          anki: Quickshell.env("HEADRISE_ANKI") === "1"
           onFinished: leave.start()
           onOrder: (word) => Quickshell.execDetached([root.program, word])
           onAnswered: (id, right) => Quickshell.execDetached([root.program, "quiz", id, right ? "right" : "wrong"])
