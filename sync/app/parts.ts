@@ -84,3 +84,10 @@ export const short = (n: number) => String(Math.round(n * 10) / 10)
 /** A date as people say it. At noon, so no time zone moves it. */
 export const shown = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+
+/** How many days ago a date was. 0 for today, and for what is no day in the past two months. */
+export const daysAgo = (now: Date, day: string | undefined): number => {
+  if (day === undefined) return 0
+  const ago = Array.from({ length: 60 }, (_, n) => n).find((n) => dayName(now, n) === day)
+  return ago ?? 0
+}

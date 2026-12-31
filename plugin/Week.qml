@@ -20,6 +20,19 @@ Rectangle {
   readonly property var place: Qt.locale(Commons.I18n.formatLocale)
   readonly property int minutes: now.getHours() * 60 + now.getMinutes()
 
+  // What can be noted, or looked up, in the browser. These come last, so their squares are one block.
+  readonly property var pages: ["gym", "protein", "steps", "german"]
+  readonly property int weekday: (now.getDay() + 6) % 7
+  readonly property int measured: habits.filter((habit) => !pages.includes(habit.name)).length
+  /** The squares that can be clicked. Everywhere else, clicks belong to the desktop. */
+  readonly property rect door: week.app === true && habits.length > measured
+    ? Qt.rect(content.x + Style.space(84) + gap, content.y + rows.y + measured * (square + gap),
+      (weekday + 1) * (square + gap) - gap, (habits.length - measured) * (square + gap) - gap)
+    : Qt.rect(0, 0, 0, 0)
+  /** The square under the pointer. Only ever one. */
+  property Item pointed: null
+  signal chosen(string habit, string day)
+
   implicitWidth: content.implicitWidth + 2 * Style.space(24)
   implicitHeight: content.implicitHeight + 2 * Style.space(22)
   radius: Style.space(14)
@@ -74,6 +87,9 @@ Rectangle {
         }
       }
 
+      Column {
+      id: rows
+      spacing: root.gap
       Repeater {
         model: root.habits
         Row {
@@ -97,9 +113,10 @@ Rectangle {
               width: root.square
               height: root.square
               radius: Style.space(5)
+              readonly property bool opens: root.week.app === true && index <= root.weekday && root.pages.includes(habit.modelData.name)
               color: Qt.alpha(Commons.Color.foreground, have < 0 ? 0 : 0.12)
-              border.width: have < 0 || index === root.today ? 1 : 0
-              border.color: Qt.alpha(Commons.Color.foreground, index === root.today ? 0.7 : 0.14)
+              border.width: root.pointed === day ? 2 : have < 0 || index === root.today ? 1 : 0
+              border.color: Qt.alpha(Commons.Color.foreground, root.pointed === day ? 1 : index === root.today ? 0.7 : 0.14)
               Rectangle {
                 visible: day.have > 0
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -107,6 +124,18 @@ Rectangle {
                 radius: day.have >= 100 ? parent.radius : Math.min(parent.radius, height / 2)
                 color: Commons.Color.accent
                 opacity: day.index === root.today ? 1 : 0.6
+              }
+              MouseArea {
+                anchors.fill: parent
+                enabled: day.opens
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onEntered: root.pointed = day
+                onExited: if (root.pointed === day) root.pointed = null
+                onClicked: {
+                  const date = new Date(root.now.getFullYear(), root.now.getMonth(), root.now.getDate() - root.weekday + day.index)
+                  root.chosen(habit.modelData.name, Qt.formatDate(date, "yyyy-MM-dd"))
+                }
               }
             }
           }
@@ -117,6 +146,7 @@ Rectangle {
             text: root.note(habit.modelData)
           }
         }
+      }
       }
     }
 

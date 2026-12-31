@@ -1,4 +1,5 @@
 //! Watches posture through the webcam, and tests what the camera can see.
+mod app;
 mod assets;
 mod background;
 mod by_hand;
@@ -34,6 +35,7 @@ Usage:
   headrise walks-on | walks-off  whether walk reminders come by themselves
   headrise gym              your next gym session (headrise gym help lists more)
   headrise background on | off  your week and your plans above the wallpaper
+  headrise open gym | protein | steps | german [DAY]  its page in your browser
   headrise glow             show the posture glow for 10 seconds
   headrise [test options]   live camera test
 
@@ -89,6 +91,11 @@ fn run() -> Result<bool, String> {
     if command == "background" {
         let word = std::env::args().nth(2).unwrap_or_default();
         return background::run(&word).map(|()| true);
+    }
+    if command == "open" {
+        let mut words = std::env::args().skip(2);
+        let (habit, day) = (words.next(), words.next());
+        return app::open(&habit.unwrap_or_default(), &day.unwrap_or_default()).map(|()| true);
     }
     if command == "learn" || command == "watch" {
         return posture_command(&command);

@@ -7,7 +7,7 @@ import { AppRoute } from "./routes.ts"
 
 // The code is good only once, so it need not stay in the address or the history.
 const initialCode = decodeURIComponent(location.hash.slice(1))
-if (initialCode !== "") history.replaceState(null, "", location.pathname)
+if (initialCode !== "") history.replaceState(null, "", location.pathname + location.search)
 
 BrowserHost.mount(
   App,

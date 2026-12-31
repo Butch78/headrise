@@ -263,6 +263,16 @@ it.effect("keeps the gym the same on the desktop and in the browser", () =>
       { name: "gym_goal", value: 1 },
       { name: "something else", value: 9 }
     ])
+    // A session you forgot goes to its own day, once, and can be taken back.
+    const forgot = { _tag: "OwnBefore", at: midnight - 36 * 3_600_000 }
+    expect((yield* act(forgot)).status).toBe(200)
+    expect((yield* act({ ...forgot, at: forgot.at + 1000 })).status).toBe(409)
+    expect((yield* act({ ...forgot, at: midnight + 86_400_000 })).status).toBe(409)
+    yield* share
+    expect(yield* local((sql) => sql`SELECT source FROM gym WHERE at = ${forgot.at}`)).toEqual([{ source: "own" }])
+    expect((yield* act({ _tag: "TakeBack", at: forgot.at })).status).toBe(200)
+    yield* share
+    expect(yield* local((sql) => sql`SELECT count(*) AS n FROM gym`)).toEqual([{ n: 2 }])
     expect((yield* read).programme.maxes.press).toBe(50)
     // Only what changed is written.
     expect(yield* local((sql) => sql`SELECT count(*) AS n FROM lifts`)).toEqual([{ n: 5 }])

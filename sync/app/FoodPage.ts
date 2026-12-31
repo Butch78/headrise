@@ -50,7 +50,7 @@ const about = ({ protein, kcal }: Portion) => `${short(protein)} g protein${kcal
 
 export const FoodPage = Html.component({
   name: "FoodPage",
-  props: Schema.Struct({ now: Schema.Date }),
+  props: Schema.Struct({ now: Schema.Date, ago: Schema.Int }),
   model: Schema.Struct({
     /** How many days before today this shows. */
     ago: Schema.Int,
@@ -72,7 +72,7 @@ export const FoodPage = Html.component({
     }
   }
 }).make({
-  init: () => ({ ago: 0, ...EMPTY, weight: "", goal: "", said: null, trouble: null }),
+  init: ($) => ({ ago: $.props.ago, ...EMPTY, weight: "", goal: "", said: null, trouble: null }),
   update: ($, message) => {
     const day = dayName($.props.now, $.model.ago)
     const quiet = $.evolve({ said: null, trouble: null })

@@ -5,13 +5,15 @@ import { type Action, Gym, MINUTES, Raise } from "../src/api.ts"
 import { LIFT_NAMES, LIFTS, Maxes } from "../src/nsuns.ts"
 import { Act, AddDevice, LookAgain, SignOut } from "./client.ts"
 import { Draft } from "./draft.ts"
-import { daysThisWeek, Stepper, withoutEchoes, WORKOUT_NAMES } from "./parts.ts"
+import { AppRoute } from "./routes.ts"
+import { dayName, daysThisWeek, shown, Stepper, withoutEchoes, WORKOUT_NAMES } from "./parts.ts"
 import { Weights, WeightsEvents } from "./Weights.ts"
 import { Workout, WorkoutEvents } from "./Workout.ts"
 
 export const GymMessage = UiSchema.TaggedEnum({
   FinishedWorkout: { reps: Schema.Int },
   WentToTheGym: {},
+  ClickedTakeBack: { at: Schema.Int },
   ClickedUndo: { last: Schema.Int },
   ChoseWeights: { maxes: Maxes, days: Schema.Int },
   ChangedGoal: { sessions: Schema.Int },
@@ -58,7 +60,8 @@ const FROM = { plan: "Your own session", own: "Your own session", calendar: "Fro
 
 export const GymPage = Html.component({
   name: "GymPage",
-  props: Schema.Struct({ gym: Gym, address: Schema.String, initialDraft: Schema.NullOr(Draft) }),
+  /** `ago` is how many days before today this is about. */
+  props: Schema.Struct({ now: Schema.Date, ago: Schema.Int, gym: Gym, address: Schema.String, initialDraft: Schema.NullOr(Draft) }),
   model: Schema.Struct({
     said: Schema.NullOr(Schema.String),
     /** Offers to take back the session that was just saved. */
@@ -77,7 +80,14 @@ export const GymPage = Html.component({
         gym.programme === null
           ? $.model
           : quiet.run(note({ _tag: "Done", workout: gym.programme.next.workout, reps, last: gym.last })),
-      WentToTheGym: () => quiet.run(note({ _tag: "Own", last: gym.last })),
+      WentToTheGym: () => {
+        const { now, ago } = $.props
+        if (ago === 0) return quiet.run(note({ _tag: "Own", last: gym.last }))
+        // Around noon is safely on that day. Not always the same moment, since one that was taken back stays so.
+        const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago, 12).getTime()
+        return quiet.run(change({ _tag: "OwnBefore", at: noon + Date.now() % 3_600_000 }, "Saved."))
+      },
+      ClickedTakeBack: ({ at }) => quiet.run(change({ _tag: "TakeBack", at }, "Taken back.")),
       ClickedUndo: ({ last }) => quiet.run(change({ _tag: "Undo", last }, "Taken back.")),
       ChoseWeights: ({ maxes, days }) =>
         quiet.run(
@@ -114,6 +124,30 @@ export const GymPage = Html.component({
     const { programme, last } = gym
     const busy = h.isRunning(Act)
     const week = daysThisWeek(gym.sessions, new Date())
+    if (h.props.ago > 0) {
+      const that = dayName(h.props.now, h.props.ago)
+      const sessions = gym.sessions.filter(({ at }) => dayName(new Date(at)) === that)
+      return h.main(
+        h.header(h.h1(`Gym, ${shown(that)}`)),
+        h.div.class("news").attr("role", "status").children(model.said !== null && h.p(model.said)),
+        model.trouble !== null && h.p.class("trouble").attr("role", "alert").children(model.trouble),
+        h.section(
+          sessions.length === 0 &&
+            h.button.class("main").attr("type", "button").disabled(busy).on("click", GymMessage.WentToTheGym())
+              .children("I went to the gym that day"),
+          sessions.length > 0 && h.ul.class("sessions noted").children(
+            sessions.map((s) =>
+              h.li.key(`${s.at}-${s.source}`).children(
+                h.span(s.workout === null ? FROM[s.source] : WORKOUT_NAMES[s.workout]),
+                s.source === "own" && h.button.attrs({ type: "button", "aria-label": "Take it back" }).disabled(busy)
+                  .on("click", GymMessage.ClickedTakeBack({ at: s.at })).children("×")
+              )
+            )
+          ),
+          h.a.attr("href", AppRoute.Gym.href()).children("Go to your next session")
+        )
+      )
+    }
     return h.main(
       h.header(
         h.h1(programme === null ? "At the gym" : `Next: ${WORKOUT_NAMES[programme.next.workout]}`),

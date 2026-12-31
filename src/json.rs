@@ -142,7 +142,7 @@ fn quote(text: &str) -> String {
 }
 
 /// For the desktop background. Without a week it is off.
-pub fn week(week: Option<&Week>) -> String {
+pub fn week(week: Option<&Week>, app: bool) -> String {
     let Some(week) = week else {
         return "{\"on\":false}\n".into();
     };
@@ -171,7 +171,7 @@ pub fn week(week: Option<&Week>) -> String {
         format!("[{}]", plans.join(","))
     });
     format!(
-        "{{\"on\":true,\"today\":{},\"goal\":{GOAL},\"habits\":[{}],\"plans\":{plans}}}\n",
+        "{{\"on\":true,\"app\":{app},\"today\":{},\"goal\":{GOAL},\"habits\":[{}],\"plans\":{plans}}}\n",
         week.today,
         habits.join(",")
     )

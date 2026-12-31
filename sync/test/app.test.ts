@@ -7,7 +7,7 @@ import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
 import { goalFor } from "../app/FoodPage.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
-import { dayName, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
+import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import type { Gym } from "../src/api.ts"
@@ -22,7 +22,8 @@ const gym: Gym = {
   sessions: [{ at: 10, source: "plan", workout: "volume", reps: 0 }],
   last: 10
 }
-const page = (gym: Gym) => HtmlScene.make(GymPage, { gym, address: "example.com", initialDraft: null })
+const page = (gym: Gym, ago = 0) =>
+  HtmlScene.make(GymPage, { now: new Date(2026, 11, 31), ago, gym, address: "example.com", initialDraft: null })
 const button = (name: string) => HtmlLocator.role("button", { name })
 const top = button("Set 3: 102.5 kg, 1 or more repeats")
 
@@ -58,6 +59,20 @@ describe("the app", () => {
         .fail(Act, new HttpApiError.Conflict({}))
         .expect(HtmlLocator.role("alert")).toHaveText(/already saved/)
         .resolve(LookAgain, undefined)
+    }))
+
+  it.effect("notes a session on a day that is over, once", () =>
+    Effect.gen(function*() {
+      const noon = new Date(2026, 11, 29, 12).getTime()
+      const s = yield* page(gym, 2)
+      s.expect(HtmlLocator.role("heading", { name: "Gym, Tue 29 Dec" })).toExist()
+        .expect(button("I went to the gym that day")).toExist()
+      const own = { at: noon, source: "own" as const, workout: null, reps: null }
+      const after = yield* page({ ...gym, sessions: [own, ...gym.sessions] }, 2)
+      after.expect(button("I went to the gym that day")).toBeAbsent()
+        .click(button("Take it back"))
+        .expectExact(Act.make({ payload: { _tag: "TakeBack", at: noon } }))
+        .resolve(Act, null)
     }))
 
   it.effect("signs in with the code from the address, and says when it is no good", () =>
@@ -168,4 +183,9 @@ it("prompts you to do German and homework, in the evening only", () => {
   expect(say(18, true)).toBe("Page 34: overdue. Essay: due today. Words: due tomorrow.")
   expect(say(18, false, [])).toBe("Time for your German.")
   expect([say(16, false), say(22, false), say(18, true, []), say(18, true, homework.slice(3))]).toEqual([null, null, null, null])
+})
+
+it("finds the day in an address, but no day to come", () => {
+  const now = new Date(2027, 0, 1)
+  expect([undefined, "2027-01-01", "2026-12-30", "2027-01-02", "2020-01-01"].map((day) => daysAgo(now, day))).toEqual([0, 0, 2, 0, 0])
 })

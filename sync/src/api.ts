@@ -179,6 +179,9 @@ const last = Schema.NullOr(At)
 export const Action = Schema.TaggedUnion({
   Done: { workout: WorkoutId, reps: Reps, last },
   Own: { last },
+  /** A session you forgot to note, on a day that is over. */
+  OwnBefore: { at: At },
+  TakeBack: { at: At },
   Undo: { last: At },
   Start: { days: Days, once: Weights },
   SetMaxes: { maxes: Weights },

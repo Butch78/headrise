@@ -10,6 +10,9 @@ const DEVICE = "browser"
 /** Sessions a week to aim for, until you say otherwise. */
 const GOAL = 2
 const SHOWN = 30
+const HOUR = 3_600_000
+/** How long ago a forgotten session can be. */
+const FORGOTTEN = 62 * 24 * HOUR
 
 const setting = Effect.fnUntraced(function*(name: string) {
   const sql = yield* SqlClient.SqlClient
@@ -93,6 +96,25 @@ export const act = Effect.fnUntraced(function*(action: Action) {
     }
     case "Own":
       yield* note(at, action.last, null)
+      return null
+    case "OwnBefore": {
+      if (action.at > at || action.at < at - FORGOTTEN) return yield* Effect.fail(new HttpApiError.Conflict({}))
+      const id = crypto.randomUUID().replaceAll("-", "")
+      // One tap on two devices is one session.
+      const written = yield* sql`
+        INSERT INTO gym (id, device, at, source)
+        SELECT ${id}, ${DEVICE}, ${action.at}, 'own'
+        WHERE NOT EXISTS (
+          SELECT 1 FROM gym WHERE source = 'own' AND at BETWEEN ${action.at - 2 * HOUR} AND ${action.at + 2 * HOUR}
+        )
+        RETURNING id
+      `
+      if (written.length === 0) return yield* Effect.fail(new HttpApiError.Conflict({}))
+      return null
+    }
+    case "TakeBack":
+      yield* sql`INSERT OR IGNORE INTO undone (at) SELECT at FROM gym WHERE at = ${action.at} AND source = 'own'`
+      yield* sql`DELETE FROM gym WHERE at = ${action.at} AND source = 'own'`
       return null
     case "Undo": {
       if ((yield* lastByHand) !== action.last) return yield* Effect.fail(new HttpApiError.Conflict({}))

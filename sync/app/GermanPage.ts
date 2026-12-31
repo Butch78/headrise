@@ -4,6 +4,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { type German, type GermanAction, HOURS } from "../src/api.ts"
 import { Learn, LookAgain, NewId, ReadGerman } from "./client.ts"
+import { AppRoute } from "./routes.ts"
 import { dayName, shown, Stepper } from "./parts.ts"
 
 /** The hour to begin with. */
@@ -31,7 +32,8 @@ const save = (action: GermanAction, said: string | null, clear: ReadonlyArray<ty
 
 export const GermanPage = Html.component({
   name: "GermanPage",
-  props: Schema.Struct({ now: Schema.Date }),
+  /** `ago` is how many days before today this is about. */
+  props: Schema.Struct({ now: Schema.Date, ago: Schema.Int }),
   model: Schema.Struct({
     what: Schema.String,
     due: Schema.String,
@@ -39,11 +41,11 @@ export const GermanPage = Html.component({
     trouble: Schema.NullOr(Schema.String)
   }),
   message: GermanMessage,
-  queries: { german: { query: ReadGerman, args: ({ props }) => ({ query: { day: dayName(props.now) } }) } }
+  queries: { german: { query: ReadGerman, args: ({ props }) => ({ query: { day: dayName(props.now, props.ago) } }) } }
 }).make({
   init: () => ({ what: "", due: "", said: null, trouble: null }),
   update: ($, message) => {
-    const day = dayName($.props.now)
+    const day = dayName($.props.now, $.props.ago)
     const quiet = $.evolve({ said: null, trouble: null })
     return GermanMessage.match(message, {
       Typed: ({ field, value }) => $.evolve({ [field]: value }),
@@ -71,15 +73,23 @@ export const GermanPage = Html.component({
   view: (h, model) => {
     const busy = h.isRunning(Learn) || h.isRunning(NewId)
     const today = dayName(h.props.now)
+    const { ago } = h.props
+
+    const did = (done: boolean) => [
+      done
+        ? h.p(ago === 0 ? "Done for today." : "You did German that day.")
+        : h.button.class("main").attr("type", "button").disabled(busy)
+          .on("click", GermanMessage.ClickedDone({ done: true })).children(ago === 0 ? "I did German today" : "I did German that day"),
+      done && h.button.attr("type", "button").disabled(busy)
+        .on("click", GermanMessage.ClickedDone({ done: false })).children("Undo")
+    ]
+
+    const past = ({ done }: German) =>
+      h.section(...did(done), h.a.attr("href", AppRoute.German.href()).children("Go to today"))
 
     const prompt = ({ done, hour }: German) =>
       h.section(
-        done
-          ? h.p("Done for today.")
-          : h.button.class("main").attr("type", "button").disabled(busy)
-            .on("click", GermanMessage.ClickedDone({ done: true })).children("I did German today"),
-        done && h.button.attr("type", "button").disabled(busy)
-          .on("click", GermanMessage.ClickedDone({ done: false })).children("Undo"),
+        ...did(done),
         hour === null
           ? h.button.attr("type", "button").disabled(busy)
             .on("click", GermanMessage.ChangedHour({ hour: EVENING })).children("Remind me every day")
@@ -134,13 +144,13 @@ export const GermanPage = Html.component({
       )
 
     return h.main(
-      h.header(h.h1("German")),
+      h.header(h.h1(ago === 0 ? "German" : `German, ${shown(dayName(h.props.now, ago))}`)),
       h.div.class("news").attr("role", "status").children(model.said !== null && h.p(model.said)),
       model.trouble !== null && h.p.class("trouble").attr("role", "alert").children(model.trouble),
       AsyncResult.match(h.queries.german, {
         onInitial: () => h.p.class("soft").children("Loading…"),
         onFailure: () => h.p.class("trouble").attr("role", "alert").children("There is no connection. Load the page again."),
-        onSuccess: ({ value }) => h.div.class("page").children(prompt(value), homework(value))
+        onSuccess: ({ value }) => h.div.class("page").children(...(ago === 0 ? [prompt(value), homework(value)] : [past(value)]))
       })
     )
   }

@@ -8,6 +8,7 @@ import { FoodPage } from "./FoodPage.ts"
 import { GermanPage } from "./GermanPage.ts"
 import { GymPage } from "./GymPage.ts"
 import { HealthPage } from "./HealthPage.ts"
+import { daysAgo } from "./parts.ts"
 import { AppRoute } from "./routes.ts"
 import { SignInPage } from "./SignInPage.ts"
 
@@ -44,6 +45,7 @@ export const AppNoDeps = Html.component({
   view: (h, { route }) => {
     // Midnight, so that the pages change only when the day does.
     const today = new Date(new Date().toDateString())
+    const ago = "search" in route && "day" in route.search ? daysAgo(today, route.search.day) : 0
     return AsyncResult.matchWithError(h.queries.gym, {
       onInitial: () => h.main.attr("aria-busy", "true").children(h.p.class("soft").children("Loading…")),
       onSuccess: ({ value }) =>
@@ -55,14 +57,14 @@ export const AppNoDeps = Html.component({
             )
           ),
           route._tag === "Food"
-            ? FoodPage(h, { key: "food", props: { now: today } })
+            ? FoodPage(h, { key: `food ${ago}`, props: { now: today, ago } })
             : route._tag === "Health"
             ? HealthPage(h, { key: "health", props: { now: today } })
             : route._tag === "German"
-            ? GermanPage(h, { key: "german", props: { now: today } })
+            ? GermanPage(h, { key: `german ${ago}`, props: { now: today, ago } })
             : GymPage(h, {
-              key: "gym",
-              props: { gym: value, address: h.props.address, initialDraft: h.props.initialDraft }
+              key: `gym ${ago}`,
+              props: { now: today, ago, gym: value, address: h.props.address, initialDraft: h.props.initialDraft }
             })
         ),
       onError: (error) =>

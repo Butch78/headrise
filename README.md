@@ -84,7 +84,11 @@ whether or not you went. Only their time and the event's id are kept, unless you
 
 *Week on the background* in the menu, or `headrise background on`, puts a card above your wallpaper and below
 your windows. Each habit has a row and each day a square that fills up: time upright, breaks, a walk, the gym,
-and protein, steps and German if you use them. It follows your theme, and clicks go through it.
+and protein, steps and German if you use them. It follows your theme.
+
+With the app set up, a click on a square for the gym, protein, steps or German opens its page in your browser,
+on that day, so you can note what you forgot. What you note shows up on the card within a minute or so. Every
+other click goes through to the desktop.
 
 With `./calendar.sh` set up it also lists what is planned today and tomorrow. For that the titles and times of
 the coming week are kept in the history on this computer. They are not shared with your other devices, and

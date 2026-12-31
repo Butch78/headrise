@@ -70,7 +70,8 @@ impl History {
         done
     }
 
-    pub fn week(&self) -> Result<Week, String> {
+    /// `app` is whether you have the app in the browser, where food and German are noted.
+    pub fn week(&self, app: bool) -> Result<Week, String> {
         let mut tally = Tally::default();
         self.progress(&mut tally)?;
         let deeds = self.deeds()?;
@@ -93,9 +94,9 @@ impl History {
             habit("walk", &|_, d| done(d.walks > 0)),
             habit("gym", &|_, d| done(d.gym)),
         ];
-        // The rest only for those who use it.
+        // The rest only for those who use it, or can begin with a click.
         let used = |sql: &str| Ok::<_, String>(self.db.run(sql, &[])?.is_some());
-        if used("SELECT 1 FROM food_days LIMIT 1")? {
+        if app || used("SELECT 1 FROM food_days LIMIT 1")? {
             habits.push(habit("protein", &|_, d| {
                 Some(if d.protein {
                     100
@@ -107,7 +108,7 @@ impl History {
         if used("SELECT 1 FROM health LIMIT 1")? {
             habits.push(habit("steps", &|_, d| done(d.steps)));
         }
-        if used("SELECT 1 FROM settings WHERE name = 'german_hour' UNION ALL SELECT 1 FROM german LIMIT 1")? {
+        if app || used("SELECT 1 FROM settings WHERE name = 'german_hour' UNION ALL SELECT 1 FROM german LIMIT 1")? {
             habits.push(habit("german", &|_, d| done(d.german || d.homework)));
         }
         let plans = if used("SELECT 1 FROM settings WHERE name = 'planned'")? {
@@ -156,7 +157,7 @@ mod tests {
     #[test]
     fn shows_the_week_so_far() {
         let h = scratch();
-        let week = h.week().unwrap();
+        let week = h.week(false).unwrap();
         assert_eq!(week.habits.len(), 4);
         assert_eq!(week.plans, None);
         h.db.script(
@@ -167,7 +168,7 @@ mod tests {
         for stretch in ["neckTilt", "chinTuck"] {
             h.stretch("a", stretch, None, None).unwrap();
         }
-        let week = h.week().unwrap();
+        let week = h.week(false).unwrap();
         let on = |name: &str| week.habits.iter().find(|h| h.name == name).unwrap().days;
         let today = week.today;
         assert_eq!(on("breaks")[today], Some(25));
@@ -188,10 +189,10 @@ mod tests {
             "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nSUMMARY:Dentist\nDTSTART:{y}{m:02}{d:02}T140000\nDTEND:{y}{m:02}{d:02}T150000\nEND:VEVENT\nBEGIN:VEVENT\nUID:b\nSUMMARY:Trash\nDTSTART:20260101\nRRULE:FREQ=DAILY\nEND:VEVENT\nEND:VCALENDAR"
         );
         crate::calendar::read(&calendar, &h).unwrap();
-        assert_eq!(h.week().unwrap().plans, None);
+        assert_eq!(h.week(false).unwrap().plans, None);
         h.set_background(true).unwrap();
         crate::calendar::read(&calendar, &h).unwrap();
-        let plans = h.week().unwrap().plans.unwrap();
+        let plans = h.week(false).unwrap().plans.unwrap();
         let short: Vec<_> = plans
             .iter()
             .map(|p| (p.tomorrow, p.whole, p.start, p.title.as_str()))
@@ -205,7 +206,7 @@ mod tests {
             ]
         );
         h.set_background(false).unwrap();
-        assert_eq!(h.week().unwrap().plans, None);
+        assert_eq!(h.week(false).unwrap().plans, None);
         assert_eq!(
             h.db.run("SELECT count(*) FROM agenda", &[])
                 .unwrap()

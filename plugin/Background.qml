@@ -5,10 +5,12 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 
-// Puts your week above the wallpaper and below every window. Clicks go through to the desktop.
+// Puts your week above the wallpaper and below every window. A click on a square opens its page in the
+// browser; every other click goes through to the desktop.
 Item {
   id: root
 
+  readonly property string program: Quickshell.env("HOME") + "/.local/share/headrise/bin/headrise"
   property var week: ({})
   readonly property bool on: week.on === true
   property date now: new Date()
@@ -35,8 +37,25 @@ Item {
 
   Process {
     id: refresh
-    command: [Quickshell.env("HOME") + "/.local/share/headrise/bin/headrise", "background", "refresh"]
+    command: [root.program, "background", "refresh"]
     onExited: if (!root.on) file.reload()
+  }
+  Process { id: opener }
+  function open(habit, day) {
+    opener.command = [root.program, "open", habit, day]
+    opener.running = true
+    fetching.left = 10
+  }
+
+  // For a few minutes after a click, what you noted shows up soon.
+  Process { id: fetch; command: [root.program, "background", "fetch"] }
+  Timer {
+    id: fetching
+    property int left: 0
+    interval: 30000
+    repeat: true
+    running: root.on && left > 0
+    onTriggered: { left--; fetch.running = true }
   }
   Component.onCompleted: refresh.running = true
 
@@ -63,7 +82,7 @@ Item {
       implicitHeight: card.implicitHeight
       color: "transparent"
       exclusionMode: ExclusionMode.Ignore
-      mask: Region {}
+      mask: Region { x: card.door.x; y: card.door.y; width: card.door.width; height: card.door.height }
       WlrLayershell.namespace: "headrise-week"
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -74,6 +93,7 @@ Item {
         strings: catalog
         week: root.week
         now: root.now
+        onChosen: (habit, day) => root.open(habit, day)
       }
     }
   }
