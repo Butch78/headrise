@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Counts gym sessions from your calendar. Off until you run this. "./calendar.sh remove" stops it.
 #
-# A small timer fetches the calendar every 3 hours, apart from the monitor, which has no internet
+# A small timer fetches the calendar every 30 minutes, apart from the monitor, which has no internet
 # access. Events with "gym" or "nsuns" in the title count once they are over. Only when they took
-# place is kept, no titles and no other events.
+# place is kept. While the background shows your week ("headrise background on"), the titles and times of
+# the coming days are kept on this computer too.
 set -euo pipefail
 config="$HOME/.config/headrise/calendar.curl"
 units="$HOME/.config/systemd/user"
@@ -87,11 +88,11 @@ ExecStart=/bin/bash -o pipefail -c 'curl --config %h/.config/headrise/calendar.c
 UNIT
 cat > "$units/headrise-calendar.timer" <<'UNIT'
 [Unit]
-Description=Read your calendar every 3 hours
+Description=Read your calendar every 30 minutes
 
 [Timer]
-OnActiveSec=5min
-OnUnitActiveSec=3h
+OnActiveSec=1min
+OnUnitActiveSec=30min
 
 [Install]
 WantedBy=timers.target
@@ -99,4 +100,4 @@ UNIT
 systemctl --user daemon-reload
 systemctl --user enable headrise-calendar.timer
 systemctl --user restart headrise-calendar.timer
-echo "Done. Your calendar is read every 3 hours."
+echo "Done. Your calendar is read every 30 minutes."

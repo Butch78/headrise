@@ -1,9 +1,11 @@
-//! What the QML side reads. Debug quoting is valid JSON here: every string is our own plain ASCII.
+//! What the QML side reads. Debug quoting is valid JSON for our own plain ASCII. Anything that somebody
+//! else wrote goes through `quote`.
 use headrise_core::coach::Say;
 use headrise_core::desktop::Status;
 use headrise_core::game::{Game, Kind};
 use headrise_core::gym::{Plan, LIFTS};
 use headrise_core::progress::{Progress, GOAL};
+use headrise_core::week::Week;
 use std::process;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -124,5 +126,61 @@ pub fn say(said: &Say) -> String {
             "{{\"live\":true,\"seen\":{},\"pose\":{:.3},\"good\":{},\"right\":{},\"tip\":{:?},\"progress\":{:.3},\"left\":{},\"times\":{},\"done\":{}}}",
             s.seen, s.pose, s.good, s.right, s.tip, s.progress, s.left, s.times, s.done
         ),
+    }
+}
+
+fn quote(text: &str) -> String {
+    let mut quoted = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => quoted.extend(['\\', c]),
+            c if c.is_control() => quoted.push(' '),
+            c => quoted.push(c),
+        }
+    }
+    quoted + "\""
+}
+
+/// For the desktop background. Without a week it is off.
+pub fn week(week: Option<&Week>) -> String {
+    let Some(week) = week else {
+        return "{\"on\":false}\n".into();
+    };
+    let habits: Vec<String> = week
+        .habits
+        .iter()
+        .map(|h| {
+            let days = h.days.map(|d| d.map_or(-1, i64::from).to_string());
+            format!("{{\"name\":{:?},\"days\":[{}]}}", h.name, days.join(","))
+        })
+        .collect();
+    let plans = week.plans.as_ref().map_or("null".into(), |plans| {
+        let plans: Vec<String> = plans
+            .iter()
+            .map(|p| {
+                format!(
+                    "{{\"tomorrow\":{},\"whole\":{},\"start\":{},\"end\":{},\"title\":{}}}",
+                    p.tomorrow,
+                    p.whole,
+                    p.start,
+                    p.end,
+                    quote(&p.title)
+                )
+            })
+            .collect();
+        format!("[{}]", plans.join(","))
+    });
+    format!(
+        "{{\"on\":true,\"today\":{},\"goal\":{GOAL},\"habits\":[{}],\"plans\":{plans}}}\n",
+        week.today,
+        habits.join(",")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn quotes_what_others_wrote() {
+        assert_eq!(super::quote("a \"b\" \\ é\n🎉"), r#""a \"b\" \\ é 🎉""#);
     }
 }

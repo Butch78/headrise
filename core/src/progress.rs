@@ -44,6 +44,11 @@ impl Tally {
         self.last.as_ref().map_or(0, |l| l.1)
     }
 
+    /// How upright one day was, in percent.
+    pub(crate) fn upright(&self, day: i64) -> Option<u32> {
+        self.days.get(&day)?.upright()
+    }
+
     pub fn add(&mut self, day: i64, at: i64, state: &str) {
         if let Some((day, before, state)) = &self.last {
             let gap = at - before;

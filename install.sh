@@ -26,7 +26,7 @@ install -m 644 vendor/movenet.onnx "$app/"
 install -m 755 vendor/onnxruntime/lib/libonnxruntime.so.1 "$app/lib/"
 install -m 644 glow/*.qml "$app/glow/"
 install -m 644 stretch/* "$app/stretch/"
-install -m 644 plugin/manifest.json plugin/BarWidget.qml "$plugin/"
+install -m 644 plugin/manifest.json plugin/*.qml "$plugin/"
 install -m 644 plugin/i18n/*.json "$plugin/i18n/"
 install -m 644 headrise.service "$HOME/.config/systemd/user/"
 
@@ -41,6 +41,14 @@ if [ -f "$HOME/.config/systemd/user/desk-stretch.service" ]; then
   omarchy plugin disable aylwardm.posture || true
   rm -f "$HOME/.config/systemd/user/desk-stretch.service"
   rm -rf "$HOME/.config/omarchy/plugins/aylwardm.posture" "$HOME/.local/share/desk-stretch" "$old_state"
+fi
+
+# Before version 1.16 the calendar was read every 3 hours, too seldom for the background.
+calendar="$HOME/.config/systemd/user/headrise-calendar.timer"
+if grep -qs "OnUnitActiveSec=3h" "$calendar"; then
+  sed -i "s/every 3 hours/every 30 minutes/; s/^OnActiveSec=.*/OnActiveSec=1min/; s/OnUnitActiveSec=3h/OnUnitActiveSec=30min/" "$calendar"
+  systemctl --user daemon-reload
+  systemctl --user restart headrise-calendar.timer
 fi
 
 systemctl --user daemon-reload

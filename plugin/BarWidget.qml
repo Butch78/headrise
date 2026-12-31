@@ -31,6 +31,8 @@ Ui.BarWidget {
   /** And so do walks. The time of the next one is like stretchAt. */
   property bool walks: true
   property real walkAt: 0
+  /** Your week is on the desktop background. */
+  property bool background: false
   property bool heard: false
   property bool popupOpen: false
 
@@ -105,6 +107,17 @@ Ui.BarWidget {
     onLoaded: root.read(text())
     onFileChanged: reload()
   }
+
+  // Written when the background is turned on or off, and by the background itself.
+  FileView {
+    id: weekFile
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/headrise-week.json"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.background = text().startsWith('{"on":true')
+    onFileChanged: reload()
+  }
+  onPopupOpenChanged: if (popupOpen) weekFile.reload()
 
   // Looks for the file only until the monitor has written it once.
   Timer {
@@ -352,6 +365,16 @@ Ui.BarWidget {
         foreground: Commons.Color.popups.text
         text: strings.t("action.gym")
         onClicked: root.order("gym")
+      }
+      Ui.Button {
+        width: parent.width
+        bordered: true
+        foreground: Commons.Color.popups.text
+        text: strings.t(root.background ? "background.on" : "background.off")
+        onClicked: {
+          root.close()
+          Quickshell.execDetached([root.program, "background", root.background ? "off" : "on"])
+        }
       }
       Pair {
         visible: root.running && ["stretching", "resting", "walk"].indexOf(root.status) < 0

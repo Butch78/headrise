@@ -1,5 +1,7 @@
-//! Finds gym sessions in a calendar file (iCalendar). Only when they took place is kept.
+//! Finds gym sessions in a calendar file (iCalendar), and what is planned for the coming week. Of a
+//! session only the time is kept. Plans are kept only while the background shows them.
 use crate::history::{now, History};
+use crate::os::{ahead_at, from_zone};
 use std::collections::HashSet;
 
 /// Titles with one of these words count.
@@ -7,6 +9,13 @@ const WORDS: [&str; 2] = ["gym", "nsuns"];
 const DAY: i64 = 24 * 60;
 /// How far back to look, in minutes. Older sessions were read before, or came before Headrise.
 const LOOK_BACK: i64 = 14 * DAY;
+/// How far ahead to keep plans, so there is something to show without a connection.
+const LOOK_AHEAD: i64 = 8 * DAY;
+/// Longer titles are cut.
+const TITLE: usize = 120;
+
+/// Minutes that local time is ahead of UTC, for a moment in UTC.
+type Here<'a> = &'a dyn Fn(i64) -> i64;
 
 /// Days since 1970.
 fn day_number(year: i64, month: i64, day: i64) -> i64 {
@@ -17,29 +26,46 @@ fn day_number(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + in_era * 365 + in_era / 4 - in_era / 100 + in_year - 719_468
 }
 
+/// The year, month and day of a day since 1970.
+pub(crate) fn date(day: i64) -> (i64, i64, i64) {
+    let days = day + 719_468;
+    let era = days.div_euclid(146_097);
+    let in_era = days.rem_euclid(146_097);
+    let year = (in_era - in_era / 1460 + in_era / 36_524 - in_era / 146_096) / 365;
+    let in_year = in_era - (365 * year + year / 4 - year / 100);
+    let month = (5 * in_year + 2) / 153;
+    let day = in_year - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    (year + era * 400 + i64::from(month <= 2), month, day)
+}
+
 /// Reads 20260115, 20260115T170000 or 20260115T160000Z as local minutes since 1970, and whether it
-/// is a whole day. A time with a zone is taken as local: that is the zone you live in.
-fn when(text: &str, offset: i64) -> Option<(i64, bool)> {
+/// is a whole day. A time in a zone that this computer does not know is taken as local.
+fn when(text: &str, zone: Option<&str>, here: Here) -> Option<(i64, bool)> {
     let number = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
     let (month, day) = (number(4, 6)?, number(6, 8)?);
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
-    let days = day_number(number(0, 4)?, month, day);
+    let year = number(0, 4)?;
+    let days = day_number(year, month, day);
     if text.len() == 8 {
         return Some((days * DAY, true));
     }
-    let minutes = days * DAY + number(9, 11)? * 60 + number(11, 13)?;
-    Some((
-        minutes + if text.ends_with('Z') { offset } else { 0 },
-        false,
-    ))
+    let (hour, minute) = (number(9, 11)?, number(11, 13)?);
+    let minutes = days * DAY + hour * 60 + minute;
+    let utc = if text.ends_with('Z') {
+        Some(minutes)
+    } else {
+        zone.and_then(|zone| from_zone(zone, [year, month, day, hour, minute]))
+    };
+    Some((utc.map_or(minutes, |utc| utc + here(utc)), false))
 }
 
 #[derive(Default)]
 struct Event {
     uid: String,
-    gym: bool,
+    title: String,
     cancelled: bool,
     start: Option<(i64, bool)>,
     end: Option<i64>,
@@ -56,18 +82,38 @@ fn is_gym(title: &str) -> bool {
         .any(|word| WORDS.contains(&word))
 }
 
-/// Splits "NAME;PARAMETERS:VALUE". A colon inside quotes belongs to a parameter.
-fn split(line: &str) -> Option<(&str, &str)> {
+/// Commas, semicolons and line ends are written with a backslash.
+fn plain(text: &str) -> String {
+    let mut title = String::new();
+    let mut letters = text.chars();
+    while let Some(c) = letters.next() {
+        title.push(match c {
+            '\\' => match letters.next() {
+                Some('n' | 'N') | None => ' ',
+                Some(c) => c,
+            },
+            c if c.is_control() => ' ',
+            c => c,
+        });
+    }
+    title.trim().chars().take(TITLE).collect()
+}
+
+/// Splits "NAME;PARAMETERS:VALUE" into the name, the time zone if there is one, and the value. A colon
+/// inside quotes belongs to a parameter.
+fn split(line: &str) -> Option<(&str, Option<&str>, &str)> {
     let mut quoted = false;
     let colon = line.find(|c| {
         quoted ^= c == '"';
         c == ':' && !quoted
     })?;
-    let name = line[..colon].split(';').next()?;
-    Some((name, &line[colon + 1..]))
+    let mut parts = line[..colon].split(';');
+    let name = parts.next()?;
+    let zone = parts.find_map(|p| p.strip_prefix("TZID="));
+    Some((name, zone.map(|z| z.trim_matches('"')), &line[colon + 1..]))
 }
 
-fn events(text: &str, offset: i64) -> Vec<Event> {
+fn events(text: &str, here: Here) -> Vec<Event> {
     // Long lines are folded: the next one begins with a space.
     let text = text
         .replace("\r\n", "\n")
@@ -77,7 +123,7 @@ fn events(text: &str, offset: i64) -> Vec<Event> {
     let mut event: Option<Event> = None;
     // An alarm inside an event has fields with the same names.
     let mut inside = 0;
-    for (name, value) in text.lines().filter_map(split) {
+    for (name, zone, value) in text.lines().filter_map(split) {
         match (name, value) {
             ("BEGIN", "VEVENT") => event = Some(Event::default()),
             ("END", "VEVENT") => found.extend(event.take()),
@@ -91,14 +137,14 @@ fn events(text: &str, offset: i64) -> Vec<Event> {
         };
         match name {
             "UID" => e.uid = value.into(),
-            "SUMMARY" => e.gym = is_gym(value),
+            "SUMMARY" => e.title = plain(value),
             "STATUS" => e.cancelled = value == "CANCELLED",
-            "DTSTART" => e.start = when(value, offset),
-            "DTEND" => e.end = when(value, offset).map(|w| w.0),
+            "DTSTART" => e.start = when(value, zone, here),
+            "DTEND" => e.end = when(value, zone, here).map(|w| w.0),
             "RRULE" => e.rule = Some(value.into()),
-            "RECURRENCE-ID" => e.instead_of = when(value, offset).map(|w| w.0),
+            "RECURRENCE-ID" => e.instead_of = when(value, zone, here).map(|w| w.0),
             "EXDATE" => {
-                let dates = value.split(',').filter_map(|d| when(d, offset));
+                let dates = value.split(',').filter_map(|d| when(d, zone, here));
                 e.except.extend(dates.map(|w| w.0));
             }
             _ => {}
@@ -107,15 +153,15 @@ fn events(text: &str, offset: i64) -> Vec<Event> {
     found
 }
 
-/// When a repeating event takes place, up to `last`. Knows events that repeat by day or by week.
-fn repeats(rule: &str, start: i64, last: i64, offset: i64) -> Vec<i64> {
+/// When a repeating event takes place, up to `last`.
+fn repeats(rule: &str, start: i64, last: i64, here: Here) -> Vec<i64> {
     let part = |name: &str| {
         rule.split(';')
             .find_map(|p| p.strip_prefix(name)?.strip_prefix('='))
     };
     let number = |name: &str| part(name).and_then(|n| n.parse::<i64>().ok());
     let every = number("INTERVAL").unwrap_or(1).max(1);
-    let until = part("UNTIL").and_then(|u| when(u, offset));
+    let until = part("UNTIL").and_then(|u| when(u, None, here));
     let until = until.map_or(last, |(t, whole)| if whole { t + DAY - 1 } else { t });
     let count = number("COUNT").map_or(usize::MAX, |n| n.max(0) as usize);
 
@@ -129,7 +175,30 @@ fn repeats(rule: &str, start: i64, last: i64, offset: i64) -> Vec<i64> {
         None => part("FREQ") == Some("DAILY") || weekday(day) == weekday(first),
     };
     let monday = |day: i64| day - weekday(day);
+    let begins = date(first);
+    // "2TU" is the second Tuesday of the month, "-1FR" the last Friday.
+    let nth = |day: i64, in_month: i64, last: i64| match chosen {
+        Some(list) => list.split(',').any(|d| {
+            let (nth, name) = d.split_at(d.len().saturating_sub(2));
+            name == names[weekday(day) as usize]
+                && match nth.parse::<i64>() {
+                    Ok(n) if n < 0 => (last - in_month) / 7 + 1 == -n,
+                    Ok(n) => (in_month - 1) / 7 + 1 == n,
+                    Err(_) => true,
+                }
+        }),
+        None => part("BYMONTHDAY").map_or(in_month == begins.2, |list| {
+            list.split(',').any(|d| d.parse() == Ok(in_month))
+        }),
+    };
     let on = |day: i64| match part("FREQ") {
+        Some(freq @ ("MONTHLY" | "YEARLY")) => {
+            let (year, month, in_month) = date(day);
+            let months = (year - begins.0) * 12 + month - begins.1;
+            let every = if freq == "YEARLY" { 12 * every } else { every };
+            let next = day_number(year + month / 12, month % 12 + 1, 1);
+            months % every == 0 && nth(day, in_month, in_month + next - day - 1)
+        }
         Some("DAILY") => (day - first) % every == 0 && fits(day),
         Some("WEEKLY") => (monday(day) - monday(first)) / 7 % every == 0 && fits(day),
         _ => day == first,
@@ -142,22 +211,25 @@ fn repeats(rule: &str, start: i64, last: i64, offset: i64) -> Vec<i64> {
         .collect()
 }
 
+/// One time that an event takes place, in local minutes since 1970.
 #[derive(Debug, PartialEq)]
-struct Session {
-    event: String,
-    /// Local minutes since 1970.
-    start: i64,
+pub(crate) struct Occasion {
+    id: String,
+    pub(crate) title: String,
+    pub(crate) start: i64,
+    pub(crate) ends: i64,
+    pub(crate) whole: bool,
 }
 
-/// Sessions that ended in the last two weeks. `now` is in local minutes, `offset` from UTC.
-fn sessions(text: &str, now: i64, offset: i64) -> Vec<Session> {
-    let events = events(text, offset);
+/// Everything that begins by `last`.
+fn occasions(text: &str, last: i64, here: Here) -> Vec<Occasion> {
+    let events = events(text, here);
     let replaced: HashSet<(&str, i64)> = events
         .iter()
         .filter_map(|e| Some((e.uid.as_str(), e.instead_of?)))
         .collect();
     let mut found = Vec::new();
-    for e in events.iter().filter(|e| e.gym && !e.cancelled) {
+    for e in events.iter().filter(|e| !e.cancelled) {
         let Some((start, whole)) = e.start else {
             continue;
         };
@@ -165,15 +237,19 @@ fn sessions(text: &str, now: i64, offset: i64) -> Vec<Session> {
             .end
             .map_or(if whole { DAY } else { 60 }, |end| end - start);
         let mut add = |id: String, start: i64| {
-            if (now - LOOK_BACK..=now).contains(&(start + lasts)) {
-                // Noon is safely on the right day.
-                let start = if whole { start + DAY / 2 } else { start };
-                found.push(Session { event: id, start });
+            if start <= last {
+                found.push(Occasion {
+                    id,
+                    title: e.title.clone(),
+                    start,
+                    ends: start + lasts,
+                    whole,
+                });
             }
         };
         match (&e.rule, e.instead_of) {
             (Some(rule), None) => {
-                for t in repeats(rule, start, now, offset) {
+                for t in repeats(rule, start, last, here) {
                     if !e.except.contains(&t) && !replaced.contains(&(e.uid.as_str(), t)) {
                         add(format!("{}/{t}", e.uid), t);
                     }
@@ -186,16 +262,29 @@ fn sessions(text: &str, now: i64, offset: i64) -> Vec<Session> {
     found
 }
 
+/// Whether this was a session that ended in the last two weeks.
+fn is_session(o: &Occasion, now: i64) -> bool {
+    is_gym(&o.title) && (now - LOOK_BACK..=now).contains(&o.ends)
+}
+
 /// Takes in a calendar. Returns how many sessions are new.
 pub fn read(text: &str, history: &History) -> Result<usize, String> {
     if !text.trim_start().starts_with("BEGIN:VCALENDAR") {
         return Err("that is not a calendar".into());
     }
     let offset = history.utc_offset()?;
+    let now = now() / 60_000 + offset;
+    let today = now - now.rem_euclid(DAY);
+    let mut all = occasions(text, today + LOOK_AHEAD, &ahead_at);
     let mut new = 0;
-    for s in sessions(text, now() / 60_000 + offset, offset) {
-        let at = (s.start - offset) * 60_000;
-        new += usize::from(history.gym_from_calendar(&s.event, at)?);
+    for s in all.iter().filter(|o| is_session(o, now)) {
+        // Noon is safely on the right day.
+        let start = s.start + if s.whole { DAY / 2 } else { 0 };
+        new += usize::from(history.gym_from_calendar(&s.id, (start - offset) * 60_000)?);
+    }
+    if history.background()? {
+        all.retain(|o| o.ends > today || o.start >= today);
+        history.plan_ahead(&all)?;
     }
     Ok(new)
 }
@@ -220,10 +309,11 @@ mod tests {
 
     /// Day of the month in January, hour and minute.
     fn times(events: &[&str], now: i64) -> Vec<(i64, i64, i64)> {
-        let found = sessions(&calendar(events), now, 60);
+        let found = occasions(&calendar(events), now, &|_| 60);
         let day = |t: i64| t.div_euclid(DAY) - TODAY / DAY + 15;
         found
             .iter()
+            .filter(|o| is_session(o, now))
             .map(|s| (day(s.start), s.start.rem_euclid(DAY) / 60, s.start % 60))
             .collect()
     }
@@ -251,7 +341,7 @@ mod tests {
                 &["UID:c\nSUMMARY:nSuns\nDTSTART;VALUE=DATE:20260113\nDTEND;VALUE=DATE:20260114"],
                 now
             ),
-            [(13, 12, 0)]
+            [(13, 0, 0)]
         );
         for no in [
             "UID:d\nSUMMARY:Gymnastics club\nDTSTART:20260114T100000",
@@ -284,5 +374,59 @@ mod tests {
         let daily =
             "UID:d\nSUMMARY:Gym\nDTSTART:20260111T060000\nRRULE:FREQ=DAILY;INTERVAL=2;COUNT=2";
         assert_eq!(days(&[daily]), [11, 13]);
+    }
+
+    #[test]
+    fn knows_dates() {
+        for day in [-1, 0, 58, 59, 19_782, 20_468, 47_540] {
+            let (y, m, d) = date(day);
+            assert_eq!(day_number(y, m, d), day);
+        }
+        assert_eq!(date(19_782), (2024, 2, 29));
+    }
+
+    #[test]
+    fn finds_plans() {
+        let starts = |event: &str| -> Vec<(i64, i64, i64)> {
+            occasions(&calendar(&[event]), TODAY + 45 * DAY, &|_| 60)
+                .iter()
+                .filter(|o| o.start >= TODAY)
+                .map(|o| date(o.start.div_euclid(DAY)))
+                .collect()
+        };
+        let rule = |start: &str, rule: &str| {
+            starts(&format!(
+                "UID:a\nSUMMARY:x\nDTSTART:{start}\nRRULE:FREQ={rule}"
+            ))
+        };
+        assert_eq!(rule("20200201", "YEARLY"), [(2026, 2, 1)]);
+        assert_eq!(
+            rule("20251220T100000", "MONTHLY"),
+            [(2026, 1, 20), (2026, 2, 20)]
+        );
+        assert_eq!(
+            rule("20251220T100000", "MONTHLY;INTERVAL=2"),
+            [(2026, 2, 20)]
+        );
+        assert_eq!(
+            rule("20251209T100000", "MONTHLY;BYDAY=2TU"),
+            [(2026, 2, 10)]
+        );
+        assert_eq!(
+            rule("20251226T100000", "MONTHLY;BYDAY=-1FR"),
+            [(2026, 1, 30), (2026, 2, 27)]
+        );
+        let one = &occasions(
+            &calendar(&["UID:a\nSUMMARY:Lunch\\, with <b>Ana</b>\\nand \"Jo\" \\\\\nDTSTART;TZID=Asia/Dubai:20260115T150000\nDTEND;TZID=Asia/Dubai:20260115T160000"]),
+            TODAY + DAY,
+            &|_| 60,
+        )[0];
+        assert_eq!(one.title, "Lunch, with <b>Ana</b> and \"Jo\" \\");
+        assert_eq!((one.start, one.ends), (TODAY + 12 * 60, TODAY + 13 * 60));
+        assert_eq!(from_zone("../../etc/passwd", [2026, 1, 1, 0, 0]), None);
+        assert_eq!(
+            from_zone("America/New_York", [2026, 7, 1, 8, 0]),
+            Some(day_number(2026, 7, 1) * DAY + 12 * 60)
+        );
     }
 }

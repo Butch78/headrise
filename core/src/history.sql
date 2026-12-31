@@ -64,3 +64,6 @@ CREATE TABLE IF NOT EXISTS health (
 DROP TABLE IF EXISTS german_days;
 CREATE TABLE IF NOT EXISTS german (day TEXT PRIMARY KEY, done INTEGER NOT NULL, homework INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS homework (what TEXT NOT NULL, due TEXT NOT NULL);
+-- What your calendar plans for the coming week, only while the background shows it. In minutes since
+-- 1970, in local time. Stays on this device.
+CREATE TABLE IF NOT EXISTS agenda (start INTEGER NOT NULL, ends INTEGER NOT NULL, whole INTEGER NOT NULL, title TEXT NOT NULL);

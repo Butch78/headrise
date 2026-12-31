@@ -1,6 +1,6 @@
 //! `headrise gym`: the card with your next session, and the commands behind it.
 use crate::glow::quickshell;
-use crate::{assets, json, omarchy};
+use crate::{assets, background, json, omarchy};
 use headrise_core::gym::{Lift, Plan};
 use headrise_core::history::History;
 use headrise_core::{calendar, progress::Tally};
@@ -94,6 +94,7 @@ pub fn run(words: &[String]) -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
             let new = calendar::read(&String::from_utf8_lossy(&bytes), &history)?;
             println!("New gym sessions: {new}");
+            background::refresh(&history)?;
             return Ok(());
         }
         _ => return Err(format!("unknown command {word}\n{HELP}")),

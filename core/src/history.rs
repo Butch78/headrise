@@ -268,6 +268,16 @@ impl History {
             &[Value::Int(tally.newest())],
             |row| tally.add(number(row(0)), number(row(1)), &row(2).unwrap_or_default()),
         )?;
+        let deeds = self.deeds()?;
+        let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
+        let mut progress = tally.progress(today, &deeds, self.lifted()?);
+        progress.game.gym_goal = self.gym_goal()?;
+        Ok(progress)
+    }
+
+    /// What you did, by the number of the day.
+    pub(crate) fn deeds(&self) -> Result<BTreeMap<i64, Deeds>, String> {
+        let number = |t: Option<String>| t.and_then(|t| t.parse::<i64>().ok()).unwrap_or(0);
         let mut deeds: BTreeMap<i64, Deeds> = BTreeMap::new();
         // A break counts with two stretches done. One the camera should have seen but did not is left out.
         self.db.each(
@@ -327,10 +337,7 @@ impl History {
                 deeds.homework = number(row(2)) == 1;
             },
         )?;
-        let today = number(self.db.run(&format!("SELECT {}", day("'now'")), &[])?);
-        let mut progress = tally.progress(today, &deeds, self.lifted()?);
-        progress.game.gym_goal = self.gym_goal()?;
-        Ok(progress)
+        Ok(deeds)
     }
 
     /// Minutes that local time is ahead of UTC.

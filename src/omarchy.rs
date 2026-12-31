@@ -56,6 +56,11 @@ fn put(path: &PathBuf, text: &str) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// For the plugin, which draws it on the background.
+pub fn show_week(text: &str) -> Result<(), String> {
+    put(&runtime("headrise-week.json")?, text)
+}
+
 /// The process id of a monitor that is running now.
 pub fn running() -> Option<u32> {
     let status = fs::read_to_string(status_path().ok()?).ok()?;

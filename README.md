@@ -76,9 +76,19 @@ To see it in the browser or on your phone, set up [your own copy of the app](#in
 *I did something else* counts any other visit. A day at the gym also keeps your streak alive.
 
 `./calendar.sh` counts sessions from your calendar too: it asks for the secret iCal address of a
-calendar and reads it every 3 hours. Events with "gym" or "nsuns" in the title count once they are over,
-whether or not you went. Only their time and the event's id are kept. The monitor itself still has no internet access;
+calendar and reads it every 30 minutes. Events with "gym" or "nsuns" in the title count once they are over,
+whether or not you went. Only their time and the event's id are kept, unless you show [your week](#your-week-on-the-background). The monitor itself still has no internet access;
 `./calendar.sh remove` stops it and deletes the address.
+
+## Your week on the background
+
+*Week on the background* in the menu, or `headrise background on`, puts a card above your wallpaper and below
+your windows. Each habit has a row and each day a square that fills up: time upright, breaks, a walk, the gym,
+and protein, steps and German if you use them. It follows your theme, and clicks go through it.
+
+With `./calendar.sh` set up it also lists what is planned today and tomorrow. For that the titles and times of
+the coming week are kept in the history on this computer. They are not shared with your other devices, and
+`headrise background off` deletes them. Anyone who sees your empty desktop can read them, also when you share your screen.
 
 ## German
 

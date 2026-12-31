@@ -18,3 +18,4 @@ pub mod reach;
 pub mod service;
 pub mod technique;
 pub mod walks;
+pub mod week;
