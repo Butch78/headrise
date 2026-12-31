@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "headrise"
-version = "1.22.3"
+version = "1.22.4"
 dependencies = [
  "headrise-core",
 ]
 
 [[package]]
 name = "headrise-core"
-version = "1.22.3"
+version = "1.22.4"

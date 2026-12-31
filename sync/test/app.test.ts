@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Act, LookAgain, SignIn } from "../app/client.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
+import { COFFEE } from "../app/common.ts"
 import { goalFor } from "../app/FoodPage.ts"
 import { fat, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
@@ -121,6 +122,8 @@ it("offers food from the shops that can be saved, with photos that the app may l
   expect(new Set(foods.map(({ portion }) => portion.name)).size).toBe(foods.length)
   expect(shopFood("betty bossi mischsalat, 150 g")?.price).toBe(1.95)
   expect(shopFood("Egg")).toBeUndefined()
+  // The same coffee is offered twice, and must be the same.
+  expect(shopFood(COFFEE[1]!.name)?.portion).toEqual(COFFEE[1])
 })
 
 it("plans days that fit, whichever meals you swap", () => {

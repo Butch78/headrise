@@ -4,7 +4,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { type Food, FOOD_LIMITS, type FoodAction, Portion } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
-import { COMMON } from "./common.ts"
+import { COFFEE, COMMON } from "./common.ts"
 import { ingredients, type Meal, mealFor, MEALS, outlook, portionOf, shopping, type Slot, SLOTS, Swaps, swapsOf, TARGET } from "./meals.ts"
 import { amount, dayName, short, shown, Wheel } from "./parts.ts"
 import { shopFood, SHOPS } from "./shops.ts"
@@ -274,6 +274,11 @@ export const FoodPage = Html.component({
             ),
             h.button.class("main").attr("type", "submit").disabled(busy || typedPortion(model) === null).children("Add")
           )
+        ),
+        h.details.attr("open", "").children(
+          h.summary("Coffee"),
+          h.p.class("soft").children("The iced coffee is an estimate with a glass of whole milk and no sugar. Each teaspoon of sugar adds about 15 kcal."),
+          portions(COFFEE)
         ),
         ...Object.entries(SHOPS).map(([shop, foods]) =>
           h.details.key(shop).attr("open", "").children(
