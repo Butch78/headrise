@@ -5,6 +5,9 @@ import { Schema } from "effect"
 import type { Portion } from "../src/api.ts"
 import { type Product, PRODUCTS } from "./shops.ts"
 
+/** What the planned meals of a day add up to, more or less. */
+export const TARGET = { kcal: 2500, protein: 200 } as const
+
 interface Ingredient {
   readonly name: string
   readonly kcal: number
@@ -136,6 +139,32 @@ export const mealFor = (slot: Slot, { day, moved }: Swaps): Meal | null => {
   if (by === null) return null
   const list = MEALS[slot]
   return list[(Date.parse(day) / 86_400_000 + (by ?? 0)) % list.length] ?? null
+}
+
+/** Whether a day is going well, in words. `end` is what it comes to with the planned meals that are left. */
+export const outlook = (day: {
+  readonly protein: number
+  readonly goal: number
+  readonly end: { readonly protein: number; readonly kcal: number }
+  readonly left: number
+}): { readonly good: boolean; readonly says: string } => {
+  const { protein, goal, end, left } = day
+  const g = (grams: number) => `${Math.round(grams)} g`
+  const extra = end.kcal > TARGET.kcal * 1.04
+    ? ` That is about ${Math.round((end.kcal - TARGET.kcal) / 10) * 10} kcal more than planned, so skip or swap something.`
+    : ""
+  if (protein >= goal) return { good: extra === "", says: `You have all your protein for today.${extra}` }
+  const missing = goal - end.protein
+  if (missing <= goal * 0.05) {
+    return { good: extra === "", says: `${extra === "" ? "On track. " : ""}Eat the ${left === 1 ? "meal" : `${left} meals`} left in your plan and you end at about ${g(end.protein)} protein.${extra}` }
+  }
+  const drinks = Math.ceil(missing / 40)
+  return {
+    good: false,
+    says: `${left === 0 ? "" : `With the ${left === 1 ? "meal" : `${left} meals`} left in your plan you end at about ${g(end.protein)} protein. `}You need about ${g(missing)} more, such as ${
+      drinks === 1 ? "a protein drink" : `${drinks} protein drinks`
+    } or ${Math.ceil(missing / 30)} × 200 g of high-protein cottage cheese.${extra}`
+  }
 }
 
 /** All that these meals need, added up. */

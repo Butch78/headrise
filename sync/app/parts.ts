@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html"
+import { Meter } from "effect/ui/kit"
 import type { Session } from "../src/api.ts"
 import type { WorkoutId } from "../src/nsuns.ts"
 
@@ -45,6 +46,36 @@ export const Stepper = <M>(h: Html.H<M>, options: {
     h.span(options.label),
     h.div(step(-1, "−", "Less"), h.output(String(options.value)), step(1, "+", "More"))
   )
+}
+
+/** A wheel that fills up to a target. The pale part is what is still planned. */
+export const Wheel = <M>(h: Html.H<M>, options: {
+  readonly label: string
+  readonly value: number
+  readonly planned: number
+  readonly target: number
+  readonly unit: string
+}) => {
+  const { label, value, planned, target, unit } = options
+  const arc = (kind: string, share: number) =>
+    share > 0 && h.circle.class(kind).attrs({
+      cx: "60", cy: "60", r: "50", pathLength: "100", "stroke-dasharray": `${Math.min(share * 100, 100).toFixed(1)} 100`,
+      transform: "rotate(-90 60 60)"
+    })
+  return Meter(h, {
+    props: { value, max: target, valueText: `${Math.round(value)} of ${target} ${unit}` },
+    view: (meter) =>
+      meter.root(h.div.class("wheel")).children(
+        h.svg.attrs({ viewBox: "0 0 120 120", "aria-hidden": "true" }).children(
+          h.circle.class("rim").attrs({ cx: "60", cy: "60", r: "50" }),
+          arc("planned", (value + planned) / target),
+          arc(value >= target ? "eaten full" : "eaten", meter.percentage / 100),
+          h.svgText.class("now").attrs({ x: "60", y: "62", "text-anchor": "middle" }).children(String(Math.round(value))),
+          h.svgText.class("of").attrs({ x: "60", y: "79", "text-anchor": "middle" }).children(`of ${target} ${unit}`)
+        ),
+        meter.label(h.span).children(label)
+      )
+  })
 }
 
 /** A weight that is typed. */

@@ -6,7 +6,7 @@ import { Act, LookAgain, SignIn } from "../app/client.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
 import { goalFor } from "../app/FoodPage.ts"
-import { fat, mealFor, MEALS, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
+import { fat, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
@@ -132,6 +132,14 @@ it("plans days that fit, whichever meals you swap", () => {
   }
   const names = SLOTS.flatMap((slot) => MEALS[slot].map(({ name }) => name))
   expect(new Set(names).size).toBe(names.length)
+})
+
+it("says whether a day is going well", () => {
+  const say = (protein: number, end: { protein: number; kcal: number }, left: number) => outlook({ protein, goal: 200, end, left })
+  expect(say(92, { protein: 196, kcal: 2480 }, 2)).toEqual({ good: true, says: "On track. Eat the 2 meals left in your plan and you end at about 196 g protein." })
+  expect(say(92, { protein: 148, kcal: 1650 }, 1)).toMatchObject({ good: false, says: expect.stringContaining("You need about 52 g more, such as 2 protein drinks") })
+  expect(say(205, { protein: 205, kcal: 2400 }, 0)).toEqual({ good: true, says: "You have all your protein for today." })
+  expect(say(120, { protein: 210, kcal: 2900 }, 2)).toMatchObject({ good: false, says: expect.stringContaining("400 kcal more") })
 })
 
 it("has another meal each day, and remembers swaps for that day only", () => {

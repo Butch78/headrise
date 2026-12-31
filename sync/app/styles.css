@@ -102,6 +102,19 @@ progress.full::-moz-progress-bar { background: var(--ink); }
 .portions button { width: 100%; height: 100%; display: grid; gap: 0.1rem; align-content: center; text-align: start; line-height: 1.3; }
 .portions span { color: var(--soft); font-weight: 500; font-size: 0.95rem; }
 .portions img { width: 100%; height: 6rem; margin-bottom: 0.35rem; object-fit: contain; border-radius: 8px; background: #fff; }
+.wheels { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.wheel { display: grid; justify-items: center; gap: 0.35rem; font-weight: 700; }
+.wheel svg { width: 100%; max-width: 11rem; }
+.wheel circle { fill: none; stroke-width: 13; }
+.wheel .rim { stroke: var(--card); }
+.wheel .planned { stroke: #f0bd93; }
+.wheel .eaten { stroke: #c9560a; }
+.wheel .eaten.full { stroke: var(--ink); }
+.wheel text { fill: var(--ink); font-family: inherit; }
+.wheel .now { font-size: 27px; font-weight: 750; letter-spacing: -0.02em; }
+.wheel .of { font-size: 11.5px; font-weight: 500; }
+.outlook { padding: 0.8rem 1rem; border-radius: 12px; background: var(--more); font-weight: 600; }
+.outlook.good { background: var(--card); }
 .meals { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
 .meals li { display: grid; gap: 0.35rem; padding: 1rem; border-radius: 12px; background: #f3f7f5; }
 .meals li.done { background: var(--card); }

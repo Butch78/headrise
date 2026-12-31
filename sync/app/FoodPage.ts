@@ -5,8 +5,8 @@ import { Html } from "effect/ui/html"
 import { type Food, FOOD_LIMITS, type FoodAction, Portion } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
 import { COMMON } from "./common.ts"
-import { ingredients, type Meal, mealFor, MEALS, portionOf, shopping, type Slot, SLOTS, Swaps, swapsOf } from "./meals.ts"
-import { amount, dayName, short, shown } from "./parts.ts"
+import { ingredients, type Meal, mealFor, MEALS, outlook, portionOf, shopping, type Slot, SLOTS, Swaps, swapsOf, TARGET } from "./meals.ts"
+import { amount, dayName, short, shown, Wheel } from "./parts.ts"
 import { shopFood, SHOPS } from "./shops.ts"
 import { SaveSwaps } from "./swaps.ts"
 
@@ -159,8 +159,8 @@ export const FoodPage = Html.component({
         })
       )
 
-    /** What to eat today, and what to buy for today and the two days after. */
-    const plan = (eaten: Food["eaten"]) => {
+    /** The meals of today, those that are left, and what the day comes to with them. */
+    const planned = (eaten: Food["eaten"]) => {
       const { swaps } = model
       const names = new Set(eaten.map(({ name }) => name))
       const today = SLOTS.map((slot) => {
@@ -169,8 +169,16 @@ export const FoodPage = Html.component({
       })
       const rest = today.flatMap(({ meal, done }) => meal === null || done ? [] : [meal])
       const all = [...eaten, ...rest.map(portionOf)]
-      const kcal = all.reduce((sum, food) => sum + (food.kcal ?? 0), 0)
-      const protein = all.reduce((sum, food) => sum + food.protein, 0)
+      const end = {
+        kcal: all.reduce((sum, food) => sum + (food.kcal ?? 0), 0),
+        protein: all.reduce((sum, food) => sum + food.protein, 0)
+      }
+      return { today, rest, end }
+    }
+
+    /** What to eat today, and what to buy for today and the two days after. */
+    const plan = ({ today, rest }: ReturnType<typeof planned>) => {
+      const { swaps } = model
       const next = [-1, -2].flatMap((ago) =>
         SLOTS.flatMap((slot) => mealFor(slot, swapsOf(null, dayName(h.props.now, ago))) ?? [])
       )
@@ -198,9 +206,6 @@ export const FoodPage = Html.component({
       return [
         h.section(
           h.h2("Your meals today"),
-          rest.length > 0 && h.p.class("soft").children(
-            `If you eat the rest of this, today comes to about ${Math.round(kcal / 10) * 10} kcal and ${Math.round(protein)} g protein.`
-          ),
           h.ul.class("meals").children(today.map(row))
         ),
         h.details(
@@ -230,18 +235,22 @@ export const FoodPage = Html.component({
       const counted = eaten.filter((food) => food.kcal !== null)
       const kcal = counted.reduce((sum, food) => sum + (food.kcal ?? 0), 0)
       const newest = weights[0]
+      const aim = goal ?? TARGET.protein
+      const day = ago === 0 ? planned(eaten) : null
+      const news = day === null ? null : outlook({ protein, goal: aim, end: day.end, left: day.rest.length })
       return [
         h.section(
-          h.p.class("total").children(
-            h.strong(`${short(protein)} g`),
-            goal === null ? " protein" : ` of ${goal} g protein`
+          h.div.class("wheels").children(
+            Wheel(h, { label: "Protein", value: protein, planned: day === null ? 0 : day.end.protein - protein, target: aim, unit: "g" }),
+            Wheel(h, { label: "Calories", value: kcal, planned: day === null ? 0 : day.end.kcal - kcal, target: TARGET.kcal, unit: "kcal" })
           ),
-          goal !== null &&
-            h.progress.class(protein >= goal && "full").attrs({ max: String(goal), value: String(Math.min(protein, goal)), "aria-label": "Protein" }),
-          goal !== null && protein >= goal && h.p.class("soft").children("You reached your goal."),
-          counted.length > 0 && h.p.class("soft").children(
-            `${Math.round(kcal)} kcal${counted.length < eaten.length ? ", without the food that has none noted" : ""}`
-          ),
+          news !== null && h.p.class("outlook", news.good && "good").children(news.says),
+          news === null && goal !== null && protein >= goal && h.p.class("soft").children("You reached your goal."),
+          day !== null && day.rest.length > 0 && h.p.class("soft").children("Dark is what you ate, pale is what is still planned."),
+          counted.length < eaten.length && h.p.class("soft").children("The calories leave out the food that has none noted."),
+          goal === null && ago === 0 &&
+            h.button.attr("type", "button").disabled(busy).on("click", FoodMessage.ChoseGoal({ grams: TARGET.protein }))
+              .children(`Make ${TARGET.protein} g my protein goal, for points`),
           eaten.length > 0 && h.ul.class("sessions eaten").children(
             eaten.map((food) =>
               h.li.key(food.id).children(
@@ -253,7 +262,7 @@ export const FoodPage = Html.component({
             )
           )
         ),
-        ...(ago === 0 ? plan(eaten) : []),
+        ...(day !== null ? plan(day) : []),
         h.section(
           h.h2(ago === 0 ? "Something else you ate" : "Add food"),
           usual.length > 0 && portions(usual),
