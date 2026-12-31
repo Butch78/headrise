@@ -97,6 +97,30 @@ export class NotePeople extends UiHttpApi.CommandService<NotePeople>()("app/Note
   invalidates: () => [ReadPeople, ReadPerson]
 }) {}
 
+export class ReadChat extends UiHttpApi.QueryService<ReadChat>()("app/ReadChat", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readChat",
+  staleTime: "10 seconds"
+}) {}
+
+export class Ask extends UiHttpApi.CommandService<Ask>()("app/Ask", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "ask",
+  invalidates: () => [ReadChat]
+}) {}
+
+export class TidyChat extends UiHttpApi.CommandService<TidyChat>()("app/TidyChat", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "tidyChat",
+  invalidates: () => [ReadChat]
+}) {}
+
 export class Learn extends UiHttpApi.CommandService<Learn>()("app/Learn", {
   api: BrowserApi,
   client: Client,
@@ -118,7 +142,7 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   client: Client,
   group: "door",
   endpoint: "signIn",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat]
 }) {}
 
 export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", {
@@ -126,7 +150,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
   client: Client,
   group: "app",
   endpoint: "signOut",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat]
 }) {}
 
 export class Act extends UiHttpApi.CommandService<Act>()("app/Act", {
@@ -154,7 +178,7 @@ export class NewId extends Command.Service<NewId>()("app/NewId", {
 /** Looks again, after an answer that shows this page is behind. */
 export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
   success: Schema.Void,
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson]
+  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadPeople, ReadPerson, ReadChat]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
 }
@@ -171,6 +195,9 @@ export const live = Layer.mergeAll(
   ReadPeople.layer,
   ReadPerson.layer,
   NotePeople.layer,
+  ReadChat.layer,
+  Ask.layer,
+  TidyChat.layer,
   Learn.layer,
   Eat.layer,
   NewId.layer,

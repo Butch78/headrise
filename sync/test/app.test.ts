@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { question } from "../app/ChatPage.ts"
 import { Act, LookAgain, SignIn } from "../app/client.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { GymPage } from "../app/GymPage.ts"
@@ -312,4 +313,11 @@ it("takes a birthday without a year, but none that cannot be", () => {
   expect(wrong.map((more) => detailsOf({ ...typed, ...more }, 2026))).toEqual(wrong.map(() => null))
   const known = { ...mia, birthday: "02-29", born: 1996, every: null }
   expect(detailsOf(typedOf(known), 2026)).toEqual({ name: mia.name, about: "", birthday: "02-29", born: 1996, every: null })
+})
+
+it("asks with the day and the time where you are", () => {
+  const now = new Date(2026, 11, 31, 9, 5)
+  expect(question("a", "How was my week?", now)).toEqual({
+    id: "a", words: "How was my week?", day: "2026-12-31", time: "09:05", offset: 0 - now.getTimezoneOffset()
+  })
 })

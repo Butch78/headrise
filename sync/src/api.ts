@@ -370,7 +370,46 @@ const readPeople = HttpApiEndpoint.get("readPeople", "/api/people", { success: S
 const readPerson = HttpApiEndpoint.get("readPerson", "/api/person", { query: { id: Id }, success: Schema.NullOr(PersonNotes) })
 const notePeople = HttpApiEndpoint.post("notePeople", "/api/people", { payload: PeopleAction, success: Schema.Void })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readPeople, readPerson, notePeople, addDevice, signOut).middleware(SignedIn) {}
+/** Dollars that the assistant may cost in a month. Past it, the chat stops until the next one. */
+export const CHAT_LIMIT = 5
+
+export const Chat = Schema.Struct({
+  /** Whether the Worker has a key for the model. */
+  on: Schema.Boolean,
+  /** The oldest first. */
+  messages: Schema.Array(Schema.Struct({ id: Schema.String, who: Schema.Literals(["you", "claude"]), words: Schema.String })),
+  /** What it noted about you. */
+  remembered: Schema.Array(Schema.Struct({ id: Schema.String, fact: Schema.String })),
+  /** Dollars this month, with what is set aside for an answer that is still coming. */
+  spent: Schema.Number
+})
+export type Chat = typeof Chat.Type
+
+export const Question = Schema.Struct({
+  id: Id,
+  words: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
+  day: DayName,
+  time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/)),
+  /** Your time zone in minutes east of UTC. */
+  offset: Schema.Int.check(Schema.isBetween({ minimum: -840, maximum: 840 }))
+})
+export type Question = typeof Question.Type
+export const Asked = Schema.Struct({ said: Schema.Literals(["answered", "off", "limit", "key", "trouble"]) })
+export type Asked = typeof Asked.Type
+
+export const ChatAction = Schema.TaggedUnion({
+  /** Removes one note about you. */
+  Forget: { id: Id },
+  /** Removes the conversation. The notes stay. */
+  Clear: {}
+})
+export type ChatAction = typeof ChatAction.Type
+
+const readChat = HttpApiEndpoint.get("readChat", "/api/chat", { success: Chat })
+const ask = HttpApiEndpoint.post("ask", "/api/ask", { payload: Question, success: Asked })
+const tidyChat = HttpApiEndpoint.post("tidyChat", "/api/chat", { payload: ChatAction, success: Schema.Void })
+
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readPeople, readPerson, notePeople, readChat, ask, tidyChat, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

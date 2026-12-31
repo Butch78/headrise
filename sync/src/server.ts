@@ -3,6 +3,7 @@ import { Effect, Layer, Redacted, Schema } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
+import { type Assistant, ChatStore } from "./chat.ts"
 import { digest, Door } from "./door.ts"
 import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
@@ -115,7 +116,7 @@ const door = HttpApiBuilder.group(
   })
 )
 
-const app = HttpApiBuilder.group(
+const app = (assistant: Assistant) => HttpApiBuilder.group(
   HeadriseApi,
   "app",
   Effect.fnUntraced(function*(handlers) {
@@ -149,6 +150,11 @@ const app = HttpApiBuilder.group(
         PeopleStore.readOne(query.id).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("notePeople", ({ payload }) =>
         PeopleStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readChat", () => ChatStore.read(assistant).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("ask", ({ payload }) =>
+        ChatStore.ask(assistant, payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("tidyChat", ({ payload }) =>
+        ChatStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("addDevice", () => code(sql))
       .handle("signOut", () =>
         Effect.gen(function*() {
@@ -159,5 +165,5 @@ const app = HttpApiBuilder.group(
   })
 )
 
-export const layer = (token: Redacted.Redacted) =>
-  HttpApiBuilder.layer(HeadriseApi).pipe(Layer.provide([history, door, app]), Layer.provide([authorized(token), signedIn]))
+export const layer = (token: Redacted.Redacted, assistant: Assistant = { key: null }) =>
+  HttpApiBuilder.layer(HeadriseApi).pipe(Layer.provide([history, door, app(assistant)]), Layer.provide([authorized(token), signedIn]))

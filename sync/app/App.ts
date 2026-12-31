@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { live, LookAgain, ReadGym } from "./client.ts"
+import { ChatPage } from "./ChatPage.ts"
 import { Draft, SaveDraft } from "./draft.ts"
 import { FoodPage } from "./FoodPage.ts"
 import { GermanPage } from "./GermanPage.ts"
@@ -25,7 +26,7 @@ export const AppMessage = UiSchema.TaggedEnum({
 /** An address that does not exist shows today. */
 const pageOf = (route: AppRoute) =>
   route._tag === "NotFound" ? "Today" : route._tag === "Today" && route.search.day !== undefined ? "Gym" : route._tag
-const PAGES = ["Today", "Gym", "Food", "Health", "German", "Reading", "People"] as const
+const PAGES = ["Today", "Gym", "Food", "Health", "German", "Reading", "People", "Chat"] as const
 
 export const AppNoDeps = Html.component({
   name: "App",
@@ -72,6 +73,8 @@ export const AppNoDeps = Html.component({
             ? GermanPage(h, { key: `german ${ago}`, props: { now: today, ago } })
             : route._tag === "Reading"
             ? ReadingPage(h, { key: `reading ${ago}`, props: { now: today, ago } })
+            : route._tag === "Chat"
+            ? ChatPage(h, { key: "chat", props: {} })
             : route._tag === "People"
             ? route.search.who === undefined
               ? PeoplePage(h, { key: "people", props: { now: today } })

@@ -189,3 +189,9 @@ textarea { min-height: 6rem; resize: vertical; }
 .talks p { grid-column: 1 / -1; }
 .talks button { width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.3rem; background: none; }
 .facts.about strong { font-size: 1.2rem; }
+.chat { list-style: none; padding: 0; display: grid; gap: 0.75rem; }
+.chat li { max-width: 88%; padding: 0.7rem 1rem; border-radius: 12px; background: #f3f7f5; }
+.chat .you { justify-self: end; background: var(--card); }
+.chat .who { font-size: 0.9rem; color: var(--soft); }
+.ideas { display: grid; gap: 0.5rem; }
+.ideas button { text-align: start; }

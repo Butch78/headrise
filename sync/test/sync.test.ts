@@ -9,6 +9,8 @@ import { mkdtempSync, readFileSync } from "node:fs"
 import { DatabaseSync } from "node:sqlite"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { Assistant } from "../src/chat.ts"
+import { CHAT_LIMIT } from "../src/api.ts"
 import { HealthStore } from "../src/health.ts"
 import { History } from "../src/history.ts"
 import * as Server from "../src/server.ts"
@@ -29,9 +31,9 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 }
 
 /** The Worker's code on a real local port, over its real tables. */
-const server = (name: string) =>
-  HttpRouter.serve(Server.layer(token), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql")),
+const server = (name: string, assistant?: Assistant) =>
+  HttpRouter.serve(Server.layer(token, assistant), { disableLogger: true }).pipe(
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0011_chat.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -543,3 +545,138 @@ it.effect("keeps the people you know, and tells devices nothing about them", () 
     expect((yield* one(1)).contacts).toEqual([])
     expect((yield* all).length).toBe(2)
   }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("p"))))
+
+/** Stands in for the model: gives these replies in turn, and keeps what it was sent. */
+const model = (...replies: ReadonlyArray<() => Response | Promise<Response>>) => {
+  const sent: Array<any> = []
+  const fetch = async (_: unknown, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body)))
+    return replies[(sent.length - 1) % replies.length]!()
+  }
+  return { sent, assistant: { key: Redacted.make("a key"), fetch: fetch as typeof globalThis.fetch } }
+}
+const reply = (stop_reason: string, ...content: ReadonlyArray<unknown>) => () =>
+  Response.json({
+    id: "msg", type: "message", role: "assistant", model: "claude-opus-5-6", stop_reason, stop_sequence: null, content,
+    usage: { input_tokens: 1000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 100 }
+  })
+const says = (text: string) => reply("end_turn", { type: "text", text })
+const uses = (name: string, input: unknown) => ({ type: "tool_use", id: `use_${name}`, name, input })
+const asking = (n: number, words: string) => ({ id: id(n), words, day: "2026-12-24", time: "17:20", offset: 60 })
+const signedInBrowser = Effect.gen(function*() {
+  const mine = yield* browser
+  yield* mine("POST", "/api/sign-in", { code: yield* invite })
+  return mine
+})
+
+{
+  const { sent, assistant } = model(says("Hello."))
+  it.effect("lets nobody chat who is not signed in", () =>
+    Effect.gen(function*() {
+      const stranger = yield* browser
+      expect((yield* stranger("GET", "/api/chat")).status).toBe(401)
+      expect((yield* stranger("POST", "/api/ask", asking(1, "Hi"))).status).toBe(401)
+      expect((yield* stranger("POST", "/api/chat", { _tag: "Clear" })).status).toBe(401)
+      const mine = yield* signedInBrowser
+      expect((yield* mine("POST", "/api/ask", asking(1, "x".repeat(2001)))).status).toBe(400)
+      expect(sent).toEqual([])
+      expect((yield* mine("POST", "/api/ask", asking(1, "Hi"))).body).toEqual({ said: "answered" })
+      yield* mine("POST", "/api/sign-out")
+      expect((yield* mine("POST", "/api/ask", asking(2, "Hi"))).status).toBe(401)
+      expect(sent.length).toBe(1)
+    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-door", assistant))))
+}
+
+it.effect("says when the chat has no key", () =>
+  Effect.gen(function*() {
+    const mine = yield* signedInBrowser
+    expect((yield* mine("GET", "/api/chat")).body).toEqual({ on: false, messages: [], remembered: [], spent: 0 })
+    expect((yield* mine("POST", "/api/ask", asking(1, "Hi"))).body).toEqual({ said: "off" })
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-off"))))
+
+{
+  const look = { areas: ["food", "weight", "water", "health", "gym", "german", "reading", "posture"], from: "2026-12-18", to: "2026-12-24" }
+  const { sent, assistant } = model(
+    reply("tool_use", uses("look_up", look), uses("remember", { fact: "Does not eat mushrooms." })),
+    reply("tool_use", uses("look_up", { ...look, areas: ["people"] })),
+    reply("tool_use", uses("look_up", { ...look, from: "2020-01-01" })),
+    says("You had 24 g of protein.")
+  )
+  it.effect("answers from your days, remembers you, and never sees people", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(Date.UTC(2026, 11, 24, 16, 20))
+      const mine = yield* signedInBrowser
+      yield* mine("POST", "/api/food", { _tag: "Eat", id: id(1), day: "2026-12-24", portion: { name: "Skyr", protein: 24, kcal: 180 } })
+      yield* mine("POST", "/api/water", { _tag: "Drink", id: id(2), day: "2026-12-24", ml: 500 })
+      yield* mine("POST", "/api/gym", { _tag: "Own", last: null })
+      yield* mine("POST", "/api/people", {
+        _tag: "Add", id: id(3), day: "2026-12-24", last: null, name: "Zora Example", about: "Likes chess", birthday: null, born: null, every: 7
+      })
+      const question = asking(10, "How is my day?")
+      expect((yield* mine("POST", "/api/ask", question)).body).toEqual({ said: "answered" })
+      expect(sent.length).toBe(4)
+      const [first, wrong, long] = [1, 2, 3].map((n) => sent[n].messages.at(-1).content)
+      const found = JSON.parse(first[0].content)
+      expect(found.food).toMatchObject({ days: [{ day: "2026-12-24", protein_g: 24, kcal: 180 }], eaten: [{ name: "Skyr" }] })
+      expect(found.water).toEqual([{ day: "2026-12-24", ml: 500 }])
+      expect(found.gym.sessions).toMatchObject([{ day: "2026-12-24", noted_by: "own" }])
+      expect(first[1]).toMatchObject({ content: "Kept.", is_error: false })
+      expect(wrong[0].is_error).toBe(true)
+      expect(long[0].is_error).toBe(true)
+      expect(JSON.stringify(sent)).not.toMatch(/Zora|chess/)
+
+      // Sent twice, it is paid once.
+      yield* mine("POST", "/api/ask", question)
+      expect(sent.length).toBe(4)
+      const chat = (yield* mine("GET", "/api/chat")).body
+      expect(chat.messages.map((m: any) => [m.who, m.words])).toEqual([["you", "How is my day?"], ["claude", "You had 24 g of protein."]])
+      expect(chat.spent).toBeCloseTo(4 * (1000 * 4 + 100 * 20) / 1_000_000, 6)
+
+      // The next question brings the conversation and the notes along, until you remove them.
+      yield* mine("POST", "/api/ask", asking(11, "And now?"))
+      expect(sent[4].messages.length).toBe(3)
+      expect(sent[4].messages[2].content[0].text).toContain("mushrooms")
+      yield* mine("POST", "/api/chat", { _tag: "Forget", id: chat.remembered[0].id })
+      yield* mine("POST", "/api/chat", { _tag: "Clear" })
+      expect((yield* mine("GET", "/api/chat")).body).toMatchObject({ messages: [], remembered: [] })
+    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-days", assistant))))
+}
+
+{
+  const { sent, assistant } = model(
+    () => Response.json({ type: "error", error: { type: "authentication_error", message: "no" } }, { status: 401 }),
+    () => { throw new TypeError("no connection") },
+    // Slow enough that the other question comes while this one waits.
+    () => new Promise((done) => setTimeout(() => done(says("Fine.")()), 200))
+  )
+  const spend = (micros: number) => Effect.sync(() => {
+    const db = new DatabaseSync(join(folder, "chat-cost"))
+    db.prepare("DELETE FROM chat_costs").run()
+    db.prepare("INSERT INTO chat_costs (id, month, micros) VALUES ('a', '2026-12', ?)").run(micros)
+    db.close()
+  })
+  it.effect("stops at the month's limit, and counts what it cannot know", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(Date.UTC(2026, 11, 31, 12))
+      const mine = yield* signedInBrowser
+      const spent = Effect.map(mine("GET", "/api/chat"), ({ body }) => body.spent)
+      expect((yield* mine("POST", "/api/ask", asking(1, "Hi"))).body).toEqual({ said: "key" })
+      expect(yield* spent).toBe(0)
+      expect((yield* mine("POST", "/api/ask", asking(2, "Hi"))).body).toEqual({ said: "trouble" })
+      // It may have been answered and paid, so the most it can cost stays counted.
+      expect(yield* spent).toBeGreaterThan(0.16)
+      expect((yield* mine("GET", "/api/chat")).body.messages).toEqual([])
+
+      yield* spend(CHAT_LIMIT * 1_000_000 - 1000)
+      expect((yield* mine("POST", "/api/ask", asking(3, "Hi"))).body).toEqual({ said: "limit" })
+      expect(sent.length).toBe(2)
+      // Enough for one answer: of two at the same moment, one is turned away.
+      yield* spend(CHAT_LIMIT * 1_000_000 - 250_000)
+      const both = yield* Effect.all([4, 5].map((n) => mine("POST", "/api/ask", asking(n, "Hi"))), { concurrency: 2 })
+      expect(both.map(({ body }) => body.said).toSorted()).toEqual(["answered", "limit"])
+      expect(sent.length).toBe(3)
+
+      yield* TestClock.setTime(Date.UTC(2027, 0, 1, 1))
+      expect(yield* spent).toBe(0)
+    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-cost", assistant))))
+}

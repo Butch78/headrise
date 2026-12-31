@@ -144,6 +144,19 @@ you want to remember, their birthday and how often you want to be in touch. It s
 birthday is near, and so does *Today*. One tap notes that you were in touch, and on a person's own page you can add
 what you talked about. Removing a person removes every note about them.
 
+## Chat
+
+The *Chat* page of [the app](#in-the-browser-and-on-several-devices) answers questions such as "How was my week?" from
+what the app has recorded. It is off until you add a [Claude API key](https://platform.claude.com/) to the Worker in
+Cloudflare, under *Settings*, *Variables and Secrets*, as a secret named `HEADRISE_CLAUDE_KEY`. The API is paid by use.
+The app stops asking at $5 a month (`CHAT_LIMIT` in `sync/src/api.ts`), and a limit in the Claude Console is a good
+second one.
+
+- It can read food, weight, water, the watch's days, gym, German, reading and posture. It cannot read *People*, and it
+  cannot log or change anything there.
+- It keeps short notes about what you tell it. The page lists them, and you can remove each one.
+- Your questions, the notes and what it looks up go to Anthropic. The conversation and the notes stay in your database.
+
 ## History
 
 Each look is saved to `~/.local/state/headrise/history.db`, a SQLite file only you can read: the

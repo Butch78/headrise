@@ -51,10 +51,12 @@ export default Cloudflare.Worker(
   Effect.gen(function*() {
     // Read while deploying, and stored with the Worker as a secret.
     const token = yield* Config.Redacted("HEADRISE_TOKEN")
+    // You add this one to the Worker in Cloudflare yourself. A deployment leaves it alone as long as it is not set here.
+    const key = yield* Config.Redacted("HEADRISE_CLAUDE_KEY").pipe(Config.withDefault(null))
     const d1 = yield* Cloudflare.D1.QueryDatabase(Database)
     return {
       fetch: yield* HttpRouter.toHttpEffect(
-        Server.layer(token).pipe(
+        Server.layer(token, { key }).pipe(
           Layer.provide(SQL.D1Layer(d1)),
           Layer.provide([Etag.layer, NoFiles, Path.layer])
         )

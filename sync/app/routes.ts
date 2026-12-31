@@ -16,6 +16,7 @@ export const AppRoute = Route.union({
   Reading: Route.make("/reading", { search }),
   /** With an id, the page of that one person. */
   People: Route.make("/people", { search: { who: Schema.optional(PersonId) } }),
+  Chat: Route.make("/chat"),
   NotFound: Route.make("/*")
 })
 export type AppRoute = typeof AppRoute.Type
