@@ -8,7 +8,7 @@ import { ChatPage } from "./ChatPage.ts"
 import { live, LookAgain, ReadChatLink, ReadGym } from "./client.ts"
 import { ConnectPage } from "./ConnectPage.ts"
 import { Draft, SaveDraft } from "./draft.ts"
-import { canBuzz, Cheer, readChoice, SaveChoice } from "./feel.ts"
+import { canBuzz, Cheer, readChoice, SaveChoice, TryBuzz } from "./feel.ts"
 import { FoodPage } from "./FoodPage.ts"
 import { GermanPage } from "./GermanPage.ts"
 import { GymPage } from "./GymPage.ts"
@@ -193,5 +193,6 @@ export const App = AppNoDeps.pipe(
   Component.provide(Subscribe.layer),
   Component.provide(Leave.layer),
   Component.provide(Cheer.layer),
-  Component.provide(SaveChoice.layer)
+  Component.provide(SaveChoice.layer),
+  Component.provide(TryBuzz.layer)
 )

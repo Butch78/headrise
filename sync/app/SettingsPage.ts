@@ -22,7 +22,7 @@ import {
   SignOut,
   StopPhone
 } from "./client.ts"
-import { Choice } from "./feel.ts"
+import { cheer, Choice, logged, oops } from "./feel.ts"
 import { FeelSwitches } from "./FeelSwitches.ts"
 import { Leave } from "./leave.ts"
 import { amount, dayName, Stepper } from "./parts.ts"
@@ -154,9 +154,9 @@ export const SettingsPage = Html.component({
           said,
           ...(said === "Protein goal saved." ? { protein: "" } : {}),
           ...(said === LINKED ? { link: "" } : {})
-        }),
+        }).run(cheer(logged())),
       Failed: ({ behind }) => {
-        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
+        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." }).run(oops)
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
       }
     })

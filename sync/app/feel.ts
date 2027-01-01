@@ -161,7 +161,10 @@ const play = (kind: Feel["kind"]) => {
   }
 }
 
-const BUZZ = { log: 14, goal: [20, 50, 20, 50, 45], back: 8, trouble: [40, 60, 40] }
+/** In ms. Chrome asks Android for its usual strength, so a phone's motor barely moves for less than about 30. */
+const BUZZ = { log: 40, goal: [40, 60, 40, 60, 120], back: 30, trouble: [60, 60, 60] }
+/** Long enough that not feeling it means that the phone holds it back. */
+const LONG = 400
 
 // Sight
 
@@ -316,10 +319,21 @@ export class SaveChoice extends Command.Service<SaveChoice>()("app/SaveChoice", 
         if (now.sound && !before.sound) {
           play("log")
         }
-        if (now.buzz && !before.buzz) {
+        if (now.buzz && (!before.buzz || (now.sound && !before.sound))) {
           navigator.vibrate(BUZZ.log)
         }
         localStorage.setItem(KEY, JSON.stringify(now))
+      })
+    )
+  )
+}
+
+/** One long buzz, to find out whether the phone lets any through. */
+export class TryBuzz extends Command.Service<TryBuzz>()("app/TryBuzz", { success: Schema.Void }) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(() =>
+      safely(() => {
+        navigator.vibrate(LONG)
       })
     )
   )
