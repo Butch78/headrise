@@ -36,7 +36,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string, assistant?: Assistant, post?: Post) =>
   HttpRouter.serve(Server.layer(token, assistant, post), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0010_chat.sql", "../migrations/0011_push.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0010_chat.sql", "../migrations/0011_push.sql", "../migrations/0012_sleep.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -398,6 +398,27 @@ it.effect("keeps what you drank, from the app and from the watch", () =>
     yield* history.watch({ payload: { days: [{ ...seen, water: 0 }] } })
     expect((yield* app("GET", path)).body.watch).toBe(0)
   }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("water"))))
+
+it.effect("keeps how long you slept, and the average of a week", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    const note = (day: string, minutes: number | null) => app("POST", "/api/sleep", { day, minutes })
+    const night = (day: string) => Effect.map(app("GET", `/api/sleep?day=${day}`), ({ body }) => body)
+    expect((yield* app("GET", "/api/sleep?day=2026-12-23")).status).toBe(401)
+    expect((yield* note("2026-12-23", 480)).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    expect(yield* night("2026-12-23")).toEqual({ minutes: null, week: null })
+    yield* note("2026-12-16", 300)
+    yield* note("2026-12-17", 360)
+    yield* note("2026-12-23", 300)
+    yield* note("2026-12-23", 480)
+    yield* note("2026-12-24", 540)
+    expect((yield* note("2026-12-23", 2000)).status).toBe(400)
+    expect(yield* night("2026-12-23")).toEqual({ minutes: 480, week: { nights: 2, average: 420 } })
+    yield* note("2026-12-23", null)
+    expect(yield* night("2026-12-23")).toEqual({ minutes: null, week: { nights: 1, average: 360 } })
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("sleep"))))
 
 it.effect("keeps your German, and reminds you once at the desk", () =>
   Effect.gen(function*() {

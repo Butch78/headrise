@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "aylwardm.headrise",
   "name": "Headrise",
-  "version": "1.26.1",
+  "version": "1.27.0",
   "author": "aylwardm",
   "description": "Shows how you are sitting, and your week on the background.",
   "kinds": [

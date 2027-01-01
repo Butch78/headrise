@@ -242,7 +242,7 @@ it("counts a drink once that is on the watch and in the app", () => {
 
 it("says what is behind by the time of day", () => {
   const nothing: Day = {
-    hour: 7.5, protein: { value: 0, goal: 200 }, kcal: 0, water: 0, steps: { value: 0, synced: true },
+    hour: 7.5, protein: { value: 0, goal: 200 }, kcal: 0, water: 0, slept: null, steps: { value: 0, synced: true },
     german: { done: false, hour: 18, due: [] }, read: true, gym: { week: 1, goal: 3, left: 4 }, weighed: true, people: null
   }
   const names = (day: Partial<Day>) => behind({ ...nothing, ...day }).map(({ what }) => what)
@@ -254,6 +254,8 @@ it("says what is behind by the time of day", () => {
   expect(names({ kcal: 2700, gym: { week: 1, goal: 3, left: 2 } })).toEqual(["Calories", "Gym"])
   expect(names({ german: { done: true, hour: null, due: ["Page 3", "Page 4"] } })).toEqual(["Homework"])
   expect(names({ people: { birthdays: ["Mia Muster"], due: ["Tom Test"] } })).toEqual(["Birthday", "Keep in touch"])
+  expect([389, 450, 540].map((slept) => names({ slept }))).toEqual([["Sleep"], [], []])
+  expect(behind({ ...nothing, slept: 390 })[0]?.says).toBe("6.5 h last night, 1 h short. Go to bed earlier tonight.")
   // Nothing known is not the same as nothing done.
   expect(names({ hour: 23, protein: null, kcal: null, water: null, steps: null, german: null, read: null, weighed: null })).toEqual([])
   expect(pacing("water", 14)).toBe(0.5)

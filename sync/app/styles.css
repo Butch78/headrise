@@ -164,7 +164,8 @@ nav a:focus-visible { outline-offset: -3px; }
 .sizes button { display: grid; justify-items: center; gap: 0; padding-inline: 0.25rem; line-height: 1.2; }
 .sizes strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .sizes span { font-weight: 500; font-size: 0.9rem; }
-#water { scroll-margin-top: 1rem; }
+#water, #sleep { scroll-margin-top: 1rem; }
+.sizes [aria-pressed="true"] { background: var(--ink); color: var(--wall); }
 .facts li:has(> a) { padding: 0; }
 .facts a { display: grid; gap: 0.1rem; align-content: start; height: 100%; padding: 0.8rem 1rem; text-decoration: none; }
 .facts a strong { font-size: 1.3rem; }

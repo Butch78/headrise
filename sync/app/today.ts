@@ -3,6 +3,8 @@ import type { AppRoute } from "./routes.ts"
 
 /** For a day of the cut: ml, steps, and the most calories. The protein goal is on the food page. */
 export const AIM = { water: 3500, steps: 8000, kcal: 2600 } as const
+/** Minutes of sleep to aim for, from and to. */
+export const SLEEP = [450, 510] as const
 
 /** The hours between which something adds up, more or less evenly. */
 const SPREAD = { protein: [8, 20], water: [7, 21], steps: [8, 21] } as const
@@ -22,6 +24,8 @@ export const pace = (what: keyof typeof SPREAD, hour: number): number => {
 }
 
 export const number = (n: number) => Math.round(n).toLocaleString("en-GB")
+/** Minutes as people say them, such as 7.5 h. */
+export const hours = (minutes: number) => `${Math.round(minutes / 6) / 10} h`
 export const litres = (ml: number) => `${(ml / 1000).toFixed(ml % 1000 === 0 || ml % 100 === 0 ? 1 : 2)} l`
 
 /** Null where nothing is known, which is not the same as nothing done. */
@@ -31,6 +35,8 @@ export interface Day {
   readonly protein: { readonly value: number; readonly goal: number } | null
   readonly kcal: number | null
   readonly water: number | null
+  /** Minutes slept last night, once noted. */
+  readonly slept: number | null
   /** `synced` is false while the watch has not sent anything today. */
   readonly steps: { readonly value: number; readonly synced: boolean } | null
   readonly german: { readonly done: boolean; readonly hour: number | null; readonly due: ReadonlyArray<string> } | null
@@ -47,7 +53,7 @@ type Page = Exclude<AppRoute["_tag"], "NotFound">
 export interface Behind {
   readonly what: string
   readonly says: string
-  /** Where to do something about it. Null if that is here. */
+  /** Where to do something about it. Null if that is here, under its own name. */
   readonly page: Page | null
 }
 
@@ -62,6 +68,9 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
   }
   if (german !== null && german.due.length > 0) {
     add("Homework", german.due.length === 1 ? german.due[0]! : `${german.due[0]!}, and ${german.due.length - 1} more`, "German")
+  }
+  if (day.slept !== null && day.slept < SLEEP[0]) {
+    add("Sleep", `${hours(day.slept)} last night, ${hours(SLEEP[0] - day.slept)} short. Go to bed earlier tonight.`, null)
   }
   if (water !== null && late("water", water, AIM.water)) {
     add("Water", hour >= LATE

@@ -133,7 +133,8 @@ a month. A night you read is worth 10 points, and a finished book 100.
 ## Today and water
 
 [The app](#in-the-browser-and-on-several-devices) opens on *Today*: protein, calories, water and steps, your habits,
-and what is behind for the time of day, so an empty morning is not a failure. One tap adds a glass or a bottle of water.
+and what is behind for the time of day, so an empty morning is not a failure. One tap adds a glass or a bottle of water,
+and another notes how long you slept.
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
 
@@ -192,7 +193,7 @@ your own Cloudflare account. Every 15 minutes a separate program shares these th
   and your weight are only in your database in Cloudflare, not on the other devices. The food page plans
   meals for a day of about 2,500 kcal and 200 g protein. It loads its photos from coop.ch, sortiment.lidl.ch and
   Aldi's image server, so those shops see that a browser asked for them, but not what you ate.
-- what you drank stays in your database in Cloudflare too, and is not on the other devices.
+- what you drank and how long you slept stay in your database in Cloudflare too, and are not on the other devices.
 - the people you know, and your notes on them, are only in your database in Cloudflare. They are not encrypted beyond
   what Cloudflare does itself, and anyone who opens the app in a browser that is signed in can read them.
 - which days you did German, and homework still to do, so the desktop can remind you.

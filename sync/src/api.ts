@@ -266,6 +266,19 @@ export type WaterAction = typeof WaterAction.Type
 const readWater = HttpApiEndpoint.get("readWater", "/api/water", { query: { day: DayName }, success: Water })
 const drink = HttpApiEndpoint.post("drink", "/api/water", { payload: WaterAction, success: Schema.Void })
 
+/** The night that ended on this day. */
+export const Sleep = Schema.Struct({
+  minutes: Schema.NullOr(Schema.Int),
+  /** The seven nights up to it, those that were noted. Null if none was. */
+  week: Schema.NullOr(Schema.Struct({ nights: Schema.Int, average: Schema.Int }))
+})
+export type Sleep = typeof Sleep.Type
+const readSleep = HttpApiEndpoint.get("readSleep", "/api/sleep", { query: { day: DayName }, success: Sleep })
+const noteSleep = HttpApiEndpoint.post("noteSleep", "/api/sleep", {
+  payload: Schema.Struct({ day: DayName, minutes: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 960 }))) }),
+  success: Schema.Void
+})
+
 export const HOURS = [8, 21] as const
 
 export const German = Schema.Struct({
@@ -456,7 +469,7 @@ const readNudges = HttpApiEndpoint.get("readNudges", "/api/nudges", { success: N
 const setNudges = HttpApiEndpoint.post("setNudges", "/api/nudges", { payload: NudgeAction, success: Schema.Void })
 const tryNudge = HttpApiEndpoint.post("tryNudge", "/api/nudges/try", { success: Tried })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readPeople, readPerson, notePeople, readChat, ask, tidyChat, readNudges, setNudges, tryNudge, addDevice, signOut).middleware(SignedIn) {}
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readSleep, noteSleep, readPeople, readPerson, notePeople, readChat, ask, tidyChat, readNudges, setNudges, tryNudge, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

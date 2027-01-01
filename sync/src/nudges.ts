@@ -155,6 +155,8 @@ const today = Effect.fnUntraced(function*(name: string, minute: number) {
     kcal: null,
     water: Math.max(water.drinks.reduce((sum, { ml }) => sum + ml, 0), water.watch ?? 0),
     steps: null,
+    // It can only be made up for at night, so no reminder is about it.
+    slept: null,
     // The hour that you chose is for the desktop.
     german: { done: german.done, hour: null, due: german.homework.filter(({ done, due }) => !done && due <= name).map(({ what }) => what) },
     read: night.current === null && night.noted.length === 0 ? null : night.noted.length > 0,
