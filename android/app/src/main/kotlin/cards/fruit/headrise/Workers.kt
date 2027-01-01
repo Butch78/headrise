@@ -20,7 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+internal val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
 /** Sends the last days whole each time, so nothing has to keep track of what went. */
 class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -36,6 +36,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 store.today = api.today(day)
             }
             TodayWidget.show(applicationContext)
+            if (!store.watched) Places.look(applicationContext)
             result
         }
 
@@ -128,7 +129,7 @@ class DrinkWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     }
 }
 
-private inline fun attempt(work: () -> Unit): androidx.work.ListenableWorker.Result =
+internal inline fun attempt(work: () -> Unit): androidx.work.ListenableWorker.Result =
     try {
         work()
         androidx.work.ListenableWorker.Result.success()

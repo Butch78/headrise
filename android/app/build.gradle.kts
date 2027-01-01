@@ -34,6 +34,9 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.11.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("androidx.work:work-runtime:2.11.0")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    // Android has it built in, and the tests on a computer do not.
+    testImplementation("org.json:json:20250517")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

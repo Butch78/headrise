@@ -8,7 +8,7 @@ import { SqlClient } from "effect/sql"
 import { TARGET } from "../app/meals.ts"
 import { AIM, drunk } from "../app/today.ts"
 import { HeadriseApi, PhoneKey } from "./api.ts"
-import type { PhoneDay, Screen } from "./api.ts"
+import type { PhoneDay, Screen, Visit } from "./api.ts"
 import { digest, random } from "./door.ts"
 import { FoodStore } from "./food.ts"
 import { WaterStore } from "./water.ts"
@@ -83,6 +83,12 @@ export const keep = Effect.fnUntraced(function* (days: ReadonlyArray<PhoneDay>) 
   }
 })
 
+/** Sent twice, a visit is still one. */
+const visit = Effect.fnUntraced(function* ({ id, arrived, left }: Visit) {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`INSERT OR IGNORE INTO visits (id, arrived, "left") VALUES (${id}, ${arrived}, ${left})`
+})
+
 /** The week up to a day, and the apps of that day. */
 export const read = Effect.fnUntraced(function* (day: string) {
   const sql = yield* SqlClient.SqlClient
@@ -155,6 +161,9 @@ const phone = HttpApiBuilder.group(
     return handlers
       .handle("sendDays", ({ payload }) =>
         keep(payload.days).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+      )
+      .handle("sendVisit", ({ payload }) =>
+        visit(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
       )
       .handle("widget", ({ query }) =>
         today(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)

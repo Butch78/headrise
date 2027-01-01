@@ -196,12 +196,16 @@ what a page cannot do:
 - Steps and sleep from Health Connect, only what Garmin Connect put there. Hours that you noted yourself count first.
 - A widget with the protein and calories that are left, and water with one tap.
 - Reminders that pop up at the top of the screen.
+- The next bus, tram or train when the phone leaves your Wi-Fi at home. You choose the Wi-Fi and both stops in the app.
+  They stay on the phone, except that the timetable at [transport.opendata.ch](https://transport.opendata.ch/) learns
+  the two stops.
+- When you were at the gym, on the *Gym* page. You give the address in the app, and only the times leave the phone.
 
 To install it, open the [newest release](https://github.com/Butch78/headrise/releases/latest) on the phone and choose
 `headrise.apk`. Its first screen leads through the rest, and everything but *Connect* can be left out. Later, hold the
 icon and choose *Phone settings* to come back to it. New versions install by themselves while the phone lies still.
 
-Its key for the Worker can send these days, read today's protein, calories and water, and add water, and nothing else.
+Its key for the Worker can send these days and visits, read today's protein, calories and water, and add water, and nothing else.
 *Disconnect the phone* on the *Health* page ends it, and so does `sync/app.sh out`.
 
 `.github/workflows/android.yml` tests each change in `android/` on an emulated phone, signs it and releases it. For your

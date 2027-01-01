@@ -1,12 +1,14 @@
 package cards.fruit.headrise
 
 import android.Manifest
+import android.app.AlertDialog
 import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Typeface
+import android.location.Geocoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +19,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -40,6 +43,9 @@ class SetupActivity : ComponentActivity() {
     private var healthAllowed: Set<String> = emptySet()
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { draw() }
+    private val askLocation =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { placesChanged() }
+    private val askAlways = registerForActivityResult(ActivityResultContracts.RequestPermission()) { placesChanged() }
     private val askHealth =
         registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
             SendWorker.soon(this)
@@ -84,6 +90,7 @@ class SetupActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        placesChanged()
         look()
     }
 
@@ -176,6 +183,23 @@ class SetupActivity : ComponentActivity() {
             )
         }
 
+        val located = may(Manifest.permission.ACCESS_FINE_LOCATION)
+        val always = Places.allowed(this)
+        step(
+            "Location",
+            if (always) "Knows your Wi-Fi at home by its name, and when you are at the gym. Where you are never leaves this phone."
+            else if (located) "Now choose Allow all the time, because you will not be looking at this app when you leave."
+            else "For the next two: to know your Wi-Fi at home by its name, and when you are at the gym. Where you are never leaves this phone.",
+            always,
+            if (always) null
+            else if (!located) "Allow location" to { askLocation.launch(LOCATION) }
+            else "Allow all the time" to { askAlways.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) },
+        )
+        if (located) {
+            bus(always)
+            gym(always)
+        }
+
         val notify = mayNotify()
         step(
             "Reminders as banners",
@@ -218,6 +242,127 @@ class SetupActivity : ComponentActivity() {
             text("To come back here, hold the Headrise icon and choose Phone settings.", 14f, soft = true),
             margins(top = 12, bottom = 24),
         )
+    }
+
+    private fun placesChanged() {
+        HomeWatch.look(this)
+        if (!store.watched && Places.allowed(this)) Places.look(this)
+        draw()
+    }
+
+    private fun bus(always: Boolean) {
+        val (home, from, to) = Triple(store.home, store.from, store.to)
+        val done = always && home != null && from != null && to != null
+        step(
+            "Bus when you leave",
+            listOfNotNull(
+                    if (done) "When the phone leaves $home, it shows the next one from ${from?.name} to ${to?.name} that you reach in ${store.walk} min on foot."
+                    else "Shows the next bus, tram or train when the phone leaves your Wi-Fi at home.",
+                    "The Swiss timetable at transport.opendata.ch learns the two stops, and nothing else.",
+                )
+                .joinToString(" "),
+            done,
+            (if (home == null) "Use the Wi-Fi I am on now" else "Wi-Fi: $home") to ::chooseWifi,
+            (from?.let { "From: ${it.name}" } ?: "Choose your stop") to { chooseStop("Your stop at home") { store.from = it } },
+            (to?.let { "To: ${it.name}" } ?: "Choose where to") to { chooseStop("Where you go") { store.to = it } },
+            "On foot to the stop: ${store.walk} min" to {
+                store.walk = store.walk % 15 + 1
+                draw()
+            },
+            if (from != null && to != null) "Try it now" to { lifecycleScope.launch(Dispatchers.IO) { Bus.show(applicationContext) } } else null,
+            if (home != null) "Switch off" to {
+                store.home = null
+                placesChanged()
+            } else null,
+        )
+    }
+
+    private fun chooseWifi() {
+        val name = Wifi.now(this)
+        if (name == null) {
+            tell("The phone is on no Wi-Fi, or its location is switched off.")
+            return
+        }
+        store.home = name
+        placesChanged()
+    }
+
+    private fun chooseStop(title: String, chosen: (Stop) -> Unit) =
+        askFor(title, "Such as Basel, Messeplatz") { words ->
+            val stops = withContext(Dispatchers.IO) { Timetable.search(store.timetable, words) }
+            pick("Which one?", stops.map { it.name }) {
+                chosen(stops[it])
+                placesChanged()
+            }
+        }
+
+    private fun gym(always: Boolean) {
+        val gyms = store.gyms
+        step(
+            "Gym visits",
+            listOfNotNull(
+                    "Notes from when to when you were at the gym, on the Gym page, and asks for your session when you leave.",
+                    if (gyms.isEmpty()) null else "Yours: ${gyms.joinToString("; ") { it.name }}.",
+                    if (store.watched) null else "Android is not watching yet. Is location switched on?",
+                )
+                .joinToString(" "),
+            always && gyms.isNotEmpty() && store.watched,
+            "Add a gym by its address" to ::addGym,
+            if (gyms.isEmpty()) null
+            else "Remove all" to {
+                store.gyms = emptyList()
+                Places.look(this)
+                draw()
+            },
+        )
+    }
+
+    private fun addGym() =
+        askFor("Address of the gym", "Street and number, town") { words ->
+            @Suppress("DEPRECATION")
+            val found = withContext(Dispatchers.IO) { Geocoder(this@SetupActivity).getFromLocationName(words, 5) }.orEmpty()
+            pick("Is it one of these?", found.map { it.getAddressLine(0) ?: words }) {
+                val place = found[it]
+                store.gyms += Gym(Api.newId(), place.getAddressLine(0) ?: words, place.latitude, place.longitude)
+                Places.look(this@SetupActivity)
+                draw()
+            }
+        }
+
+    /** Asks for words and looks them up. */
+    private fun askFor(title: String, hint: String, look: suspend (String) -> Unit) {
+        val field =
+            EditText(this).apply {
+                this.hint = hint
+                isSingleLine = true
+            }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(LinearLayout(this).apply {
+                setPadding(dp(20), dp(8), dp(20), 0)
+                addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            })
+            .setPositiveButton("Search") { _, _ ->
+                val words = field.text.toString().trim()
+                if (words.isNotEmpty()) lifecycleScope.launch {
+                    try {
+                        look(words)
+                    } catch (_: IOException) {
+                        tell("The search did not work. Check your connection and try again.")
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun pick(title: String, names: List<String>, chosen: (Int) -> Unit) {
+        if (names.isEmpty()) return tell("Nothing was found. Try other words.")
+        AlertDialog.Builder(this).setTitle(title).setItems(names.toTypedArray()) { _, n -> chosen(n) }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun tell(words: String) {
+        AlertDialog.Builder(this).setMessage(words).setPositiveButton("OK", null).show()
     }
 
     private fun step(name: String, about: String, done: Boolean, vararg actions: Pair<String, () -> Unit>?) {

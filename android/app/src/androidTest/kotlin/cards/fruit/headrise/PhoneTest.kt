@@ -21,6 +21,8 @@ import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -66,7 +68,7 @@ class PhoneTest {
                         // Chunked when the length is not known: read what is there.
                         val body = headers["content-length"]?.toInt()?.let { n -> CharArray(n).also { var at = 0; while (at < n) at += reader.read(it, at, n - at) }.concatToString() }.orEmpty()
                         requests += Request(line, headers["authorization"], body)
-                        val answer = if ("/pair" in line) """{"key":"k1"}""" else if ("/days" in line) "" else day
+                        val answer = if ("/pair" in line) """{"key":"k1"}""" else if ("/days" in line || "/visit" in line) "" else if ("/connections" in line) ways() else day
                         one.getOutputStream().write("HTTP/1.1 $status x\r\nContent-Length: ${answer.length}\r\nConnection: close\r\n\r\n$answer".toByteArray())
                     }
                 }
@@ -74,7 +76,20 @@ class PhoneTest {
         }
     }
 
-    @After fun stop() = server.close()
+    /** Of two stops that have nothing to do with anyone. */
+    private fun ways(): String {
+        val leaves = OffsetDateTime.now().plusMinutes(9)
+        fun at(time: OffsetDateTime) = time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ"))
+        return """{"connections":[{"to":{"arrival":"${at(leaves.plusMinutes(12))}"},"sections":[{"journey":{"category":"B","number":"30","to":"Bad Bahnhof"},"departure":{"station":{"name":"Basel SBB"},"departure":"${at(leaves)}"}}]}]}"""
+    }
+
+    @After
+    fun stop() {
+        server.close()
+        store.home = null
+        store.gyms = emptyList()
+        HomeWatch.look(context)
+    }
 
     private fun shell(command: String) = device.executeShellCommand(command)
 
@@ -150,6 +165,63 @@ class PhoneTest {
             view.draw(Canvas(picture))
             File(context.getExternalFilesDir(null), "widget.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+
+    private fun shown(tag: String) =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.find { it.tag == tag }?.notification?.extras?.getString("android.title")
+
+    private fun waitFor(what: String, seconds: Int = 60, seen: () -> Boolean) {
+        repeat(seconds * 2) { if (seen()) return else Thread.sleep(500) }
+        error("Never happened: $what")
+    }
+
+    @Test
+    fun showsTheBusWhenThePhoneLeavesTheWifiAtHome() {
+        for (name in listOf("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION")) {
+            shell("pm grant ${context.packageName} android.permission.$name")
+        }
+        shell("cmd location set-location-enabled true")
+        shell("svc wifi enable")
+        waitFor("a Wi-Fi with a name") { Wifi.now(context) != null }
+        store.timetable = store.address
+        store.home = Wifi.now(context)
+        store.from = Stop("1", "Basel SBB")
+        store.to = Stop("2", "Basel, Messeplatz")
+        store.lastBus = 0
+        context.startActivity(Intent(context, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        assertNotNull(device.wait(Until.findObject(By.textStartsWith("Headrise on this phone")), 10_000))
+        // Further down are the two new steps.
+        repeat(3) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 40) }
+        picture("places")
+        device.pressHome()
+        Thread.sleep(3_000)
+        assertNull(shown("bus"))
+        try {
+            shell("svc wifi disable")
+            waitFor("the bus") { shown("bus") != null }
+            assertTrue(shown("bus"), shown("bus")!!.startsWith("Bus 30 at "))
+            device.openNotification()
+            Thread.sleep(2_000)
+            picture("bus")
+            device.pressHome()
+        } finally {
+            shell("svc wifi enable")
+        }
+    }
+
+    @Test
+    fun sendsAVisitToTheGym() {
+        store.key = "k1"
+        store.arrived = 0
+        val now = System.currentTimeMillis()
+        Places.came(context, now - 65 * 60_000)
+        Places.went(context, now)
+        val sent = generateSequence { next() }.first { "/visit" in it.line }
+        assertEquals(70 * 60_000L, JSONObject(sent.body).run { getLong("left") - getLong("arrived") })
+        assertEquals("70 minutes at the gym", shown("gym"))
+        // Gone without having come says nothing.
+        Places.went(context, now)
+        assertNull(requests.poll(3, TimeUnit.SECONDS)?.takeIf { "/visit" in it.line })
     }
 
     @Test

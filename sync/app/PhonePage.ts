@@ -54,7 +54,7 @@ export const PhonePage = Html.component({
         h.section(
           h.h2("What it sends"),
           h.p(
-            "The names of the apps that you use and the minutes in each, and your steps and sleep. Never what is on your screen. Each needs your permission in Android as well."
+            "The names of the apps that you use and the minutes in each, your steps and sleep, and when you were at the gym. Never what is on your screen, or where you are. Each needs your permission in Android as well."
           ),
           h.p("Its widgets show today's protein, calories and water, and can add water. It sees nothing else.")
         ),
