@@ -60,7 +60,8 @@ const server = (name: string, assistant?: Assistant, post?: Post) =>
         "../migrations/0010_chat.sql",
         "../migrations/0011_push.sql",
         "../migrations/0012_sleep.sql",
-        "../migrations/0013_morning.sql"
+        "../migrations/0013_morning.sql",
+        "../migrations/0014_claude.sql"
       )
     ),
     Layer.provideMerge(NodeHttpServer.layerTest)
@@ -1141,3 +1142,128 @@ it("encrypts notifications as in the example of the standard", async () => {
     }).pipe(Effect.provide([authorize(Effect.succeed(token)), layer]))
   )
 }
+
+it.effect("lets Claude read once you allow it, and nobody else", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.UTC(2027, 0, 1, 23, 30))
+    const http = yield* HttpClient.HttpClient
+    const sending = Effect.fnUntraced(function* (request: HttpClientRequest.HttpClientRequest) {
+      const response = yield* http.execute(request)
+      const text = yield* response.text
+      return { status: response.status, headers: response.headers, body: text === "" ? null : JSON.parse(text) }
+    })
+    const form = (fields: Record<string, string>) =>
+      sending(HttpClientRequest.post("/oauth/token").pipe(HttpClientRequest.bodyUrlParams(fields)))
+    const mcp = (key: string, method: string, params?: unknown, id: number | undefined = 1) =>
+      sending(
+        HttpClientRequest.post("/mcp").pipe(
+          HttpClientRequest.bearerToken(key),
+          HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", id, method, params })
+        )
+      )
+    const back = "https://claude.ai/api/mcp/auth_callback"
+
+    // How Claude finds out where to ask.
+    const closed = yield* mcp("wrong", "tools/list")
+    expect(closed.status).toBe(401)
+    const where = new URL(/resource_metadata="([^"]+)"/u.exec(closed.headers["www-authenticate"] ?? "")![1]!)
+    const about = (yield* sending(HttpClientRequest.get(where.pathname))).body
+    expect(about.resource).toBe(`${where.origin}/mcp`)
+    expect(about.authorization_servers).toStrictEqual([where.origin])
+    const signing = (yield* sending(HttpClientRequest.get("/.well-known/oauth-authorization-server"))).body
+    expect(signing).toMatchObject({ issuer: where.origin, code_challenge_methods_supported: ["S256"] })
+    const registering = (to: string) =>
+      sending(HttpClientRequest.post("/oauth/register").pipe(HttpClientRequest.bodyJsonUnsafe({ redirect_uris: [to] })))
+    expect((yield* registering(back)).body).toMatchObject({ client_id: "claude", redirect_uris: [back] })
+    expect((yield* registering("https://example.com/")).status).toBe(400)
+
+    // The example of RFC 7636.
+    const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    const asked = { client: "claude", back, challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", state: "a&b" }
+    expect((yield* (yield* browser)("POST", "/api/claude/allow", asked)).status).toBe(401)
+    const mine = yield* signedInBrowser
+    expect((yield* mine("POST", "/api/claude/allow", { ...asked, back: "https://example.com/" })).status).toBe(400)
+    const allow = Effect.gen(function* () {
+      const to = new URL((yield* mine("POST", "/api/claude/allow", asked)).body.to)
+      expect(to.origin + to.pathname).toBe(back)
+      expect(to.searchParams.get("state")).toBe("a&b")
+      expect(to.searchParams.get("iss")).toBe(where.origin)
+      return to.searchParams.get("code")!
+    })
+    const change = (code: string, code_verifier = verifier) =>
+      form({ grant_type: "authorization_code", client_id: "claude", redirect_uri: back, code, code_verifier })
+    const stolen = yield* allow
+    expect((yield* change(stolen, "x".repeat(43))).body).toStrictEqual({ error: "invalid_grant" })
+    expect((yield* change(stolen)).status).toBe(400)
+    const late = yield* allow
+    yield* TestClock.adjust("6 minutes")
+    expect((yield* change(late)).status).toBe(400)
+    expect((yield* mine("GET", "/api/claude")).body).toStrictEqual({ connected: false })
+    const code = yield* allow
+    const keys = (yield* change(code)).body
+    expect((yield* change(code)).status).toBe(400)
+    expect((yield* mine("GET", "/api/claude")).body).toStrictEqual({ connected: true })
+
+    // A key for the one does not do for the other.
+    expect((yield* mcp(keys.refresh_token, "tools/list")).status).toBe(401)
+    expect((yield* form({ grant_type: "refresh_token", refresh_token: keys.access_token })).status).toBe(400)
+
+    const read = (params: unknown, key: string = keys.access_token) =>
+      mcp(key, "tools/call", { name: "read_headrise", arguments: params })
+    expect((yield* mcp(keys.access_token, "initialize", { protocolVersion: "2025-06-18" })).body.result).toMatchObject({
+      protocolVersion: "2025-06-18",
+      capabilities: { tools: {} }
+    })
+    expect(
+      (yield* sending(
+        HttpClientRequest.post("/mcp").pipe(
+          HttpClientRequest.bearerToken(keys.access_token),
+          HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", method: "notifications/initialized" })
+        )
+      )).status
+    ).toBe(202)
+    expect((yield* mcp(keys.access_token, "server/discover")).body.error.code).toBe(-32_601)
+    const [tool] = (yield* mcp(keys.access_token, "tools/list")).body.result.tools
+    expect(tool).toMatchObject({ name: "read_headrise", annotations: { readOnlyHint: true } })
+    expect(tool.inputSchema.properties.areas.items.enum).not.toContain("people")
+
+    // In Zürich the next day has begun.
+    const day = "2027-01-02"
+    yield* mine("POST", "/api/food", {
+      _tag: "Eat",
+      id: id(1),
+      day,
+      portion: { name: "Salmon poke bowl", protein: 16, kcal: 450 }
+    })
+    yield* mine("POST", "/api/sleep", { day, minutes: 450 })
+    const { result } = (yield* read({ areas: ["food", "sleep", "morning"] })).body
+    expect(result.isError).toBe(false)
+    expect(result.content[0].text).toContain(`It is 00:36 on ${day}`)
+    expect(JSON.parse(result.content[0].text.split("\n")[1])).toMatchObject({
+      food: { days: [{ day, protein_g: 16, kcal: 450 }], eaten: [{ name: "Salmon poke bowl" }] },
+      sleep: [{ woke_up_on: day, minutes: 450 }],
+      morning: { days_done: [] }
+    })
+    for (const area of ["people", "money", "chat"]) {
+      expect((yield* read({ areas: [area] })).body.error.code).toBe(-32_602)
+    }
+    expect((yield* read({ areas: ["food"], from: "2020-01-01" })).body.result.isError).toBe(true)
+    // Every area works.
+    expect((yield* read({ areas: tool.inputSchema.properties.areas.items.enum })).body.result.isError).toBe(false)
+
+    yield* TestClock.adjust("61 minutes")
+    expect((yield* read({ areas: ["food"] })).status).toBe(401)
+    const next = (yield* form({ grant_type: "refresh_token", refresh_token: keys.refresh_token })).body
+    expect((yield* form({ grant_type: "refresh_token", refresh_token: keys.refresh_token })).body).toStrictEqual({
+      error: "invalid_grant"
+    })
+    expect((yield* read({ areas: ["food"] }, next.access_token)).status).toBe(200)
+
+    yield* mine("POST", "/api/claude/stop")
+    expect((yield* read({ areas: ["food"] }, next.access_token)).status).toBe(401)
+    expect((yield* form({ grant_type: "refresh_token", refresh_token: next.refresh_token })).status).toBe(400)
+    const last = (yield* change(yield* allow)).body
+    yield* (yield* client("")).history.signOutAll()
+    expect((yield* read({ areas: ["food"] }, last.access_token)).status).toBe(401)
+  }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("claude")]))
+)

@@ -20,6 +20,8 @@ export const AppRoute = Route.union({
   Chat: Route.make("/chat"),
   /** Not among the pages at the top: Today leads to it, and a test notification. */
   Reminders: Route.make("/reminders"),
+  /** Claude sends you here to ask whether it may read. Not among the pages at the top. */
+  Connect: Route.make("/connect"),
   NotFound: Route.make("/*")
 })
 export type AppRoute = typeof AppRoute.Type

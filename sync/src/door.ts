@@ -14,7 +14,7 @@ export const STAY = Duration.days(90)
 
 // Without letters and digits that look alike. 32 of them, so every random byte counts evenly.
 const LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-const random = (bytes: number) => Effect.sync(() => crypto.getRandomValues(new Uint8Array(bytes)))
+export const random = (bytes: number) => Effect.sync(() => crypto.getRandomValues(new Uint8Array(bytes)))
 
 /** People may type it in small letters, and with or without the dash. */
 const plain = (code: string) => code.toUpperCase().replaceAll(/[^A-Z0-9]/gu, "")
@@ -72,6 +72,7 @@ export const everyoneLeaves = Effect.gen(function* () {
   yield* sql`DELETE FROM push_devices`
   yield* sql`DELETE FROM visitors`
   yield* sql`DELETE FROM codes`
+  yield* sql`DELETE FROM claude_keys`
 })
 
 export * as Door from "./door.ts"

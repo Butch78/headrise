@@ -163,6 +163,17 @@ second one.
 - It keeps short notes about what you tell it. The page lists them, and you can remove each one.
 - Your questions, the notes and what it looks up go to Anthropic. The conversation and the notes stay in your database.
 
+## Claude reads along
+
+[Claude](https://claude.ai/) can look up what the app has recorded, in any of your chats. In Claude, add a custom connector
+with the address of your app and `/mcp` behind it, such as `https://example.com/mcp`. Claude then opens the app, where you
+press *Allow*. The browser has to be signed in to Headrise.
+
+- It can only read: food, weight, water, the watch's days, gym, sleep, the morning routine, German, reading and posture
+  (`SHARED` in `sync/src/lookup.ts`). *People* and anything about money are not among them.
+- What it looks up goes to Anthropic, as part of your chat.
+- *Let Claude read* on *Today* shows whether it is connected, and *Disconnect* ends it at once. So does `sync/app.sh out`.
+
 ## Reminders on your phone
 
 [The app](#in-the-browser-and-on-several-devices) can send notifications to your phone, also while it is closed. In Chrome

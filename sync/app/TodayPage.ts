@@ -388,7 +388,8 @@ export const TodayPage = Html.component({
         h.section(
           h.h2("On this device"),
           FeelSwitches(h, { key: "feel", props: { initial: readChoice(), canBuzz: canBuzz() } }),
-          h.p(h.a.attr("href", AppRoute.Reminders.href()).children("Reminders"))
+          h.p(h.a.attr("href", AppRoute.Reminders.href()).children("Reminders")),
+          h.p(h.a.attr("href", AppRoute.Connect.href()).children("Let Claude read"))
         )
       )
     }

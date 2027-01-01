@@ -504,6 +504,28 @@ const readNudges = HttpApiEndpoint.get("readNudges", "/api/nudges", { success: N
 const setNudges = HttpApiEndpoint.post("setNudges", "/api/nudges", { payload: NudgeAction, success: Schema.Void })
 const tryNudge = HttpApiEndpoint.post("tryNudge", "/api/nudges/try", { success: Tried })
 
+/** The only one that may ask to read from outside, and the only address that its code is sent to. */
+export const CLAUDE = { id: "claude", back: "https://claude.ai/api/mcp/auth_callback" } as const
+
+/** What Claude puts in the address of the page that asks you. */
+export const Allow = Schema.Struct({
+  client: Schema.Literal(CLAUDE.id),
+  back: Schema.Literal(CLAUDE.back),
+  /** A SHA-256 digest. Only Claude knows what it was made from. */
+  challenge: Schema.String.check(Schema.isPattern(/^[\w-]{43}$/u)),
+  state: Schema.String.check(Schema.isMaxLength(4000))
+})
+export type Allow = typeof Allow.Type
+
+const readClaude = HttpApiEndpoint.get("readClaude", "/api/claude", {
+  success: Schema.Struct({ connected: Schema.Boolean })
+})
+const allowClaude = HttpApiEndpoint.post("allowClaude", "/api/claude/allow", {
+  payload: Allow,
+  success: Schema.Struct({ to: Schema.String })
+})
+const stopClaude = HttpApiEndpoint.post("stopClaude", "/api/claude/stop", { success: Schema.Void })
+
 export class AppGroup extends HttpApiGroup.make("app")
   .add(
     read,
@@ -530,6 +552,9 @@ export class AppGroup extends HttpApiGroup.make("app")
     readNudges,
     setNudges,
     tryNudge,
+    readClaude,
+    allowClaude,
+    stopClaude,
     addDevice,
     signOut
   )

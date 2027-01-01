@@ -6,6 +6,7 @@ import { SqlClient } from "effect/sql"
 import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
 import { ChatStore } from "./chat.ts"
 import type { Assistant } from "./chat.ts"
+import { Claude } from "./claude.ts"
 import { digest, Door } from "./door.ts"
 import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
@@ -229,6 +230,18 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
             Effect.orDie
           )
         )
+        .handle("readClaude", () =>
+          Claude.connected.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("allowClaude", ({ payload }) =>
+          Effect.flatMap(Claude.origin, (here) => Claude.allow(payload, here)).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.orDie
+          )
+        )
+        .handle("stopClaude", () =>
+          Claude.disconnect.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
         .handle("addDevice", () => code(sql))
         .handle("signOut", () =>
           Effect.gen(function* () {
@@ -245,5 +258,6 @@ const NOBODY: Assistant = { key: null }
 export const layer = (token: Redacted.Redacted, assistant: Assistant = NOBODY, send: Post = post) =>
   HttpApiBuilder.layer(HeadriseApi).pipe(
     Layer.provide([history, door, app(token, assistant, send)]),
-    Layer.provide([authorized(token), signedIn])
+    Layer.provide([authorized(token), signedIn]),
+    Layer.merge(Claude.layer)
   )

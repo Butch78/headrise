@@ -46,7 +46,18 @@ export default Cloudflare.Worker(
     assets: {
       directory: "./dist",
       notFoundHandling: "single-page-application",
-      runWorkerFirst: ["/api/*", "/checks", "/days", "/gym", "/watch", "/codes", "/sign-out-all"],
+      runWorkerFirst: [
+        "/api/*",
+        "/checks",
+        "/days",
+        "/gym",
+        "/watch",
+        "/codes",
+        "/sign-out-all",
+        "/mcp",
+        "/oauth/*",
+        "/.well-known/*"
+      ],
       headers: [
         "/*",
         "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://www.coop.ch https://sortiment.lidl.ch https://dm.emea.cms.aldi.cx; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

@@ -3,14 +3,17 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
+import { Allow } from "../src/api.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { live, LookAgain, ReadGym } from "./client.ts"
+import { ConnectPage } from "./ConnectPage.ts"
 import { Draft, SaveDraft } from "./draft.ts"
 import { Cheer, SaveChoice } from "./feel.ts"
 import { FoodPage } from "./FoodPage.ts"
 import { GermanPage } from "./GermanPage.ts"
 import { GymPage } from "./GymPage.ts"
 import { HealthPage } from "./HealthPage.ts"
+import { Leave } from "./leave.ts"
 import { daysAgo } from "./parts.ts"
 import { PeoplePage } from "./PeoplePage.ts"
 import { PersonPage } from "./PersonPage.ts"
@@ -38,6 +41,7 @@ export const AppNoDeps = Html.component({
     route: AppRoute,
     initialCode: Schema.String,
     address: Schema.String,
+    asked: Schema.NullOr(Allow),
     initialDraft: Schema.NullOr(Draft)
   }),
   model: Schema.Struct({ route: AppRoute }),
@@ -83,23 +87,28 @@ export const AppNoDeps = Html.component({
                       ? ChatPage(h, { key: "chat", props: {} })
                       : route._tag === "Reminders"
                         ? RemindersPage(h, { key: "reminders", props: { initialStanding: readStanding() } })
-                        : route._tag === "People"
-                          ? route.search.who === undefined
-                            ? PeoplePage(h, { key: "people", props: { now: today } })
-                            : PersonPage(h, {
-                                key: `person ${route.search.who}`,
-                                props: { now: today, id: route.search.who }
-                              })
-                          : GymPage(h, {
-                              key: `gym ${ago}`,
-                              props: {
-                                now: today,
-                                ago,
-                                gym: value,
-                                address: h.props.address,
-                                initialDraft: h.props.initialDraft
-                              }
+                        : route._tag === "Connect"
+                          ? ConnectPage(h, {
+                              key: "connect",
+                              props: { asked: h.props.asked, address: h.props.address }
                             })
+                          : route._tag === "People"
+                            ? route.search.who === undefined
+                              ? PeoplePage(h, { key: "people", props: { now: today } })
+                              : PersonPage(h, {
+                                  key: `person ${route.search.who}`,
+                                  props: { now: today, id: route.search.who }
+                                })
+                            : GymPage(h, {
+                                key: `gym ${ago}`,
+                                props: {
+                                  now: today,
+                                  ago,
+                                  gym: value,
+                                  address: h.props.address,
+                                  initialDraft: h.props.initialDraft
+                                }
+                              })
         ),
       onError: (error) =>
         error._tag === "Unauthorized"
@@ -122,6 +131,7 @@ export const App = AppNoDeps.pipe(
   Component.provide(SaveDraft.layer),
   Component.provide(SaveSwaps.layer),
   Component.provide(Subscribe.layer),
+  Component.provide(Leave.layer),
   Component.provide(Cheer.layer),
   Component.provide(SaveChoice.layer)
 )

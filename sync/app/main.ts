@@ -5,6 +5,7 @@ import { BrowserHost, BrowserRouter } from "effect/ui/html"
 import { App } from "./App.ts"
 import { readDraft } from "./draft.ts"
 import { listen } from "./feel.ts"
+import { readAsked } from "./leave.ts"
 import { AppRoute } from "./routes.ts"
 
 // The code is good only once, so it need not stay in the address or the history.
@@ -21,6 +22,7 @@ BrowserHost.mount(
     route,
     initialCode,
     address: location.host,
+    asked: readAsked(location.search),
     initialDraft: readDraft()
   })),
   document.querySelector("#app") ?? document.body

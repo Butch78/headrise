@@ -6,6 +6,20 @@ import { SqlClient } from "effect/sql"
 import { DayName } from "./api.ts"
 
 export const AREAS = ["food", "weight", "water", "health", "gym", "german", "reading", "posture", "people"] as const
+/** What Claude may read from outside the app, once you allow it. Without the notes about other people, and no money. */
+export const SHARED = [
+  "food",
+  "weight",
+  "water",
+  "health",
+  "gym",
+  "sleep",
+  "morning",
+  "german",
+  "reading",
+  "posture"
+] as const
+type Area = (typeof AREAS)[number] | (typeof SHARED)[number]
 /** Days that one look may span. */
 export const SPAN = 92
 /** Letters that one look may bring back. More would be slow and dear. */
@@ -21,7 +35,7 @@ export type Look = typeof Look.Type
 const between = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000
 
 /** `offset` is your time zone in minutes east of UTC, for what was noted by the clock and not by the day. */
-const area = Effect.fnUntraced(function* (name: Look["areas"][number], from: string, to: string, offset: number) {
+const area = Effect.fnUntraced(function* (name: Area, from: string, to: string, offset: number) {
   const sql = yield* SqlClient.SqlClient
   const day = sql`date(at / 1000 + ${offset * 60}, 'unixepoch')`
   switch (name) {
@@ -65,6 +79,16 @@ const area = Effect.fnUntraced(function* (name: Look["areas"][number], from: str
           yield* sql`SELECT ${day} AS day, lift, max FROM lifts WHERE ${day} <= ${to} ORDER BY at, rowid`,
         sessions_a_week_goal:
           (yield* sql<{ value: number }>`SELECT value FROM settings WHERE name = 'gym_goal'`)[0]?.value ?? null
+      }
+    }
+    case "sleep": {
+      return yield* sql`SELECT day AS woke_up_on, minutes FROM sleep WHERE day BETWEEN ${from} AND ${to} ORDER BY day`
+    }
+    case "morning": {
+      return {
+        days_done: (yield* sql<{
+          day: string
+        }>`SELECT day FROM mornings WHERE day BETWEEN ${from} AND ${to} ORDER BY day`).map((row) => row.day)
       }
     }
     case "german": {
@@ -111,7 +135,10 @@ const area = Effect.fnUntraced(function* (name: Look["areas"][number], from: str
 })
 
 /** The answer as JSON, or what is wrong with the question. */
-export const look = Effect.fnUntraced(function* ({ areas, from, to }: Look, offset: number) {
+export const look = Effect.fnUntraced(function* (
+  { areas, from, to }: { readonly areas: ReadonlyArray<Area>; readonly from: string; readonly to: string },
+  offset: number
+) {
   const span = between(from, to)
   if (!(span >= 0 && span < SPAN)) {
     return { ok: false, text: `Ask for 1 to ${SPAN} days, with "from" before "to".` }

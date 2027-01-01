@@ -227,6 +227,29 @@ export class Eat extends UiHttpApi.CommandService<Eat>()("app/Eat", {
   }
 }) {}
 
+export class ReadClaude extends UiHttpApi.QueryService<ReadClaude>()("app/ReadClaude", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readClaude",
+  staleTime: "10 seconds"
+}) {}
+
+export class AllowClaude extends UiHttpApi.CommandService<AllowClaude>()("app/AllowClaude", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "allowClaude"
+}) {}
+
+export class StopClaude extends UiHttpApi.CommandService<StopClaude>()("app/StopClaude", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "stopClaude",
+  invalidates: () => [ReadClaude]
+}) {}
+
 export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   api: BrowserApi,
   client: Client,
@@ -244,7 +267,8 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
     ReadPeople,
     ReadPerson,
     ReadChat,
-    ReadNudges
+    ReadNudges,
+    ReadClaude
   ]
 }) {}
 
@@ -265,7 +289,8 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
     ReadPeople,
     ReadPerson,
     ReadChat,
-    ReadNudges
+    ReadNudges,
+    ReadClaude
   ]
 }) {}
 
@@ -306,7 +331,8 @@ export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
     ReadPeople,
     ReadPerson,
     ReadChat,
-    ReadNudges
+    ReadNudges,
+    ReadClaude
   ]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
@@ -334,6 +360,9 @@ export const live = Layer.mergeAll(
   ReadNudges.layer,
   SetNudges.layer,
   TryNudge.layer,
+  ReadClaude.layer,
+  AllowClaude.layer,
+  StopClaude.layer,
   Learn.layer,
   Eat.layer,
   NewId.layer,
