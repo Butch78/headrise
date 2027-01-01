@@ -9,7 +9,7 @@ state=.alchemy/state/Headrise/main/History.json
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 
 if [ "${1:-}" = off ]; then
-  for name in HEADRISE_TOKEN HEADRISE_URL HEADRISE_DATABASE; do gh secret delete "$name" --repo "$repo" || true; done
+  for name in HEADRISE_TOKEN HEADRISE_URL HEADRISE_DATABASE HEADRISE_GARMIN; do gh secret delete "$name" --repo "$repo" || true; done
   echo "GitHub can no longer deploy the app. sync/setup.sh still does it from here."
   exit
 fi
@@ -28,4 +28,9 @@ for name in HEADRISE_TOKEN HEADRISE_URL; do
   sed -n "s/^$name=//p" "$config" | tr -d '\n' | gh secret set "$name" --repo "$repo"
 done
 printf '%s' "$database" | gh secret set HEADRISE_DATABASE --repo "$repo"
+garmin="$HOME/.config/headrise/garmin.key"
+if [ -f "$garmin" ]; then
+  echo "Also your Garmin key, so that the app reads your watch without this computer."
+  tr -d '[:space:]' < "$garmin" | gh secret set HEADRISE_GARMIN --repo "$repo"
+fi
 echo "Done. From now on, pushing a change in sync/ deploys the app after its tests pass."

@@ -73,7 +73,7 @@ export default Cloudflare.Worker(
     const token = yield* Config.Redacted("HEADRISE_TOKEN")
     // You add this one to the Worker in Cloudflare yourself. A deployment leaves it alone as long as it is not set here.
     const key = yield* Config.Redacted("HEADRISE_CLAUDE_KEY").pipe(Config.withDefault(null))
-    // The same for your personal key from Garmin. Without it, the Worker reads nothing there.
+    // Your personal key from Garmin, stored like the token. Without it, the Worker reads nothing there.
     const garmin = yield* Config.Redacted("HEADRISE_GARMIN").pipe(Config.withDefault(null))
     const d1 = yield* Cloudflare.D1.QueryDatabase(Database)
     // Looks every quarter of an hour whether there is something to say. Cloudflare's clock is UTC, so the hours are worked out there.

@@ -71,8 +71,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ALCHEMY_TELEMETRY_DISABLED: 1
           HEADRISE_DOMAIN: headrise.fruit.cards
+          # Only for reading your watch from Garmin. It works without.
+          HEADRISE_GARMIN: ${{ secrets.HEADRISE_GARMIN }}
       - name: Deploy
-        run: npx --no-install alchemy deploy --stage main --yes
+        run: |
+          # A secret that is not there arrives as an empty one, and that would replace what the Worker has.
+          [ -n "$HEADRISE_GARMIN" ] || { unset HEADRISE_GARMIN; echo "There is no Garmin key here."; }
+          npx --no-install alchemy deploy --stage main --yes
         env: *keys
       - name: Make sure the new version is live
         run: ./check-live.sh after
