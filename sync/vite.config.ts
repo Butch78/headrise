@@ -1,5 +1,6 @@
 import { recommended } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "vite-plus"
+
 import { fmt, lint } from "../lint.ts"
 
 // The app in the browser. The Worker serves what this builds.

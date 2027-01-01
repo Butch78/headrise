@@ -2,6 +2,7 @@
 import { Clock, Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
+
 import type { Action, Gym, Session } from "./api.ts"
 import { CUT, LIFTS, type Maxes, onTheBar, plan, raise } from "./nsuns.ts"
 
@@ -14,19 +15,19 @@ const HOUR = 3_600_000
 /** How long ago a forgotten session can be. */
 const FORGOTTEN = 62 * 24 * HOUR
 
-const setting = Effect.fnUntraced(function*(name: string) {
+const setting = Effect.fnUntraced(function* (name: string) {
   const sql = yield* SqlClient.SqlClient
   const [row] = yield* sql<{ value: number }>`SELECT value FROM settings WHERE name = ${name}`
   return row?.value
 })
 
-const set = Effect.fnUntraced(function*(name: string, value: number, at: number) {
+const set = Effect.fnUntraced(function* (name: string, value: number, at: number) {
   const sql = yield* SqlClient.SqlClient
   yield* sql`INSERT OR REPLACE INTO settings (name, value) VALUES (${name}, ${value})`
   yield* sql`INSERT OR REPLACE INTO changed (name, at) VALUES (${name}, ${at})`
 })
 
-const programme = Effect.gen(function*() {
+const programme = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const days = yield* setting("gym_days")
   const maxes: Partial<Record<keyof Maxes, number>> = {}
@@ -45,13 +46,13 @@ const programme = Effect.gen(function*() {
   return { next: plan(last?.workout ?? null, days, all), maxes: all }
 })
 
-const lastByHand = Effect.gen(function*() {
+const lastByHand = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const [row] = yield* sql<{ at: number }>`SELECT at FROM gym WHERE source <> 'calendar' ORDER BY at DESC LIMIT 1`
   return row?.at ?? null
 })
 
-export const read: Effect.Effect<Gym, unknown, SqlClient.SqlClient> = Effect.gen(function*() {
+export const read: Effect.Effect<Gym, unknown, SqlClient.SqlClient> = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   return {
     programme: yield* programme,
@@ -64,7 +65,7 @@ export const read: Effect.Effect<Gym, unknown, SqlClient.SqlClient> = Effect.gen
 })
 
 /** Writes a session, unless another one came after `last` in the meantime. */
-const note = Effect.fnUntraced(function*(
+const note = Effect.fnUntraced(function* (
   at: number,
   last: number | null,
   workout: { readonly id: string; readonly reps: number } | null
@@ -80,7 +81,7 @@ const note = Effect.fnUntraced(function*(
   if (written.length === 0) return yield* Effect.fail(new HttpApiError.Conflict({}))
 })
 
-export const act = Effect.fnUntraced(function*(action: Action) {
+export const act = Effect.fnUntraced(function* (action: Action) {
   const sql = yield* SqlClient.SqlClient
   const at = yield* Clock.currentTimeMillis
   switch (action._tag) {

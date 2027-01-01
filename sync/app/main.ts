@@ -1,6 +1,7 @@
 import { Effect, Layer } from "effect"
 import { Router } from "effect/ui"
 import { BrowserHost, BrowserRouter } from "effect/ui/html"
+
 import { App } from "./App.ts"
 import { readDraft } from "./draft.ts"
 import { AppRoute } from "./routes.ts"
@@ -11,10 +12,12 @@ if (initialCode !== "") history.replaceState(null, "", location.pathname + locat
 
 BrowserHost.mount(
   App,
-  Effect.map(
-    Router.currentRoute(AppRoute),
-    (route) => ({ route, initialCode, address: location.host, initialDraft: readDraft() })
-  ),
+  Effect.map(Router.currentRoute(AppRoute), (route) => ({
+    route,
+    initialCode,
+    address: location.host,
+    initialDraft: readDraft()
+  })),
   document.getElementById("app")!
 ).pipe(Layer.provide(BrowserRouter.layer({ routes: AppRoute })), Layer.launch, Effect.runFork)
 

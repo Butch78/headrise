@@ -1,17 +1,20 @@
 // The people you want to stay in touch with, and when you last were.
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
+
 import type { PeopleAction, Person, PersonNotes } from "./api.ts"
 
 const person = (sql: SqlClient.SqlClient) =>
-  sql.literal("id, name, about, birthday, born, every, since, (SELECT max(day) FROM contacts WHERE person = people.id) AS last")
+  sql.literal(
+    "id, name, about, birthday, born, every, since, (SELECT max(day) FROM contacts WHERE person = people.id) AS last"
+  )
 
-export const read = Effect.gen(function*() {
+export const read = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   return yield* sql<Person>`SELECT ${person(sql)} FROM people ORDER BY name COLLATE NOCASE, rowid`
 })
 
-export const readOne = Effect.fnUntraced(function*(id: string) {
+export const readOne = Effect.fnUntraced(function* (id: string) {
   const sql = yield* SqlClient.SqlClient
   const [found] = yield* sql<Person>`SELECT ${person(sql)} FROM people WHERE id = ${id}`
   if (found === undefined) return null
@@ -24,7 +27,7 @@ export const readOne = Effect.fnUntraced(function*(id: string) {
   return notes
 })
 
-export const act = Effect.fnUntraced(function*(action: PeopleAction) {
+export const act = Effect.fnUntraced(function* (action: PeopleAction) {
   const sql = yield* SqlClient.SqlClient
   switch (action._tag) {
     case "Add":

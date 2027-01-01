@@ -1,6 +1,7 @@
 // Who may open the app: a code from your own computer lets a browser in once, and a cookie keeps it in.
 import { Clock, Duration, Effect, Redacted } from "effect"
 import { SqlClient } from "effect/sql"
+
 import { MINUTES } from "./api.ts"
 
 export const digest = (text: string) =>
@@ -18,7 +19,7 @@ const random = (bytes: number) => Effect.sync(() => crypto.getRandomValues(new U
 /** People may type it in small letters, and with or without the dash. */
 const plain = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "")
 
-export const makeCode = Effect.gen(function*() {
+export const makeCode = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis
   const code = Array.from(yield* random(8), (byte) => LETTERS[byte % LETTERS.length]).join("")
@@ -29,10 +30,11 @@ export const makeCode = Effect.gen(function*() {
 })
 
 /** Uses up the code. Returns what the cookie has to hold, or null if the code is wrong or old. */
-export const enter = Effect.fnUntraced(function*(code: string) {
+export const enter = Effect.fnUntraced(function* (code: string) {
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis
-  const used = yield* sql`DELETE FROM codes WHERE digest = ${yield* digest(plain(code))} AND until >= ${now} RETURNING digest`
+  const used =
+    yield* sql`DELETE FROM codes WHERE digest = ${yield* digest(plain(code))} AND until >= ${now} RETURNING digest`
   if (used.length === 0) return null
   const key = (yield* random(32)).toHex()
   yield* sql`INSERT INTO visitors (digest, until) VALUES (${yield* digest(key)}, ${now + Duration.toMillis(STAY)})`
@@ -40,7 +42,7 @@ export const enter = Effect.fnUntraced(function*(code: string) {
 })
 
 /** Whether this cookie is good, and whether it is time to give it more days. */
-export const check = Effect.fnUntraced(function*(key: Redacted.Redacted) {
+export const check = Effect.fnUntraced(function* (key: Redacted.Redacted) {
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis
   const id = yield* digest(Redacted.value(key))
@@ -52,14 +54,14 @@ export const check = Effect.fnUntraced(function*(key: Redacted.Redacted) {
   return { known: true, renew }
 })
 
-export const leave = Effect.fnUntraced(function*(key: Redacted.Redacted) {
+export const leave = Effect.fnUntraced(function* (key: Redacted.Redacted) {
   const sql = yield* SqlClient.SqlClient
   const id = yield* digest(Redacted.value(key))
   yield* sql`DELETE FROM push_devices WHERE visitor = ${id}`
   yield* sql`DELETE FROM visitors WHERE digest = ${id}`
 })
 
-export const everyoneLeaves = Effect.gen(function*() {
+export const everyoneLeaves = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   yield* sql`DELETE FROM push_devices`
   yield* sql`DELETE FROM visitors`

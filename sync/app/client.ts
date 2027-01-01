@@ -3,6 +3,7 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Command, UiHttpApi } from "effect/ui"
+
 import { BrowserApi } from "../src/api.ts"
 
 export class Client extends Context.Service<Client, HttpApiClient.ForApi<typeof BrowserApi>>()("app/Client") {
@@ -198,7 +199,20 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   client: Client,
   group: "door",
   endpoint: "signIn",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadMorning, ReadSleep, ReadPeople, ReadPerson, ReadChat, ReadNudges]
+  invalidates: () => [
+    ReadGym,
+    ReadFood,
+    ReadHealth,
+    ReadGerman,
+    ReadReading,
+    ReadWater,
+    ReadMorning,
+    ReadSleep,
+    ReadPeople,
+    ReadPerson,
+    ReadChat,
+    ReadNudges
+  ]
 }) {}
 
 export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", {
@@ -206,7 +220,20 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
   client: Client,
   group: "app",
   endpoint: "signOut",
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadMorning, ReadSleep, ReadPeople, ReadPerson, ReadChat, ReadNudges]
+  invalidates: () => [
+    ReadGym,
+    ReadFood,
+    ReadHealth,
+    ReadGerman,
+    ReadReading,
+    ReadWater,
+    ReadMorning,
+    ReadSleep,
+    ReadPeople,
+    ReadPerson,
+    ReadChat,
+    ReadNudges
+  ]
 }) {}
 
 export class Act extends UiHttpApi.CommandService<Act>()("app/Act", {
@@ -234,7 +261,20 @@ export class NewId extends Command.Service<NewId>()("app/NewId", {
 /** Looks again, after an answer that shows this page is behind. */
 export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
   success: Schema.Void,
-  invalidates: () => [ReadGym, ReadFood, ReadHealth, ReadGerman, ReadReading, ReadWater, ReadMorning, ReadSleep, ReadPeople, ReadPerson, ReadChat, ReadNudges]
+  invalidates: () => [
+    ReadGym,
+    ReadFood,
+    ReadHealth,
+    ReadGerman,
+    ReadReading,
+    ReadWater,
+    ReadMorning,
+    ReadSleep,
+    ReadPeople,
+    ReadPerson,
+    ReadChat,
+    ReadNudges
+  ]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
 }

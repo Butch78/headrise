@@ -12,7 +12,7 @@ export default Alchemy.Stack(
   "HeadriseSite",
   // The record of what was created stays in .alchemy/ on the machine that deploys.
   { providers: Cloudflare.providers(), state: Alchemy.localState() },
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const site = yield* Website
     return { url: site.url }
   })

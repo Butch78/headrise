@@ -1,24 +1,26 @@
+import { mkdtempSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
+
 import { NodeHttpServer } from "@effect/platform-node"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer, Redacted } from "effect"
-import { TestClock } from "effect/testing"
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http"
 import { SqlClient } from "effect/sql"
-import { mkdtempSync, readFileSync } from "node:fs"
-import { DatabaseSync } from "node:sqlite"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import type { Assistant } from "../src/chat.ts"
+import { TestClock } from "effect/testing"
+
 import { CHAT_LIMIT } from "../src/api.ts"
+import type { Assistant } from "../src/chat.ts"
 import { HealthStore } from "../src/health.ts"
 import { History } from "../src/history.ts"
 import { Lookup } from "../src/lookup.ts"
-import * as Server from "../src/server.ts"
+import { plan, raise, type WorkoutId } from "../src/nsuns.ts"
 import { NudgeStore } from "../src/nudges.ts"
 import { encrypt, type Post, signer } from "../src/push.ts"
-import { plan, raise, type WorkoutId } from "../src/nsuns.ts"
 import { remind } from "../src/remind.ts"
+import * as Server from "../src/server.ts"
 import { authorize, client, push, shareGym } from "../src/sync.ts"
 import nsuns from "./nsuns.json" with { type: "json" }
 
@@ -36,7 +38,24 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string, assistant?: Assistant, post?: Post) =>
   HttpRouter.serve(Server.layer(token, assistant, post), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0010_chat.sql", "../migrations/0011_push.sql", "../migrations/0012_sleep.sql", "../migrations/0013_morning.sql")),
+    Layer.provide(
+      database(
+        name,
+        "../migrations/0001_checks.sql",
+        "../migrations/0002_gym.sql",
+        "../migrations/0003_food.sql",
+        "../migrations/0004_health.sql",
+        "../migrations/0005_german.sql",
+        "../migrations/0006_only_prompts.sql",
+        "../migrations/0007_reading.sql",
+        "../migrations/0008_water.sql",
+        "../migrations/0009_people.sql",
+        "../migrations/0010_chat.sql",
+        "../migrations/0011_push.sql",
+        "../migrations/0012_sleep.sql",
+        "../migrations/0013_morning.sql"
+      )
+    ),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -46,24 +65,26 @@ const midnight = Date.UTC(2026, 11, 23)
 /** A device's history, in the tables the monitor makes. */
 const device = (name: string, count: number, from = 0) => {
   const local = database(`${name}.db`, "../../core/src/history.sql")
-  const filled = Layer.effectDiscard(Effect.gen(function*() {
-    const sql = yield* SqlClient.SqlClient
-    for (let n = 0; n < count; n++) {
-      yield* sql`INSERT INTO checks (id, device, at, state, why) VALUES
+  const filled = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      for (let n = 0; n < count; n++) {
+        yield* sql`INSERT INTO checks (id, device, at, state, why) VALUES
         (${id(from + n)}, ${name}, ${midnight + n * 60_000}, ${n % 4 === 0 ? "slipped" : "good"}, ${"it's low"})`
-    }
-  }))
+      }
+    })
+  )
   return Layer.mergeAll(History.layer, filled).pipe(Layer.provideMerge(local))
 }
 
-const days = Effect.gen(function*() {
+const days = Effect.gen(function* () {
   return yield* (yield* client("")).history.days({ query: { since: 0, offset: 60 } })
 })
 
 it.effect("sends each check once, from several devices", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const laptop = device("laptop", 450)
-    yield* Effect.gen(function*() {
+    yield* Effect.gen(function* () {
       expect(yield* push("")).toBe(450)
       expect(yield* push("")).toBe(0)
     }).pipe(Effect.provide(laptop))
@@ -72,28 +93,31 @@ it.effect("sends each check once, from several devices", () =>
       { day: "2026-12-23", device: "desk", seen: 8, good: 6 },
       { day: "2026-12-23", device: "laptop", seen: 450, good: 337 }
     ])
-  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("a"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("a")))
+)
 
 it.effect("ignores checks it already has", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const api = yield* client("")
     const check = { id: id(1), device: "laptop", at: midnight, state: "good" as const, why: "" }
     yield* api.history.send({ payload: { checks: [check] } })
     yield* api.history.send({ payload: { checks: [check, { ...check, id: id(2) }] } })
     expect((yield* days)[0]?.seen).toBe(2)
-  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("b"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("b")))
+)
 
 it.effect("keeps checks for later when the token is wrong", () =>
-  Effect.gen(function*() {
-    yield* Effect.gen(function*() {
+  Effect.gen(function* () {
+    yield* Effect.gen(function* () {
       const error = yield* Effect.flip(push(""))
       expect(error._tag).toBe("Unauthorized")
       expect((yield* (yield* History.Service).unsent()).length).toBe(3)
     }).pipe(Effect.provide(device("stranger", 3)))
-  }).pipe(Effect.provide(authorize(Effect.succeed(Redacted.make("wrong")))), Effect.provide(server("c"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(Redacted.make("wrong")))), Effect.provide(server("c")))
+)
 
 it.effect("turns away bad requests", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const http = yield* HttpClient.HttpClient
     const status = (request: HttpClientRequest.HttpClientRequest) =>
       http.execute(request).pipe(Effect.map((response) => response.status))
@@ -103,13 +127,21 @@ it.effect("turns away bad requests", () =>
         HttpClientRequest.bodyJsonUnsafe(body)
       )
     expect(yield* status(HttpClientRequest.get("/days?since=0&offset=0"))).toBe(401)
-    expect(yield* status(post({ checks: [{ id: "x'; DROP TABLE checks", device: "a", at: 1, state: "good", why: "" }] }))).toBe(400)
+    expect(
+      yield* status(post({ checks: [{ id: "x'; DROP TABLE checks", device: "a", at: 1, state: "good", why: "" }] }))
+    ).toBe(400)
     expect(yield* status(post({ checks: [{ id: id(1), device: "a", at: 1, state: "dancing", why: "" }] }))).toBe(400)
     expect(yield* status(post({ checks: [] }))).toBe(200)
-  }).pipe(Effect.provide(server("d"))))
+  }).pipe(Effect.provide(server("d")))
+)
 
 it("reckons nSuns like the desktop does", () => {
-  for (const { last, days, maxes: [bench, squat, deadlift, press], ...said } of nsuns.plans) {
+  for (const {
+    last,
+    days,
+    maxes: [bench, squat, deadlift, press],
+    ...said
+  } of nsuns.plans) {
     const mine = plan(last, days, { bench: bench!, squat: squat!, deadlift: deadlift!, press: press! })
     expect({
       workout: mine.workout,
@@ -119,7 +151,10 @@ it("reckons nSuns like the desktop does", () => {
       extras: mine.extras.map((e) => [e.name, e.sets, e.reps, e.unit])
     }).toEqual(said)
   }
-  for (const [raises, cut] of [[nsuns.raises, false], [nsuns.cutRaises, true]] as const) {
+  for (const [raises, cut] of [
+    [nsuns.raises, false],
+    [nsuns.cutRaises, true]
+  ] as const) {
     for (const [workout, kg] of Object.entries(raises)) {
       expect(kg.map((_, reps) => raise(workout as WorkoutId, reps, cut)?.kg ?? 0)).toEqual(kg)
     }
@@ -127,10 +162,10 @@ it("reckons nSuns like the desktop does", () => {
 })
 
 /** A browser: it keeps its cookie, and talks JSON. */
-const browser = Effect.gen(function*() {
+const browser = Effect.gen(function* () {
   const http = yield* HttpClient.HttpClient
   let kept = ""
-  return Effect.fnUntraced(function*(method: "GET" | "POST", path: string, body?: unknown) {
+  return Effect.fnUntraced(function* (method: "GET" | "POST", path: string, body?: unknown) {
     const response = yield* http.execute(
       HttpClientRequest.make(method)(path).pipe(
         HttpClientRequest.setHeader("cookie", kept),
@@ -140,16 +175,20 @@ const browser = Effect.gen(function*() {
     const given = response.headers["set-cookie"]
     if (given !== undefined) kept = String(given).split(";")[0]!
     const text = yield* response.text
-    return { status: response.status, given: given === undefined ? undefined : String(given), body: text === "" ? null : JSON.parse(text) }
+    return {
+      status: response.status,
+      given: given === undefined ? undefined : String(given),
+      body: text === "" ? null : JSON.parse(text)
+    }
   })
 })
 
-const invite = Effect.gen(function*() {
+const invite = Effect.gen(function* () {
   return (yield* (yield* client("")).history.invite()).code
 })
 
 it.effect("lets a browser in with a code, once and for a while", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const [mine, other] = [yield* browser, yield* browser]
     expect((yield* mine("GET", "/api/gym")).status).toBe(401)
@@ -186,10 +225,11 @@ it.effect("lets a browser in with a code, once and for a while", () =>
     expect((yield* third("GET", "/api/gym")).status).toBe(401)
     yield* (yield* client("")).history.signOutAll()
     expect((yield* mine("GET", "/api/gym")).status).toBe(401)
-  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("e"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("e")))
+)
 
 it.effect("keeps the gym the same on the desktop and in the browser", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     yield* app("POST", "/api/sign-in", { code: yield* invite })
@@ -204,7 +244,7 @@ it.effect("keeps the gym the same on the desktop and in the browser", () =>
 
     // The programme begins on the desktop, before choices had a time.
     yield* local((sql) =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* sql`INSERT INTO settings VALUES ('gym_days', 4), ('gym_goal', 3), ('something else', 9)`
         yield* sql`INSERT INTO lifts VALUES (5, 'bench', 90), (5, 'squat', 107.5), (5, 'deadlift', 135), (5, 'press', 55)`
         yield* sql`INSERT INTO gym VALUES (${id(1)}, 'desk', 10, 'plan', 'volume', 0, NULL)`
@@ -238,7 +278,7 @@ it.effect("keeps the gym the same on the desktop and in the browser", () =>
 
     // Taken back on the desktop, the way the program does it. The event moved, and the goal changed.
     yield* local((sql) =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* sql`INSERT INTO undone VALUES (${midnight})`
         yield* sql`DELETE FROM lifts WHERE at = ${midnight}`
         yield* sql`DELETE FROM gym WHERE at = ${midnight}`
@@ -284,10 +324,11 @@ it.effect("keeps the gym the same on the desktop and in the browser", () =>
     expect((yield* read).programme.maxes.press).toBe(50)
     // Only what changed is written.
     expect(yield* local((sql) => sql`SELECT count(*) AS n FROM lifts`)).toEqual([{ n: 5 }])
-  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("f"))))
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("f")))
+)
 
 it.effect("begins the programme in the browser", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     yield* app("POST", "/api/sign-in", { code: yield* invite })
@@ -302,7 +343,11 @@ it.effect("begins the programme in the browser", () =>
     // The version for a cut keeps the weights, raises them later, and goes on from the bench to the deadlift.
     yield* app("POST", "/api/gym", { _tag: "SetCut", cut: true })
     let last: number | null = null
-    for (const [workout, reps, raise] of [["volume", 0, null], ["squat", 12, null], ["bench", 8, { lift: "bench", kg: 2.5 }]]) {
+    for (const [workout, reps, raise] of [
+      ["volume", 0, null],
+      ["squat", 12, null],
+      ["bench", 8, { lift: "bench", kg: 2.5 }]
+    ]) {
       const next = (yield* app("GET", "/api/gym")).body
       expect(next.programme.next).toMatchObject({ workout, cut: true })
       expect((yield* app("POST", "/api/gym", { _tag: "Done", workout, reps, last })).body).toEqual(raise)
@@ -313,10 +358,11 @@ it.effect("begins the programme in the browser", () =>
     expect(then).toMatchObject({ maxes: { bench: 92.5, squat: 107.5 }, next: { workout: "deadlift" } })
     yield* app("POST", "/api/gym", { _tag: "SetCut", cut: false })
     expect((yield* app("GET", "/api/gym")).body.programme.next).toMatchObject({ workout: "volume", cut: false })
-  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("g"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("g")))
+)
 
 it.effect("keeps what you ate, and tells devices only how the day went", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     const [day, before] = ["2026-12-23", "2026-12-22"]
@@ -352,30 +398,54 @@ it.effect("keeps what you ate, and tells devices only how the day went", () =>
       Effect.provideContext(desk)
     )
     yield* share
-    expect(yield* kept).toEqual([{ day: before, protein: 6, goal: null }, { day, protein: 132.5, goal: 130 }])
+    expect(yield* kept).toEqual([
+      { day: before, protein: 6, goal: null },
+      { day, protein: 132.5, goal: 130 }
+    ])
     yield* act({ _tag: "Remove", id: id(1) })
     yield* act({ _tag: "Remove", id: id(3) })
     yield* share
     expect(yield* kept).toEqual([{ day, protein: 120.5, goal: 130 }])
     // The gym does not trip over the goal for protein.
     expect((yield* app("GET", "/api/gym")).status).toBe(200)
-  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("h"))))
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("h")))
+)
 
 it.effect("shows the days and workouts from the watch", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     expect((yield* app("GET", "/api/health")).status).toBe(401)
     expect((yield* app("POST", "/watch", { days: [] })).status).toBe(401)
     yield* app("POST", "/api/sign-in", { code: yield* invite })
-    const day = { day: "2026-12-23", steps: 100, goal: 7500, walks: 0, active: 5, resting: 54, stress: null, battery: 40, charged: 88 }
+    const day = {
+      day: "2026-12-23",
+      steps: 100,
+      goal: 7500,
+      walks: 0,
+      active: 5,
+      resting: 54,
+      stress: null,
+      battery: 40,
+      charged: 88
+    }
     const history = (yield* client("")).history
     yield* history.watch({ payload: { days: [day] } })
-    yield* history.watch({ payload: { days: [{ ...day, steps: 900 }, { ...day, day: "2026-12-22" }] } })
-    expect((yield* app("GET", "/api/health")).body).toEqual([{ ...day, steps: 900 }, { ...day, day: "2026-12-22" }])
+    yield* history.watch({
+      payload: {
+        days: [
+          { ...day, steps: 900 },
+          { ...day, day: "2026-12-22" }
+        ]
+      }
+    })
+    expect((yield* app("GET", "/api/health")).body).toEqual([
+      { ...day, steps: 900 },
+      { ...day, day: "2026-12-22" }
+    ])
 
     const desk = yield* Layer.build(device("wrist", 0))
-    yield* Effect.gen(function*() {
+    yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       yield* sql`INSERT INTO device VALUES ('wrist')`
       yield* sql`INSERT INTO gym VALUES (${id(1)}, 'wrist', 5, 'plan', 'volume', 0, NULL)`
@@ -390,10 +460,11 @@ it.effect("shows the days and workouts from the watch", () =>
     ])
     // Only what you noted yourself can be taken back or moves the programme on.
     expect(last).toBe(5)
-  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("i"))))
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("i")))
+)
 
 it.effect("keeps what you drank, from the app and from the watch", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     const [day, path] = ["2026-12-23", "/api/water?day=2026-12-23"]
@@ -407,7 +478,17 @@ it.effect("keeps what you drank, from the app and from the watch", () =>
     expect((yield* app("POST", "/api/water", { _tag: "Drink", id: id(4), day, ml: 9000 })).status).toBe(400)
     yield* app("POST", "/api/water", { _tag: "Remove", id: id(1) })
 
-    const seen = { day, steps: 100, goal: 7500, walks: 0, active: 5, resting: 54, stress: null, battery: 40, charged: 88 }
+    const seen = {
+      day,
+      steps: 100,
+      goal: 7500,
+      walks: 0,
+      active: 5,
+      resting: 54,
+      stress: null,
+      battery: 40,
+      charged: 88
+    }
     const history = (yield* client("")).history
     yield* history.watch({ payload: { days: [{ ...seen, water: 750 }] } })
     // A computer that does not ask Garmin for water yet leaves it alone.
@@ -415,10 +496,11 @@ it.effect("keeps what you drank, from the app and from the watch", () =>
     expect((yield* app("GET", path)).body).toEqual({ drinks: [{ id: id(2), ml: 500 }], watch: 750 })
     yield* history.watch({ payload: { days: [{ ...seen, water: 0 }] } })
     expect((yield* app("GET", path)).body.watch).toBe(0)
-  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("water"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("water")))
+)
 
 it.effect("keeps how long you slept, and the average of a week", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     const note = (day: string, minutes: number | null) => app("POST", "/api/sleep", { day, minutes })
@@ -436,10 +518,11 @@ it.effect("keeps how long you slept, and the average of a week", () =>
     expect(yield* night("2026-12-23")).toEqual({ minutes: 480, week: { nights: 2, average: 420 } })
     yield* note("2026-12-23", null)
     expect(yield* night("2026-12-23")).toEqual({ minutes: null, week: { nights: 1, average: 360 } })
-  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("sleep"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("sleep")))
+)
 
 it.effect("keeps the morning routine", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     const [day, path] = ["2027-01-01", "/api/morning?day=2027-01-01"]
@@ -450,10 +533,11 @@ it.effect("keeps the morning routine", () =>
     expect((yield* app("GET", "/api/morning?day=2027-01-02")).body).toEqual({ done: false })
     yield* app("POST", "/api/morning", { day, done: false })
     expect((yield* app("GET", path)).body).toEqual({ done: false })
-  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("morning"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("morning")))
+)
 
 it.effect("keeps your German, and reminds you once at the desk", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     const [day, next] = ["2026-12-23", "2026-12-24"]
@@ -478,7 +562,7 @@ it.effect("keeps your German, and reminds you once at the desk", () =>
     expect((yield* read("2027-01-05")).homework.length).toBe(1)
 
     const desk = yield* Layer.build(device("pupil", 0))
-    yield* Effect.gen(function*() {
+    yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const told: Array<string> = []
       const at = (hour: number, works = true) =>
@@ -506,10 +590,11 @@ it.effect("keeps your German, and reminds you once at the desk", () =>
       expect(told.length).toBe(2)
       expect(yield* sql`SELECT * FROM german`).toEqual([{ day, done: 0, homework: 1 }])
     }).pipe(Effect.provideContext(desk))
-  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("j"))))
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("j")))
+)
 
 it.effect("keeps your reading, one book at a time, and tells devices only the pages", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     const [day, next] = ["2026-12-23", "2026-12-24"]
@@ -540,10 +625,15 @@ it.effect("keeps your reading, one book at a time, and tells devices only the pa
 
     const desk = yield* Layer.build(device("reader", 0))
     const share = shareGym("").pipe(Effect.provideContext(desk))
-    const kept = Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT * FROM reading ORDER BY day`).pipe(Effect.provideContext(desk))
+    const kept = Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT * FROM reading ORDER BY day`).pipe(
+      Effect.provideContext(desk)
+    )
     yield* act({ _tag: "End", book: id(1), day: next, finished: true })
     yield* share
-    expect(yield* kept).toEqual([{ day, pages: 12, finished: 0 }, { day: next, pages: 8, finished: 1 }])
+    expect(yield* kept).toEqual([
+      { day, pages: 12, finished: 0 },
+      { day: next, pages: 8, finished: 1 }
+    ])
     expect((yield* read(day)).finished).toEqual([{ id: id(1), title: "Momo", day: next }])
 
     // Taken back, one night too, and then put aside.
@@ -554,10 +644,11 @@ it.effect("keeps your reading, one book at a time, and tells devices only the pa
     yield* share
     expect(yield* kept).toEqual([{ day: next, pages: 8, finished: 0 }])
     expect(yield* read(day)).toEqual({ current: null, noted: [], finished: [] })
-  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("k"))))
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("k")))
+)
 
 it.effect("keeps the people you know, and tells devices nothing about them", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     const [day, next] = ["2026-12-23", "2026-12-24"]
@@ -578,7 +669,10 @@ it.effect("keeps the people you know, and tells devices nothing about them", () 
     yield* act(add)
     yield* act(add)
     yield* act({ ...add, id: id(2), last: null, name: "anna Example" })
-    expect((yield* all).map((p: { name: string; last: string | null }) => [p.name, p.last])).toEqual([["anna Example", null], ["Tom Test", "2026-11-01"]])
+    expect((yield* all).map((p: { name: string; last: string | null }) => [p.name, p.last])).toEqual([
+      ["anna Example", null],
+      ["Tom Test", "2026-11-01"]
+    ])
 
     yield* act({ _tag: "Contact", id: id(3), person: id(1), day: next, note: "New job" })
     yield* act({ _tag: "Contact", id: id(3), person: id(1), day: next, note: "New job" })
@@ -587,7 +681,11 @@ it.effect("keeps the people you know, and tells devices nothing about them", () 
     yield* act({ _tag: "Change", id: id(1), ...details, name: "Tom T.", every: null })
     expect(yield* one(1)).toEqual({
       person: { id: id(1), ...details, name: "Tom T.", every: null, since: day, last: next },
-      contacts: [{ id: id(3), day: next, note: "New job" }, { id: id(4), day, note: "" }, { id: id(1), day: "2026-11-01", note: "" }]
+      contacts: [
+        { id: id(3), day: next, note: "New job" },
+        { id: id(4), day, note: "" },
+        { id: id(1), day: "2026-11-01", note: "" }
+      ]
     })
     const answer = yield* (yield* client("")).history.gym({ payload: { gym: [], lifts: [], settings: [], undone: [] } })
     expect(JSON.stringify(answer)).not.toMatch(/Tom|anna|chess|New job/)
@@ -600,7 +698,8 @@ it.effect("keeps the people you know, and tells devices nothing about them", () 
     yield* act({ ...add, last: null })
     expect((yield* one(1)).contacts).toEqual([])
     expect((yield* all).length).toBe(2)
-  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("p"))))
+  }).pipe(Effect.scoped, Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("p")))
+)
 
 /** Stands in for the model: gives these replies in turn, and keeps what it was sent. */
 const model = (...replies: ReadonlyArray<() => Response | Promise<Response>>) => {
@@ -611,15 +710,23 @@ const model = (...replies: ReadonlyArray<() => Response | Promise<Response>>) =>
   }
   return { sent, assistant: { key: Redacted.make("a key"), fetch: fetch as typeof globalThis.fetch } }
 }
-const reply = (stop_reason: string, ...content: ReadonlyArray<unknown>) => () =>
-  Response.json({
-    id: "msg", type: "message", role: "assistant", model: "claude-opus-5-6", stop_reason, stop_sequence: null, content,
-    usage: { input_tokens: 1000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 100 }
-  })
+const reply =
+  (stop_reason: string, ...content: ReadonlyArray<unknown>) =>
+  () =>
+    Response.json({
+      id: "msg",
+      type: "message",
+      role: "assistant",
+      model: "claude-opus-5-6",
+      stop_reason,
+      stop_sequence: null,
+      content,
+      usage: { input_tokens: 1000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 100 }
+    })
 const says = (text: string) => reply("end_turn", { type: "text", text })
 const uses = (name: string, input: unknown) => ({ type: "tool_use", id: `use_${name}`, name, input })
 const asking = (n: number, words: string) => ({ id: id(n), words, day: "2026-12-24", time: "17:20", offset: 60 })
-const signedInBrowser = Effect.gen(function*() {
+const signedInBrowser = Effect.gen(function* () {
   const mine = yield* browser
   yield* mine("POST", "/api/sign-in", { code: yield* invite })
   return mine
@@ -628,7 +735,7 @@ const signedInBrowser = Effect.gen(function*() {
 {
   const { sent, assistant } = model(says("Hello."))
   it.effect("lets nobody chat who is not signed in", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const stranger = yield* browser
       expect((yield* stranger("GET", "/api/chat")).status).toBe(401)
       expect((yield* stranger("POST", "/api/ask", asking(1, "Hi"))).status).toBe(401)
@@ -640,18 +747,24 @@ const signedInBrowser = Effect.gen(function*() {
       yield* mine("POST", "/api/sign-out")
       expect((yield* mine("POST", "/api/ask", asking(2, "Hi"))).status).toBe(401)
       expect(sent.length).toBe(1)
-    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-door", assistant))))
+    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-door", assistant)))
+  )
 }
 
 it.effect("says when the chat has no key", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const mine = yield* signedInBrowser
     expect((yield* mine("GET", "/api/chat")).body).toEqual({ on: false, messages: [], remembered: [], spent: 0 })
     expect((yield* mine("POST", "/api/ask", asking(1, "Hi"))).body).toEqual({ said: "off" })
-  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-off"))))
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-off")))
+)
 
 {
-  const look = { areas: ["food", "weight", "water", "health", "gym", "german", "reading", "posture"], from: "2026-12-18", to: "2026-12-24" }
+  const look = {
+    areas: ["food", "weight", "water", "health", "gym", "german", "reading", "posture"],
+    from: "2026-12-18",
+    to: "2026-12-24"
+  }
   const { sent, assistant } = model(
     reply("tool_use", uses("look_up", look), uses("remember", { fact: "Does not eat mushrooms." })),
     reply("tool_use", uses("look_up", { ...look, areas: ["money"] })),
@@ -659,37 +772,61 @@ it.effect("says when the chat has no key", () =>
     says("You had 24 g of protein.")
   )
   it.effect("answers from your days, remembers you, and sees people only when it asks for them", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       yield* TestClock.setTime(Date.UTC(2026, 11, 24, 16, 20))
       const mine = yield* signedInBrowser
-      yield* mine("POST", "/api/food", { _tag: "Eat", id: id(1), day: "2026-12-24", portion: { name: "Skyr", protein: 24, kcal: 180 } })
+      yield* mine("POST", "/api/food", {
+        _tag: "Eat",
+        id: id(1),
+        day: "2026-12-24",
+        portion: { name: "Skyr", protein: 24, kcal: 180 }
+      })
       yield* mine("POST", "/api/water", { _tag: "Drink", id: id(2), day: "2026-12-24", ml: 500 })
       yield* mine("POST", "/api/gym", { _tag: "Own", last: null })
       yield* mine("POST", "/api/people", {
-        _tag: "Add", id: id(3), day: "2026-12-24", last: null, name: "Zora Example", about: "Likes chess", birthday: null, born: null, every: 7
+        _tag: "Add",
+        id: id(3),
+        day: "2026-12-24",
+        last: null,
+        name: "Zora Example",
+        about: "Likes chess",
+        birthday: null,
+        born: null,
+        every: 7
       })
       const question = asking(10, "How is my day?")
       expect((yield* mine("POST", "/api/ask", question)).body).toEqual({ said: "answered" })
       expect(sent.length).toBe(4)
       const [first, wrong, long] = [1, 2, 3].map((n) => sent[n].messages.at(-1).content)
       const found = JSON.parse(first[0].content)
-      expect(found.food).toMatchObject({ days: [{ day: "2026-12-24", protein_g: 24, kcal: 180 }], eaten: [{ name: "Skyr" }] })
+      expect(found.food).toMatchObject({
+        days: [{ day: "2026-12-24", protein_g: 24, kcal: 180 }],
+        eaten: [{ name: "Skyr" }]
+      })
       expect(found.water).toEqual([{ day: "2026-12-24", ml: 500 }])
       expect(found.gym.sessions).toMatchObject([{ day: "2026-12-24", noted_by: "own" }])
       expect(first[1]).toMatchObject({ content: "Kept.", is_error: false })
       expect(wrong[0].is_error).toBe(true)
       expect(long[0].is_error).toBe(true)
       expect(JSON.stringify(sent)).not.toMatch(/Zora|chess/)
-      expect(yield* Lookup.look({ areas: ["people"], from: "2026-12-24", to: "2026-12-24" }, 60).pipe(
-        Effect.map(({ text }) => JSON.parse(text)), Effect.provide(SqliteClient.layer({ filename: join(folder, "chat-days") }))
-      )).toMatchObject({ people: { everyone: [{ name: "Zora Example", about: "Likes chess", be_in_touch_every_days: 7 }], contacts: [] } })
+      expect(
+        yield* Lookup.look({ areas: ["people"], from: "2026-12-24", to: "2026-12-24" }, 60).pipe(
+          Effect.map(({ text }) => JSON.parse(text)),
+          Effect.provide(SqliteClient.layer({ filename: join(folder, "chat-days") }))
+        )
+      ).toMatchObject({
+        people: { everyone: [{ name: "Zora Example", about: "Likes chess", be_in_touch_every_days: 7 }], contacts: [] }
+      })
 
       // Sent twice, it is paid once.
       yield* mine("POST", "/api/ask", question)
       expect(sent.length).toBe(4)
       const chat = (yield* mine("GET", "/api/chat")).body
-      expect(chat.messages.map((m: any) => [m.who, m.words])).toEqual([["you", "How is my day?"], ["claude", "You had 24 g of protein."]])
-      expect(chat.spent).toBeCloseTo(4 * (1000 * 4 + 100 * 20) / 1_000_000, 6)
+      expect(chat.messages.map((m: any) => [m.who, m.words])).toEqual([
+        ["you", "How is my day?"],
+        ["claude", "You had 24 g of protein."]
+      ])
+      expect(chat.spent).toBeCloseTo((4 * (1000 * 4 + 100 * 20)) / 1_000_000, 6)
 
       // The next question brings the conversation and the notes along, until you remove them.
       yield* mine("POST", "/api/ask", asking(11, "And now?"))
@@ -698,24 +835,28 @@ it.effect("says when the chat has no key", () =>
       yield* mine("POST", "/api/chat", { _tag: "Forget", id: chat.remembered[0].id })
       yield* mine("POST", "/api/chat", { _tag: "Clear" })
       expect((yield* mine("GET", "/api/chat")).body).toMatchObject({ messages: [], remembered: [] })
-    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-days", assistant))))
+    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-days", assistant)))
+  )
 }
 
 {
   const { sent, assistant } = model(
     () => Response.json({ type: "error", error: { type: "authentication_error", message: "no" } }, { status: 401 }),
-    () => { throw new TypeError("no connection") },
+    () => {
+      throw new TypeError("no connection")
+    },
     // Slow enough that the other question comes while this one waits.
     () => new Promise((done) => setTimeout(() => done(says("Fine.")()), 200))
   )
-  const spend = (micros: number) => Effect.sync(() => {
-    const db = new DatabaseSync(join(folder, "chat-cost"))
-    db.prepare("DELETE FROM chat_costs").run()
-    db.prepare("INSERT INTO chat_costs (id, month, micros) VALUES ('a', '2026-12', ?)").run(micros)
-    db.close()
-  })
+  const spend = (micros: number) =>
+    Effect.sync(() => {
+      const db = new DatabaseSync(join(folder, "chat-cost"))
+      db.prepare("DELETE FROM chat_costs").run()
+      db.prepare("INSERT INTO chat_costs (id, month, micros) VALUES ('a', '2026-12', ?)").run(micros)
+      db.close()
+    })
   it.effect("stops at the month's limit, and counts what it cannot know", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       yield* TestClock.setTime(Date.UTC(2026, 11, 31, 12))
       const mine = yield* signedInBrowser
       const spent = Effect.map(mine("GET", "/api/chat"), ({ body }) => body.spent)
@@ -731,13 +872,17 @@ it.effect("says when the chat has no key", () =>
       expect(sent.length).toBe(2)
       // Enough for one answer: of two at the same moment, one is turned away.
       yield* spend(CHAT_LIMIT * 1_000_000 - 250_000)
-      const both = yield* Effect.all([4, 5].map((n) => mine("POST", "/api/ask", asking(n, "Hi"))), { concurrency: 2 })
+      const both = yield* Effect.all(
+        [4, 5].map((n) => mine("POST", "/api/ask", asking(n, "Hi"))),
+        { concurrency: 2 }
+      )
       expect(both.map(({ body }) => body.said).toSorted()).toEqual(["answered", "limit"])
       expect(sent.length).toBe(3)
 
       yield* TestClock.setTime(Date.UTC(2027, 0, 1, 1))
       expect(yield* spent).toBe(0)
-    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-cost", assistant))))
+    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("chat-cost", assistant)))
+  )
 }
 
 /** The browser's side of the example in RFC 8291, section 5. */
@@ -748,23 +893,51 @@ const example = {
 }
 const raw = (text: string) => Uint8Array.fromBase64(text, { alphabet: "base64url" })
 const ecKey = (key: string, d: string) =>
-  crypto.subtle.importKey("jwk", {
-    kty: "EC", crv: "P-256", d,
-    x: Buffer.from(raw(key).slice(1, 33)).toString("base64url"),
-    y: Buffer.from(raw(key).slice(33)).toString("base64url")
-  }, { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])
+  crypto.subtle.importKey(
+    "jwk",
+    {
+      kty: "EC",
+      crv: "P-256",
+      d,
+      x: Buffer.from(raw(key).slice(1, 33)).toString("base64url"),
+      y: Buffer.from(raw(key).slice(33)).toString("base64url")
+    },
+    { name: "ECDH", namedCurve: "P-256" },
+    true,
+    ["deriveBits"]
+  )
 
 /** Opens a message as the browser does. */
 const opened = async (body: Uint8Array): Promise<any> => {
   const hkdf = async (secret: BufferSource, salt: BufferSource, info: BufferSource, length: number) =>
-    new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info },
-      await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]), length * 8))
+    new Uint8Array(
+      await crypto.subtle.deriveBits(
+        { name: "HKDF", hash: "SHA-256", salt, info },
+        await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]),
+        length * 8
+      )
+    )
   const [salt, sender, sealed] = [body.slice(0, 16), body.slice(21, 86), body.slice(86)]
   const theirs = await crypto.subtle.importKey("raw", sender, { name: "ECDH", namedCurve: "P-256" }, false, [])
-  const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: theirs }, await ecKey(example.p256dh, example.d), 256)
+  const shared = await crypto.subtle.deriveBits(
+    { name: "ECDH", public: theirs },
+    await ecKey(example.p256dh, example.d),
+    256
+  )
   const text = (words: string) => new TextEncoder().encode(words)
-  const secret = await hkdf(shared, raw(example.auth), Buffer.concat([text("WebPush: info\0"), raw(example.p256dh), sender]), 32)
-  const key = await crypto.subtle.importKey("raw", await hkdf(secret, salt, text("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["decrypt"])
+  const secret = await hkdf(
+    shared,
+    raw(example.auth),
+    Buffer.concat([text("WebPush: info\0"), raw(example.p256dh), sender]),
+    32
+  )
+  const key = await crypto.subtle.importKey(
+    "raw",
+    await hkdf(secret, salt, text("Content-Encoding: aes128gcm\0"), 16),
+    "AES-GCM",
+    false,
+    ["decrypt"]
+  )
   const iv = await hkdf(secret, salt, text("Content-Encoding: nonce\0"), 12)
   const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, sealed))
   expect(plain.at(-1)).toBe(2)
@@ -777,7 +950,12 @@ it("encrypts notifications as in the example of the standard", async () => {
     privateKey: await ecKey(sender, "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"),
     publicKey: await crypto.subtle.importKey("raw", raw(sender), { name: "ECDH", namedCurve: "P-256" }, true, [])
   }
-  const sealed = await encrypt(example, "When I grow up, I want to be a watermelon", raw("DGv6ra1nlYgDCS1FRnbzlw"), pair)
+  const sealed = await encrypt(
+    example,
+    "When I grow up, I want to be a watermelon",
+    raw("DGv6ra1nlYgDCS1FRnbzlw"),
+    pair
+  )
   expect(Buffer.from(sealed).toString("base64url")).toBe(
     "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
   )
@@ -795,11 +973,11 @@ it("encrypts notifications as in the example of the standard", async () => {
   const layer = server("nudges", undefined, post)
 
   it.effect("sends reminders to your phone, few and without private things", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const store = SqliteClient.layer({ filename: join(folder, "nudges") })
       /** The Worker's clock runs, at this time in UTC. */
       const at = (time: string) =>
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           sent.length = 0
           yield* NudgeStore.look(token, Date.parse(`${time}Z`), post).pipe(Effect.provide(store))
           return yield* Effect.promise(() => Promise.all(sent.map(({ init }) => opened(init.body as Uint8Array))))
@@ -813,9 +991,19 @@ it("encrypts notifications as in the example of the standard", async () => {
       const mine = yield* signedInBrowser
       const act = (body: unknown) => mine("POST", "/api/nudges", body).pipe(Effect.map((r) => r.status))
       const { key } = yield* Effect.promise(() => signer(token))
-      expect((yield* mine("GET", "/api/nudges")).body).toEqual({ here: false, key, on: ["reading", "weight", "food", "german", "people"], quiet: { from: 1260, to: 450 } })
+      expect((yield* mine("GET", "/api/nudges")).body).toEqual({
+        here: false,
+        key,
+        on: ["reading", "weight", "food", "german", "people"],
+        quiet: { from: 1260, to: 450 }
+      })
       expect((yield* mine("POST", "/api/nudges/try")).body).toEqual({ said: "gone" })
-      for (const elsewhere of ["https://example.com/x", "http://fcm.googleapis.com/x", "https://fcm.googleapis.com.example.com/x", "https://fcm.googleapis.com@example.com/x"]) {
+      for (const elsewhere of [
+        "https://example.com/x",
+        "http://fcm.googleapis.com/x",
+        "https://fcm.googleapis.com.example.com/x",
+        "https://fcm.googleapis.com@example.com/x"
+      ]) {
         expect(yield* act({ _tag: "TurnOn", device: { ...device, endpoint: elsewhere } })).toBe(400)
       }
       // Nobody to tell yet, so the morning is not used up.
@@ -826,23 +1014,62 @@ it("encrypts notifications as in the example of the standard", async () => {
       expect((yield* mine("POST", "/api/nudges/try")).body).toEqual({ said: "sent" })
       const { url, init } = sent.at(-1)!
       expect(url).toBe(endpoint)
-      const [, claims, signature, k] = /^vapid t=([\w-]+\.[\w-]+)\.([\w-]+), k=([\w-]+)$/.exec((init.headers as Record<string, string>)["Authorization"]!)!
+      const [, claims, signature, k] = /^vapid t=([\w-]+\.[\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(
+        (init.headers as Record<string, string>)["Authorization"]!
+      )!
       expect(k).toBe(key)
-      const checker = yield* Effect.promise(() => crypto.subtle.importKey("raw", raw(key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]))
-      expect(yield* Effect.promise(() => crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, checker, raw(signature!), new TextEncoder().encode(claims)))).toBe(true)
-      expect(JSON.parse(Buffer.from(claims!.split(".")[1]!, "base64url").toString())).toMatchObject({ aud: "https://fcm.googleapis.com" })
+      const checker = yield* Effect.promise(() =>
+        crypto.subtle.importKey("raw", raw(key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"])
+      )
+      expect(
+        yield* Effect.promise(() =>
+          crypto.subtle.verify(
+            { name: "ECDSA", hash: "SHA-256" },
+            checker,
+            raw(signature!),
+            new TextEncoder().encode(claims)
+          )
+        )
+      ).toBe(true)
+      expect(JSON.parse(Buffer.from(claims!.split(".")[1]!, "base64url").toString())).toMatchObject({
+        aud: "https://fcm.googleapis.com"
+      })
 
       // Monday morning, with a book and a weight still to note.
-      yield* mine("POST", "/api/reading", { _tag: "Start", id: id(1), title: "Secret book", pages: 300, before: 0, day: "2027-01-01" })
-      yield* mine("POST", "/api/people", { _tag: "Add", id: id(2), name: "Tom Test", about: "", birthday: "01-05", born: null, every: 1, day: "2027-01-01", last: null })
+      yield* mine("POST", "/api/reading", {
+        _tag: "Start",
+        id: id(1),
+        title: "Secret book",
+        pages: 300,
+        before: 0,
+        day: "2027-01-01"
+      })
+      yield* mine("POST", "/api/people", {
+        _tag: "Add",
+        id: id(2),
+        name: "Tom Test",
+        about: "",
+        birthday: "01-05",
+        born: null,
+        every: 1,
+        day: "2027-01-01",
+        last: null
+      })
       yield* mine("POST", "/api/german", { _tag: "AddHomework", id: id(3), what: "Secret page", due: "2027-01-04" })
       expect(yield* at("2027-01-04T06:45")).toEqual([])
       expect(yield* at("2027-01-04T07:00")).toEqual([
-        { title: "Good morning", body: "Note last night's pages.\nWeigh yourself before breakfast.", page: "/", tag: "reminder" }
+        {
+          title: "Good morning",
+          body: "Note last night's pages.\nWeigh yourself before breakfast.",
+          page: "/",
+          tag: "reminder"
+        }
       ])
       expect(yield* at("2027-01-04T07:15")).toEqual([])
       const [afternoon] = yield* at("2027-01-04T13:00")
-      expect(afternoon.body).toBe("Water: 0.0 l so far. On pace is about 1.8 l.\nProtein: 0 g so far. On pace is about 100 g.\nIt is time to get in touch with someone.")
+      expect(afternoon.body).toBe(
+        "Water: 0.0 l so far. On pace is about 1.8 l.\nProtein: 0 g so far. On pace is about 100 g.\nIt is time to get in touch with someone."
+      )
       const [evening] = yield* at("2027-01-04T17:00")
       expect(evening.body).toMatch(/Homework is due\.[^]*No German yet today\./)
       expect(JSON.stringify([afternoon, evening])).not.toMatch(/Tom|Secret/)
@@ -876,5 +1103,6 @@ it("encrypts notifications as in the example of the standard", async () => {
       yield* act({ _tag: "TurnOn", device })
       yield* mine("POST", "/api/sign-out")
       expect(yield* at("2027-04-06T06:00")).toEqual([])
-    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(layer)))
+    }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(layer))
+  )
 }

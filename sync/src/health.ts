@@ -1,9 +1,10 @@
 // The days that your watch recorded, over the same table on the device and in the Worker.
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
+
 import type { HealthDay } from "./api.ts"
 
-export const keep = Effect.fnUntraced(function*(days: ReadonlyArray<HealthDay>) {
+export const keep = Effect.fnUntraced(function* (days: ReadonlyArray<HealthDay>) {
   const sql = yield* SqlClient.SqlClient
   yield* sql`
     INSERT OR REPLACE INTO health (day, steps, goal, walks, active, resting, stress, battery, charged)
@@ -13,7 +14,7 @@ export const keep = Effect.fnUntraced(function*(days: ReadonlyArray<HealthDay>) 
   `
 })
 
-export const read = Effect.gen(function*() {
+export const read = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   return yield* sql<HealthDay>`
     SELECT day, steps, goal, walks, active, resting, stress, battery, charged FROM health ORDER BY day DESC LIMIT 28
@@ -22,7 +23,9 @@ export const read = Effect.gen(function*() {
 
 /** Workouts with weights count as gym sessions. Kept like events from the calendar, which never count
     twice on one day and leave the programme alone. */
-export const lifted = Effect.fnUntraced(function*(workouts: ReadonlyArray<{ readonly id: number; readonly at: number }>) {
+export const lifted = Effect.fnUntraced(function* (
+  workouts: ReadonlyArray<{ readonly id: number; readonly at: number }>
+) {
   const sql = yield* SqlClient.SqlClient
   const [device] = yield* sql<{ name: string }>`SELECT name FROM device`
   for (const { id, at } of workouts) {

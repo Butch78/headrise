@@ -67,18 +67,34 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
     add("Birthday", `Wish ${day.people.birthdays.join(" and ")} a happy birthday.`, "People")
   }
   if (german !== null && german.due.length > 0) {
-    add("Homework", german.due.length === 1 ? german.due[0]! : `${german.due[0]!}, and ${german.due.length - 1} more`, "German")
+    add(
+      "Homework",
+      german.due.length === 1 ? german.due[0]! : `${german.due[0]!}, and ${german.due.length - 1} more`,
+      "German"
+    )
   }
   if (day.slept !== null && day.slept < SLEEP[0]) {
-    add("Sleep", `${hours(day.slept)} last night, ${hours(SLEEP[0] - day.slept)} short. Go to bed earlier tonight.`, null)
+    add(
+      "Sleep",
+      `${hours(day.slept)} last night, ${hours(SLEEP[0] - day.slept)} short. Go to bed earlier tonight.`,
+      null
+    )
   }
   if (water !== null && late("water", water, AIM.water)) {
-    add("Water", hour >= LATE
-      ? `${litres(water)} of ${litres(AIM.water)}. Do not make up for it right before bed.`
-      : `${litres(water)} so far. On pace is about ${litres(Math.round(AIM.water * pace("water", hour) / 100) * 100)}.`, null)
+    add(
+      "Water",
+      hour >= LATE
+        ? `${litres(water)} of ${litres(AIM.water)}. Do not make up for it right before bed.`
+        : `${litres(water)} so far. On pace is about ${litres(Math.round((AIM.water * pace("water", hour)) / 100) * 100)}.`,
+      null
+    )
   }
   if (protein !== null && late("protein", protein.value, protein.goal)) {
-    add("Protein", `${number(protein.value)} g so far. On pace is about ${number(protein.goal * pace("protein", hour))} g.`, "Food")
+    add(
+      "Protein",
+      `${number(protein.value)} g so far. On pace is about ${number(protein.goal * pace("protein", hour))} g.`,
+      "Food"
+    )
   }
   if (kcal !== null && kcal > AIM.kcal) {
     add("Calories", `${number(kcal)} kcal, which is ${number(kcal - AIM.kcal)} over your most for a day.`, "Food")
@@ -86,20 +102,32 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
   if (steps !== null && steps.synced && late("steps", steps.value, AIM.steps)) {
     const missing = AIM.steps - steps.value
     // About 100 steps a minute.
-    add("Steps", `${number(steps.value)} so far. ${number(missing)} more is about ${Math.ceil(missing / 1000) * 10} minutes of walking.`, "Health")
+    add(
+      "Steps",
+      `${number(steps.value)} so far. ${number(missing)} more is about ${Math.ceil(missing / 1000) * 10} minutes of walking.`,
+      "Health"
+    )
   }
   if (gym.week < gym.goal && gym.goal - gym.week >= gym.left) {
     const missing = gym.goal - gym.week
-    add("Gym", missing > gym.left
-      ? `${gym.week} of ${gym.goal} sessions, and the week is nearly over.`
-      : `${gym.week} of ${gym.goal} sessions. ${missing === 1 ? "Today is the last day for it." : "You need every day that is left this week."}`, "Gym")
+    add(
+      "Gym",
+      missing > gym.left
+        ? `${gym.week} of ${gym.goal} sessions, and the week is nearly over.`
+        : `${gym.week} of ${gym.goal} sessions. ${missing === 1 ? "Today is the last day for it." : "You need every day that is left this week."}`,
+      "Gym"
+    )
   }
   if (german !== null && !german.done && hour >= (german.hour ?? EVENING)) add("German", "Nothing yet today.", "German")
   if (day.read === false) add("Reading", "Note last night's pages.", "Reading")
   if (day.weighed === false && hour < MORNING) add("Weight", "Weigh yourself before breakfast.", "Food")
   if (day.people !== null && day.people.due.length > 0) {
     const [first, ...more] = day.people.due
-    add("Keep in touch", more.length === 0 ? `It is time to write to ${first}.` : `${first}, and ${more.length} more.`, "People")
+    add(
+      "Keep in touch",
+      more.length === 0 ? `It is time to write to ${first}.` : `${first}, and ${more.length} more.`,
+      "People"
+    )
   }
   return list
 }

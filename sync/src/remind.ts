@@ -1,7 +1,9 @@
+import { execFile } from "node:child_process"
+
 // One prompt a day on the desktop, to do German and its homework.
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
-import { execFile } from "node:child_process"
+
 import type { GermanNews } from "./api.ts"
 import { dayBefore } from "./garmin.ts"
 
@@ -18,9 +20,9 @@ export const reminder = (
   const soon = homework.filter(({ due }) => due <= tomorrow)
   const parts = [
     ...(done ? [] : ["Time for your German."]),
-    ...soon.slice(0, 3).map(({ what, due }) =>
-      `${what}: ${due < today ? "overdue" : due === today ? "due today" : "due tomorrow"}.`
-    ),
+    ...soon
+      .slice(0, 3)
+      .map(({ what, due }) => `${what}: ${due < today ? "overdue" : due === today ? "due today" : "due tomorrow"}.`),
     ...(soon.length > 3 ? [`And ${soon.length - 3} more.`] : [])
   ]
   return parts.length === 0 ? null : parts.join(" ")
@@ -29,15 +31,18 @@ export const reminder = (
 const notify = (text: string) =>
   Effect.callback<boolean>((done) => {
     // As separate words, so nothing in your homework can be a command.
-    execFile("notify-send", ["--app-name=Headrise", "--expire-time=60000", "--", "German", text], (error) => done(Effect.succeed(error === null)))
+    execFile("notify-send", ["--app-name=Headrise", "--expire-time=60000", "--", "German", text], (error) =>
+      done(Effect.succeed(error === null))
+    )
   })
 
-export const remind = Effect.fnUntraced(function*(now: Date, tell: (text: string) => Effect.Effect<boolean> = notify) {
+export const remind = Effect.fnUntraced(function* (now: Date, tell: (text: string) => Effect.Effect<boolean> = notify) {
   const sql = yield* SqlClient.SqlClient
   const today = dayBefore(now, 0)
   const settings = new Map(
-    (yield* sql<{ name: string; value: number }>`SELECT name, value FROM settings WHERE name LIKE 'german%'`)
-      .map(({ name, value }) => [name, value])
+    (yield* sql<{ name: string; value: number }>`SELECT name, value FROM settings WHERE name LIKE 'german%'`).map(
+      ({ name, value }) => [name, value]
+    )
   )
   const hour = settings.get("german_hour")
   const stamp = Number(today.replaceAll("-", ""))

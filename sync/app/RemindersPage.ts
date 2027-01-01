@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+
 import { Device, Nudge, type NudgeAction, type Nudges, NUDGES, Tried } from "../src/api.ts"
 import { LookAgain, ReadNudges, SetNudges, TryNudge } from "./client.ts"
 import { readStanding, Standing, Subscribe } from "./push.ts"
@@ -39,12 +40,18 @@ export const RemindersMessage = UiSchema.TaggedEnum({
 
 const failed = (error: { readonly _tag: string }) => RemindersMessage.Failed({ behind: error._tag === "Unauthorized" })
 const save = (action: NudgeAction, said: string | null) =>
-  SetNudges.make({ payload: action }).pipe(Command.match({ onSuccess: () => RemindersMessage.Saved({ said }), onFailure: failed }))
+  SetNudges.make({ payload: action }).pipe(
+    Command.match({ onSuccess: () => RemindersMessage.Saved({ said }), onFailure: failed })
+  )
 
 export const RemindersPage = Html.component({
   name: "RemindersPage",
   props: Schema.Struct({ initialStanding: Standing }),
-  model: Schema.Struct({ standing: Standing, said: Schema.NullOr(Schema.String), trouble: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({
+    standing: Standing,
+    said: Schema.NullOr(Schema.String),
+    trouble: Schema.NullOr(Schema.String)
+  }),
   message: RemindersMessage,
   queries: { nudges: { query: ReadNudges, args: () => ({}) } }
 }).make({
@@ -53,35 +60,49 @@ export const RemindersPage = Html.component({
     const quiet = $.evolve({ said: null, trouble: null })
     return RemindersMessage.match(message, {
       ClickedTurnOn: ({ key }) =>
-        quiet.run(Subscribe.make({ key }).pipe(Command.match({
-          onSuccess: (device) => RemindersMessage.Subscribed({ device }),
-          onFailure: () => RemindersMessage.Refused()
-        }))),
+        quiet.run(
+          Subscribe.make({ key }).pipe(
+            Command.match({
+              onSuccess: (device) => RemindersMessage.Subscribed({ device }),
+              onFailure: () => RemindersMessage.Refused()
+            })
+          )
+        ),
       Subscribed: ({ device }) =>
         device === null
           ? $.evolve({ standing: readStanding(), trouble: "Notifications were not allowed, so none will come." })
-          : $.evolve({ standing: { ...$.model.standing, permission: "granted" } }).run(save({ _tag: "TurnOn", device }, "Reminders are on. Send a test to see one.")),
+          : $.evolve({ standing: { ...$.model.standing, permission: "granted" } }).run(
+              save({ _tag: "TurnOn", device }, "Reminders are on. Send a test to see one.")
+            ),
       ClickedTurnOff: () => quiet.run(save({ _tag: "TurnOff" }, "Reminders are off on this device.")),
       ClickedTry: () =>
-        quiet.run(TryNudge.make().pipe(Command.match({
-          onSuccess: ({ said }) => RemindersMessage.Tried({ said }),
-          onFailure: failed
-        }))),
+        quiet.run(
+          TryNudge.make().pipe(
+            Command.match({
+              onSuccess: ({ said }) => RemindersMessage.Tried({ said }),
+              onFailure: failed
+            })
+          )
+        ),
       Tried: ({ said }) =>
         said === "sent"
           ? $.evolve({ said: "Sent. It should arrive within a few seconds." })
           : $.evolve({
-            trouble: said === "gone"
-              ? "This device no longer takes notifications. Turn reminders on again."
-              : "The notification service did not take it. Try again in a minute."
-          }),
+              trouble:
+                said === "gone"
+                  ? "This device no longer takes notifications. Turn reminders on again."
+                  : "The notification service did not take it. Try again in a minute."
+            }),
       Toggled: ({ nudge, on }) => quiet.run(save({ _tag: "Choose", nudge, on }, null)),
       ChangedQuiet: ({ edge, value, from, to }) => {
         const minute = minuteOf(value)
-        return minute === null ? $.model : quiet.run(save({ _tag: "KeepQuiet", quiet: { from, to, [edge]: minute } }, "Quiet hours saved."))
+        return minute === null
+          ? $.model
+          : quiet.run(save({ _tag: "KeepQuiet", quiet: { from, to, [edge]: minute } }, "Quiet hours saved."))
       },
       Saved: ({ said }) => $.evolve({ said }),
-      Refused: () => $.evolve({ trouble: "This browser could not set up notifications. Check your connection and try again." }),
+      Refused: () =>
+        $.evolve({ trouble: "This browser could not set up notifications. Check your connection and try again." }),
       Failed: ({ behind }) => {
         const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
@@ -98,17 +119,42 @@ export const RemindersPage = Html.component({
         ...(permission === "none"
           ? [h.p("This browser cannot show notifications. On an Android phone, use Chrome.")]
           : permission === "denied"
-          ? [h.p("Notifications are blocked. In Chrome, open the settings of this site, allow notifications, and load the page again.")]
-          : here && permission === "granted"
-          ? [
-            h.p("Reminders are on."),
-            h.button.class("main").attr("type", "button").disabled(busy).on("click", RemindersMessage.ClickedTry()).children("Send a test"),
-            h.button.attr("type", "button").disabled(busy).on("click", RemindersMessage.ClickedTurnOff()).children("Turn off on this device")
-          ]
-          : [
-            !installed && h.p("First add Headrise to your home screen: in Chrome's menu, choose ", h.strong("Add to home screen"), " and then ", h.strong("Install"), ". Open it from there and come back to this page."),
-            h.button.class("main").attr("type", "button").disabled(busy).on("click", RemindersMessage.ClickedTurnOn({ key })).children("Turn on reminders")
-          ])
+            ? [
+                h.p(
+                  "Notifications are blocked. In Chrome, open the settings of this site, allow notifications, and load the page again."
+                )
+              ]
+            : here && permission === "granted"
+              ? [
+                  h.p("Reminders are on."),
+                  h.button
+                    .class("main")
+                    .attr("type", "button")
+                    .disabled(busy)
+                    .on("click", RemindersMessage.ClickedTry())
+                    .children("Send a test"),
+                  h.button
+                    .attr("type", "button")
+                    .disabled(busy)
+                    .on("click", RemindersMessage.ClickedTurnOff())
+                    .children("Turn off on this device")
+                ]
+              : [
+                  !installed &&
+                    h.p(
+                      "First add Headrise to your home screen: in Chrome's menu, choose ",
+                      h.strong("Add to home screen"),
+                      " and then ",
+                      h.strong("Install"),
+                      ". Open it from there and come back to this page."
+                    ),
+                  h.button
+                    .class("main")
+                    .attr("type", "button")
+                    .disabled(busy)
+                    .on("click", RemindersMessage.ClickedTurnOn({ key }))
+                    .children("Turn on reminders")
+                ])
       )
 
     const choices = ({ on }: Nudges) =>
@@ -118,39 +164,55 @@ export const RemindersPage = Html.component({
           NUDGES.map((nudge) =>
             h.li.key(nudge).children(
               h.label.children(
-                h.input.attr("type", "checkbox").checked(on.includes(nudge)).disabled(busy)
+                h.input
+                  .attr("type", "checkbox")
+                  .checked(on.includes(nudge))
+                  .disabled(busy)
                   .on("change", RemindersMessage.Toggled({ nudge, on: !on.includes(nudge) })),
                 h.span(h.strong(ABOUT[nudge].name), h.br, ABOUT[nudge].when)
               )
             )
           )
         ),
-        h.p.class("soft").children(
-          "At most three a day, around 8:00, 14:00 and 18:00 Swiss time, and none when there is nothing to do. Names, homework, weights and money are never in them, because others may see your locked screen."
-        )
+        h.p
+          .class("soft")
+          .children(
+            "At most three a day, around 8:00, 14:00 and 18:00 Swiss time, and none when there is nothing to do. Names, homework, weights and money are never in them, because others may see your locked screen."
+          )
       )
 
     const hours = ({ quiet: { from, to } }: Nudges) => {
       const field = (edge: typeof Edge.Type, label: string, minute: number) =>
         h.label.class("field").children(
           h.span(label),
-          h.input.attrs({ type: "time", required: "" }).value(timeOf(minute)).disabled(busy)
+          h.input
+            .attrs({ type: "time", required: "" })
+            .value(timeOf(minute))
+            .disabled(busy)
             .on("change", ({ value }) => RemindersMessage.ChangedQuiet({ edge, value, from, to }))
         )
       return h.section(
         h.h2("Quiet hours"),
         h.div.class("choices").children(field("from", "From", from), field("to", "Until", to)),
-        h.p.class("soft").children("Nothing comes between these times. A reminder waits until they end, or is left out if that is more than three hours.")
+        h.p
+          .class("soft")
+          .children(
+            "Nothing comes between these times. A reminder waits until they end, or is left out if that is more than three hours."
+          )
       )
     }
 
     return h.main(
       h.header(h.h1("Reminders")),
-      h.div.class("news").attr("role", "status").children(model.said !== null && h.p(model.said)),
+      h.div
+        .class("news")
+        .attr("role", "status")
+        .children(model.said !== null && h.p(model.said)),
       model.trouble !== null && h.p.class("trouble").attr("role", "alert").children(model.trouble),
       AsyncResult.match(h.queries.nudges, {
         onInitial: () => h.p.class("soft").children("Loading…"),
-        onFailure: () => h.p.class("trouble").attr("role", "alert").children("There is no connection. Load the page again."),
+        onFailure: () =>
+          h.p.class("trouble").attr("role", "alert").children("There is no connection. Load the page again."),
         onSuccess: ({ value }) => h.div.class("page").children(here(value), choices(value), hours(value))
       })
     )

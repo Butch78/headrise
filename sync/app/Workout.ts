@@ -1,10 +1,11 @@
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+
 import { Plan } from "../src/nsuns.ts"
 import { Draft, SaveDraft } from "./draft.ts"
-import { credit, Pictures } from "./pictures.ts"
 import { Stepper } from "./parts.ts"
+import { credit, Pictures } from "./pictures.ts"
 
 export const WorkoutMessage = UiSchema.TaggedEnum({
   ToggledSet: { set: Schema.String },
@@ -33,13 +34,13 @@ export const Workout = Html.component({
 }).make({
   init: ($) => {
     const draft = $.props.initialDraft
-    return draft?.session === $.props.session ? { ticked: draft.ticked, reps: draft.reps } : { ticked: [], reps: $.props.plan.cut ? 5 : 1 }
+    return draft?.session === $.props.session
+      ? { ticked: draft.ticked, reps: draft.reps }
+      : { ticked: [], reps: $.props.plan.cut ? 5 : 1 }
   },
   update: ($, message) => {
     const keep = (model: { readonly ticked: ReadonlyArray<string>; readonly reps: number }) =>
-      $.set(model).run(
-        SaveDraft.make({ draft: { session: $.props.session, ...model } }).pipe(Command.asNoop)
-      )
+      $.set(model).run(SaveDraft.make({ draft: { session: $.props.session, ...model } }).pipe(Command.asNoop))
     return WorkoutMessage.match(message, {
       ToggledSet: ({ set }) =>
         keep({
@@ -63,7 +64,8 @@ export const Workout = Html.component({
               const id = `${e}-${n}`
               const done = model.ticked.includes(id)
               return h.li.key(id).children(
-                h.button.class("set", set.orMore && "more", done && "done")
+                h.button
+                  .class("set", set.orMore && "more", done && "done")
                   .attrs({
                     type: "button",
                     "aria-pressed": done ? "true" : "false",
@@ -85,7 +87,8 @@ export const Workout = Html.component({
               const id = `extra-${e}-${n}`
               const done = model.ticked.includes(id)
               return h.li.key(id).children(
-                h.button.class("set", done && "done")
+                h.button
+                  .class("set", done && "done")
                   .attrs({
                     type: "button",
                     "aria-pressed": done ? "true" : "false",
@@ -98,28 +101,38 @@ export const Workout = Html.component({
           )
         )
       ),
-      h.p.class("soft").children(
-        plan.cut
-          ? (plan.top === null
-            ? "Tap a set when it is done, and stop each with two or three good repeats left. "
-            : "Tap a set when it is done. + means as many as you can do well, but stop with two or three left. 6 or more raise the weight. ") +
-            (plan.workout === "squat" || plan.workout === "deadlift"
-              ? "Squats and deadlifts do not get heavier by themselves: change them under Weights and goal once a few weeks felt good. "
-              : "") +
-            "Where no weight is given, add some once every set reaches the higher number."
-          : "Tap a set when it is done. + means as many as you can do well."
-      ),
-      plan.top !== null && Stepper(h, {
-        label: `How many with ${plan.top} kg?`,
-        value: model.reps,
-        min: 0,
-        max: 20,
-        change: (reps) => WorkoutMessage.ChangedReps({ reps })
-      }),
+      h.p
+        .class("soft")
+        .children(
+          plan.cut
+            ? (plan.top === null
+                ? "Tap a set when it is done, and stop each with two or three good repeats left. "
+                : "Tap a set when it is done. + means as many as you can do well, but stop with two or three left. 6 or more raise the weight. ") +
+                (plan.workout === "squat" || plan.workout === "deadlift"
+                  ? "Squats and deadlifts do not get heavier by themselves: change them under Weights and goal once a few weeks felt good. "
+                  : "") +
+                "Where no weight is given, add some once every set reaches the higher number."
+            : "Tap a set when it is done. + means as many as you can do well."
+        ),
+      plan.top !== null &&
+        Stepper(h, {
+          label: `How many with ${plan.top} kg?`,
+          value: model.reps,
+          min: 0,
+          max: 20,
+          change: (reps) => WorkoutMessage.ChangedReps({ reps })
+        }),
       h.div.class("choices").children(
-        h.button.class("main").attr("type", "button").disabled(busy).on("click", WorkoutMessage.ClickedDone())
+        h.button
+          .class("main")
+          .attr("type", "button")
+          .disabled(busy)
+          .on("click", WorkoutMessage.ClickedDone())
           .children(busy ? "Saving…" : "I did this"),
-        h.button.attr("type", "button").disabled(busy).on("click", WorkoutMessage.ClickedOther())
+        h.button
+          .attr("type", "button")
+          .disabled(busy)
+          .on("click", WorkoutMessage.ClickedOther())
           .children("I did something else")
       ),
       credit(h)

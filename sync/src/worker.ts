@@ -3,6 +3,7 @@ import * as SQL from "@alchemy.run/cloudflare/D1/SQL"
 import * as RemovalPolicy from "alchemy/RemovalPolicy"
 import { Config, Effect, Layer, Path } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
+
 import { NudgeStore } from "./nudges.ts"
 import { post } from "./push.ts"
 import * as Server from "./server.ts"
@@ -50,7 +51,7 @@ export default Cloudflare.Worker(
       ].join("\n")
     }
   },
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     // Read while deploying, and stored with the Worker as a secret.
     const token = yield* Config.Redacted("HEADRISE_TOKEN")
     // You add this one to the Worker in Cloudflare yourself. A deployment leaves it alone as long as it is not set here.
@@ -61,7 +62,8 @@ export default Cloudflare.Worker(
       NudgeStore.look(token, scheduledTime, post).pipe(
         Effect.tapCause((cause) => Effect.logError("No reminders this time", cause)),
         Effect.provide(SQL.D1Layer(d1))
-      ))
+      )
+    )
     return {
       fetch: yield* HttpRouter.toHttpEffect(
         Server.layer(token, { key }).pipe(

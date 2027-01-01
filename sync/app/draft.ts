@@ -17,9 +17,11 @@ export class SaveDraft extends Command.Service<SaveDraft>()("app/SaveDraft", {
   success: Schema.Void
 }) {
   // Private windows may refuse. Then the ticks last as long as the page does.
-  static readonly layer = this.toLayer(Effect.succeed(({ draft }) =>
-    Effect.try(() => localStorage.setItem(KEY, JSON.stringify(draft))).pipe(Effect.ignore)
-  ))
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ draft }) =>
+      Effect.try(() => localStorage.setItem(KEY, JSON.stringify(draft))).pipe(Effect.ignore)
+    )
+  )
 }
 
 export const readDraft = (): Draft | null => {

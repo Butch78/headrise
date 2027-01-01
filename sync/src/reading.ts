@@ -1,11 +1,12 @@
 // Reading: the book you are in, and how many pages each night.
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
+
 import type { Book, Reading, ReadingAction, ReadingDay } from "./api.ts"
 
 const FINISHED = 24
 
-export const read = Effect.fnUntraced(function*(day: string) {
+export const read = Effect.fnUntraced(function* (day: string) {
   const sql = yield* SqlClient.SqlClient
   const [current] = yield* sql<Book>`
     SELECT id, title, pages, started, before + coalesce((SELECT sum(pages) FROM nights WHERE book = books.id), 0) AS read
@@ -23,7 +24,7 @@ export const read = Effect.fnUntraced(function*(day: string) {
   return reading
 })
 
-export const act = Effect.fnUntraced(function*(action: ReadingAction) {
+export const act = Effect.fnUntraced(function* (action: ReadingAction) {
   const sql = yield* SqlClient.SqlClient
   switch (action._tag) {
     case "Start":
@@ -61,7 +62,7 @@ export const act = Effect.fnUntraced(function*(action: ReadingAction) {
 })
 
 /** What devices need to know, for the points. Which books they were stays in the database. */
-export const days = Effect.gen(function*() {
+export const days = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   return yield* sql<ReadingDay>`
     SELECT day, sum(pages) AS pages, sum(finished) AS finished FROM (
@@ -72,13 +73,16 @@ export const days = Effect.gen(function*() {
 })
 
 /** On a device: takes that over. */
-export const keep = Effect.fnUntraced(function*(days: ReadonlyArray<ReadingDay>) {
-  const sql = yield* SqlClient.SqlClient
-  yield* sql`DELETE FROM reading`
-  yield* sql`
+export const keep = Effect.fnUntraced(
+  function* (days: ReadonlyArray<ReadingDay>) {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`DELETE FROM reading`
+    yield* sql`
     INSERT INTO reading (day, pages, finished)
     SELECT value ->> 'day', value ->> 'pages', value ->> 'finished' FROM json_each(${JSON.stringify(days)})
   `
-}, (effect) => Effect.flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect)))
+  },
+  (effect) => Effect.flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect))
+)
 
 export * as ReadingStore from "./reading.ts"

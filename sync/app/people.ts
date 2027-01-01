@@ -4,7 +4,8 @@ import { dayName } from "./day.ts"
 
 const noon = (day: string) => new Date(`${day}T12:00:00`)
 /** Rounded, since a day in spring is an hour short. */
-export const between = (from: string, to: string) => Math.round((noon(to).getTime() - noon(from).getTime()) / 86_400_000)
+export const between = (from: string, to: string) =>
+  Math.round((noon(to).getTime() - noon(from).getTime()) / 86_400_000)
 
 /** In how many days it is time again. Below zero if it is late, null without a reminder. */
 export const dueIn = ({ every, last, since }: Person, today: string): number | null =>
@@ -35,7 +36,8 @@ export const nextBirthday = (person: Person, today: string): Birthday | null => 
   const year = Number(today.slice(0, 4))
   for (const y of [year, year + 1]) {
     const day = dayName(new Date(y, month - 1, date))
-    if (day >= today) return { person, day, days: between(today, day), turns: person.born === null ? null : y - person.born }
+    if (day >= today)
+      return { person, day, days: between(today, day), turns: person.born === null ? null : y - person.born }
   }
   return null
 }
@@ -52,9 +54,13 @@ export const birthdays = (people: ReadonlyArray<Person>, today: string, within: 
 const some = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`
 /** A stretch of days as people say it. */
 export const span = (days: number): string =>
-  days < 14 ? some(days, "day") : days < 60 ? some(Math.round(days / 7), "week") : days < 700
-    ? some(Math.round(days / 30.4), "month")
-    : some(Math.round(days / 365), "year")
+  days < 14
+    ? some(days, "day")
+    : days < 60
+      ? some(Math.round(days / 7), "week")
+      : days < 700
+        ? some(Math.round(days / 30.4), "month")
+        : some(Math.round(days / 365), "year")
 
-export const ago = (days: number) => days <= 0 ? "today" : days === 1 ? "yesterday" : `${span(days)} ago`
-export const ahead = (days: number) => days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${span(days)}`
+export const ago = (days: number) => (days <= 0 ? "today" : days === 1 ? "yesterday" : `${span(days)} ago`)
+export const ahead = (days: number) => (days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${span(days)}`)

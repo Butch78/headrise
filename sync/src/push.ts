@@ -1,6 +1,7 @@
 // Sends a notification to a browser, by the web push standard: signed so that its push service knows who sends
 // (RFC 8292), and encrypted so that only the browser can read it (RFC 8291). Only what every Worker has built in.
 import { Effect, Redacted } from "effect"
+
 import type { Device } from "./api.ts"
 
 export type Post = (url: string, init: RequestInit) => Promise<Response>
@@ -23,7 +24,8 @@ const KEEP = 2 * 3600
 
 const P256 = { name: "ECDSA", namedCurve: "P-256" } as const
 const bytes = (text: string) => new TextEncoder().encode(text)
-const letters = (data: ArrayBuffer | Uint8Array) => new Uint8Array(data).toBase64({ alphabet: "base64url", omitPadding: true })
+const letters = (data: ArrayBuffer | Uint8Array) =>
+  new Uint8Array(data).toBase64({ alphabet: "base64url", omitPadding: true })
 const unletters = (text: string) => Uint8Array.fromBase64(text, { alphabet: "base64url" })
 const join = (...parts: ReadonlyArray<Uint8Array>) => {
   const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
@@ -35,12 +37,19 @@ const join = (...parts: ReadonlyArray<Uint8Array>) => {
   return all
 }
 
-const derive = async (secret: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, info: Uint8Array<ArrayBuffer>, length: number) =>
-  new Uint8Array(await crypto.subtle.deriveBits(
-    { name: "HKDF", hash: "SHA-256", salt, info },
-    await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]),
-    length * 8
-  ))
+const derive = async (
+  secret: Uint8Array<ArrayBuffer>,
+  salt: Uint8Array<ArrayBuffer>,
+  info: Uint8Array<ArrayBuffer>,
+  length: number
+) =>
+  new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: "HKDF", hash: "SHA-256", salt, info },
+      await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]),
+      length * 8
+    )
+  )
 
 // A private key in PKCS #8 is these bytes and then the number itself.
 const BEFORE = Uint8Array.fromHex("3041020100301306072a8648ce3d020106082a8648ce3d030107042730250201010420")
@@ -48,9 +57,14 @@ const BEFORE = Uint8Array.fromHex("3041020100301306072a8648ce3d020106082a8648ce3
 /** The key that signs. It comes from the Worker's secret token, so there is no second secret to keep, and it is
     written nowhere. A new token makes a new key, and then each browser has to turn notifications on again. */
 export const signer = async (token: Redacted.Redacted) => {
-  const number = await derive(bytes(Redacted.value(token)), new Uint8Array(), bytes("Headrise: signs notifications, 1"), 32)
+  const number = await derive(
+    bytes(Redacted.value(token)),
+    new Uint8Array(),
+    bytes("Headrise: signs notifications, 1"),
+    32
+  )
   const whole = await crypto.subtle.importKey("pkcs8", join(BEFORE, number), P256, true, ["sign"])
-  const { x, y } = await crypto.subtle.exportKey("jwk", whole) as JsonWebKey
+  const { x, y } = (await crypto.subtle.exportKey("jwk", whole)) as JsonWebKey
   return { sign: whole, key: letters(join(Uint8Array.of(4), unletters(x!), unletters(y!))) }
 }
 
@@ -69,25 +83,41 @@ export const encrypt = async (
   pair?: CryptoKeyPair
 ) => {
   const ECDH = { name: "ECDH", namedCurve: "P-256" } as const
-  const mine = pair ?? await crypto.subtle.generateKey(ECDH, true, ["deriveBits"]) as CryptoKeyPair
+  const mine = pair ?? ((await crypto.subtle.generateKey(ECDH, true, ["deriveBits"])) as CryptoKeyPair)
   const theirs = unletters(p256dh)
-  const sender = new Uint8Array(await crypto.subtle.exportKey("raw", mine.publicKey) as ArrayBuffer)
-  const shared = new Uint8Array(await crypto.subtle.deriveBits(
-    { name: "ECDH", public: await crypto.subtle.importKey("raw", theirs, ECDH, false, []) },
-    mine.privateKey,
-    256
-  ))
+  const sender = new Uint8Array((await crypto.subtle.exportKey("raw", mine.publicKey)) as ArrayBuffer)
+  const shared = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: "ECDH", public: await crypto.subtle.importKey("raw", theirs, ECDH, false, []) },
+      mine.privateKey,
+      256
+    )
+  )
   const secret = await derive(shared, unletters(auth), join(bytes("WebPush: info\0"), theirs, sender), 32)
-  const key = await crypto.subtle.importKey("raw", await derive(secret, salt, bytes("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["encrypt"])
+  const key = await crypto.subtle.importKey(
+    "raw",
+    await derive(secret, salt, bytes("Content-Encoding: aes128gcm\0"), 16),
+    "AES-GCM",
+    false,
+    ["encrypt"]
+  )
   const iv = await derive(secret, salt, bytes("Content-Encoding: nonce\0"), 12)
   // A 2 ends the last, and here the only, record.
-  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, join(bytes(text), Uint8Array.of(2))))
+  const sealed = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, join(bytes(text), Uint8Array.of(2)))
+  )
   // The salt, the size of a record (4096), and who sends.
   return join(salt, Uint8Array.of(0, 0, 16, 0, sender.length), sender, sealed)
 }
 
 /** "gone" is for good: the browser took back its permission or was removed. */
-export const send = Effect.fnUntraced(function*(token: Redacted.Redacted, device: Device, message: Message, now: number, post: Post) {
+export const send = Effect.fnUntraced(function* (
+  token: Redacted.Redacted,
+  device: Device,
+  message: Message,
+  now: number,
+  post: Post
+) {
   const once = Effect.tryPromise(async () => {
     const body = await encrypt(device, JSON.stringify(message))
     const { status } = await post(device.endpoint, {

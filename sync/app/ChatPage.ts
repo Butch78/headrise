@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+
 import { type Asked, type Chat, CHAT_LIMIT, type ChatAction, Question } from "../src/api.ts"
 import { Ask, LookAgain, NewId, ReadChat, TidyChat } from "./client.ts"
 import { dayName } from "./parts.ts"
@@ -60,19 +61,30 @@ export const ChatPage = Html.component({
       Typed: ({ value }) => $.evolve({ typed: value }),
       Submitted: () => {
         const words = $.model.typed.trim()
-        return words === "" || $.model.waiting !== null ? $.model : $.evolve({ typed: "", waiting: words, trouble: null }).run(prepare(words))
+        return words === "" || $.model.waiting !== null
+          ? $.model
+          : $.evolve({ typed: "", waiting: words, trouble: null }).run(prepare(words))
       },
-      ClickedIdea: ({ words }) => $.model.waiting !== null ? $.model : $.evolve({ waiting: words, trouble: null }).run(prepare(words)),
+      ClickedIdea: ({ words }) =>
+        $.model.waiting !== null ? $.model : $.evolve({ waiting: words, trouble: null }).run(prepare(words)),
       Prepared: ({ question }) =>
-        $.run(Ask.make({ payload: question }).pipe(Command.match({
-          onSuccess: ({ said }) => ChatMessage.Answered({ said }),
-          onFailure: failed
-        }))),
+        $.run(
+          Ask.make({ payload: question }).pipe(
+            Command.match({
+              onSuccess: ({ said }) => ChatMessage.Answered({ said }),
+              onFailure: failed
+            })
+          )
+        ),
       Answered: ({ said }) =>
         said === "answered"
           ? $.evolve({ waiting: null })
-          // Your words go back to where you typed them.
-          : $.evolve({ waiting: null, typed: $.model.waiting ?? "", trouble: SAID[said as keyof typeof SAID] ?? SAID.trouble }),
+          : // Your words go back to where you typed them.
+            $.evolve({
+              waiting: null,
+              typed: $.model.waiting ?? "",
+              trouble: SAID[said as keyof typeof SAID] ?? SAID.trouble
+            }),
       ClickedForget: ({ id }) => $.evolve({ trouble: null }).run(tidy({ _tag: "Forget", id })),
       ClickedClear: () => $.evolve({ trouble: null }).run(tidy({ _tag: "Clear" })),
       Tidied: () => $.model,
@@ -88,32 +100,61 @@ export const ChatPage = Html.component({
   view: (h, model) => {
     const busy = model.waiting !== null || h.isRunning(TidyChat)
     const said = (who: "you" | "claude", words: string, key: string) =>
-      h.li.key(key).class(who).children(h.strong.class("who").children(who === "you" ? "You" : "Claude"), h.p.class("words").children(words))
+      h.li
+        .key(key)
+        .class(who)
+        .children(h.strong.class("who").children(who === "you" ? "You" : "Claude"), h.p.class("words").children(words))
 
     const form = () =>
       h.form.on("submit", ChatMessage.Submitted()).children(
         h.label.class("field").children(
           h.span("Your question"),
-          h.textarea.attrs({ maxlength: "2000", rows: "3" }).value(model.typed).on("input", ({ value }) => ChatMessage.Typed({ value }))
+          h.textarea
+            .attrs({ maxlength: "2000", rows: "3" })
+            .value(model.typed)
+            .on("input", ({ value }) => ChatMessage.Typed({ value }))
         ),
-        h.button.class("main").attr("type", "submit").disabled(busy || model.typed.trim() === "").children(busy ? "Thinking…" : "Ask")
+        h.button
+          .class("main")
+          .attr("type", "submit")
+          .disabled(busy || model.typed.trim() === "")
+          .children(busy ? "Thinking…" : "Ask")
       )
 
     const talk = ({ messages }: Chat) =>
       messages.length === 0 && model.waiting === null
         ? h.section(
-          h.h2("Ask about your days"),
-          h.div.class("ideas").children(
-            IDEAS.map((words) => h.button.key(words).attr("type", "button").on("click", ChatMessage.ClickedIdea({ words })).children(words))
+            h.h2("Ask about your days"),
+            h.div
+              .class("ideas")
+              .children(
+                IDEAS.map((words) =>
+                  h.button
+                    .key(words)
+                    .attr("type", "button")
+                    .on("click", ChatMessage.ClickedIdea({ words }))
+                    .children(words)
+                )
+              )
           )
-        )
-        : h.ul.class("chat").attrs({ role: "log", "aria-label": "Conversation" }).children(
-          ...messages.filter(({ who, words }, n) =>
-            // While it is thinking, the page may already know your question from the database.
-            !(model.waiting !== null && n === messages.length - 1 && who === "you" && words === model.waiting)
-          ).map(({ id, who, words }) => said(who, words, id)),
-          ...(model.waiting === null ? [] : [said("you", model.waiting, "waiting"), h.li.key("thinking").class("claude soft").children("Thinking…")])
-        )
+        : h.ul
+            .class("chat")
+            .attrs({ role: "log", "aria-label": "Conversation" })
+            .children(
+              ...messages
+                .filter(
+                  ({ who, words }, n) =>
+                    // While it is thinking, the page may already know your question from the database.
+                    !(model.waiting !== null && n === messages.length - 1 && who === "you" && words === model.waiting)
+                )
+                .map(({ id, who, words }) => said(who, words, id)),
+              ...(model.waiting === null
+                ? []
+                : [
+                    said("you", model.waiting, "waiting"),
+                    h.li.key("thinking").class("claude soft").children("Thinking…")
+                  ])
+            )
 
     const memory = ({ remembered }: Chat) =>
       h.details(
@@ -121,14 +162,17 @@ export const ChatPage = Html.component({
         remembered.length === 0
           ? h.p.class("soft").children("Nothing yet. Tell it something about you, such as a food you avoid.")
           : h.ul.class("sessions noted").children(
-            remembered.map(({ id, fact }) =>
-              h.li.key(id).children(
-                h.span.class("words").children(fact),
-                h.button.attrs({ type: "button", "aria-label": `Forget: ${fact}` }).disabled(busy).on("click", ChatMessage.ClickedForget({ id }))
-                  .children("×")
+              remembered.map(({ id, fact }) =>
+                h.li.key(id).children(
+                  h.span.class("words").children(fact),
+                  h.button
+                    .attrs({ type: "button", "aria-label": `Forget: ${fact}` })
+                    .disabled(busy)
+                    .on("click", ChatMessage.ClickedForget({ id }))
+                    .children("×")
+                )
               )
             )
-          )
       )
 
     return h.main(
@@ -136,22 +180,37 @@ export const ChatPage = Html.component({
       model.trouble !== null && h.p.class("trouble").attr("role", "alert").children(model.trouble),
       AsyncResult.match(h.queries.chat, {
         onInitial: () => h.p.class("soft").children("Loading…"),
-        onFailure: () => h.p.class("trouble").attr("role", "alert").children("There is no connection. Load the page again."),
+        onFailure: () =>
+          h.p.class("trouble").attr("role", "alert").children("There is no connection. Load the page again."),
         onSuccess: ({ value }) =>
-          h.div.class("page").children(
-            ...(value.on
-              ? [talk(value), form()]
-              : [h.section(
-                h.h2("The chat is not switched on"),
-                h.p("Add a Claude API key to the Worker in Cloudflare, as a secret named ", h.code("HEADRISE_CLAUDE_KEY"), ".")
-              )]),
-            memory(value),
-            value.messages.length > 0 &&
-              h.button.attr("type", "button").disabled(busy).on("click", ChatMessage.ClickedClear()).children("Delete this conversation"),
-            h.p.class("soft").children(
-              `$${value.spent.toFixed(2)} of $${CHAT_LIMIT} used this month. Your questions, and what it looks up to answer them, go to Anthropic. It can only read, and it cannot see money. It looks at People when you ask about someone.`
+          h.div
+            .class("page")
+            .children(
+              ...(value.on
+                ? [talk(value), form()]
+                : [
+                    h.section(
+                      h.h2("The chat is not switched on"),
+                      h.p(
+                        "Add a Claude API key to the Worker in Cloudflare, as a secret named ",
+                        h.code("HEADRISE_CLAUDE_KEY"),
+                        "."
+                      )
+                    )
+                  ]),
+              memory(value),
+              value.messages.length > 0 &&
+                h.button
+                  .attr("type", "button")
+                  .disabled(busy)
+                  .on("click", ChatMessage.ClickedClear())
+                  .children("Delete this conversation"),
+              h.p
+                .class("soft")
+                .children(
+                  `$${value.spent.toFixed(2)} of $${CHAT_LIMIT} used this month. Your questions, and what it looks up to answer them, go to Anthropic. It can only read, and it cannot see money. It looks at People when you ask about someone.`
+                )
             )
-          )
       })
     )
   }

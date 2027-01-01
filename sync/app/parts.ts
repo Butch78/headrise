@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { Meter } from "effect/ui/kit"
+
 import type { Session } from "../src/api.ts"
 import type { WorkoutId } from "../src/nsuns.ts"
 import { dayName } from "./day.ts"
@@ -16,7 +17,7 @@ export const WORKOUT_NAMES: Record<WorkoutId, string> = {
 
 /** Days with a session, this week from Monday. Two on one day are one. */
 export const daysThisWeek = (sessions: ReadonlyArray<Session>, now: Date): number => {
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7)
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
   const days = sessions
     .filter(({ at }) => at >= monday.getTime() && at <= now.getTime())
     .map(({ at }) => new Date(at).toDateString())
@@ -31,38 +32,52 @@ export const withoutEchoes = (sessions: ReadonlyArray<Session>): ReadonlyArray<S
 }
 
 /** A number with a button on either side, large enough for a thumb. */
-export const Stepper = <M>(h: Html.H<M>, options: {
-  readonly label: string
-  readonly value: number
-  readonly min: number
-  readonly max: number
-  readonly change: (value: number) => M
-}) => {
+export const Stepper = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly label: string
+    readonly value: number
+    readonly min: number
+    readonly max: number
+    readonly change: (value: number) => M
+  }
+) => {
   const step = (by: number, sign: string, name: string) => {
     const next = options.value + by
-    return h.button.attrs({ type: "button", "aria-label": `${name}: ${options.label}` })
+    return h.button
+      .attrs({ type: "button", "aria-label": `${name}: ${options.label}` })
       .disabled(next < options.min || next > options.max)
       .on("click", options.change(next))
       .children(sign)
   }
-  return h.div.class("stepper").children(
-    h.span(options.label),
-    h.div(step(-1, "−", "Less"), h.output(String(options.value)), step(1, "+", "More"))
-  )
+  return h.div
+    .class("stepper")
+    .children(
+      h.span(options.label),
+      h.div(step(-1, "−", "Less"), h.output(String(options.value)), step(1, "+", "More"))
+    )
 }
 
 /** A wheel that fills up to a target. The pale part is what is still planned. */
-export const Wheel = <M>(h: Html.H<M>, options: {
-  readonly label: string
-  readonly value: number
-  readonly planned: number
-  readonly target: number
-  readonly unit: string
-}) => {
+export const Wheel = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly label: string
+    readonly value: number
+    readonly planned: number
+    readonly target: number
+    readonly unit: string
+  }
+) => {
   const { label, value, planned, target, unit } = options
   const arc = (kind: string, share: number) =>
-    share > 0 && h.circle.class(kind).attrs({
-      cx: "60", cy: "60", r: "50", pathLength: "100", "stroke-dasharray": `${Math.min(share * 100, 100).toFixed(1)} 100`,
+    share > 0 &&
+    h.circle.class(kind).attrs({
+      cx: "60",
+      cy: "60",
+      r: "50",
+      pathLength: "100",
+      "stroke-dasharray": `${Math.min(share * 100, 100).toFixed(1)} 100`,
       transform: "rotate(-90 60 60)"
     })
   return Meter(h, {
@@ -73,7 +88,10 @@ export const Wheel = <M>(h: Html.H<M>, options: {
           h.circle.class("rim").attrs({ cx: "60", cy: "60", r: "50" }),
           arc("planned", (value + planned) / target),
           arc(value >= target ? "eaten full" : "eaten", meter.percentage / 100),
-          h.svgText.class("now").attrs({ x: "60", y: "62", "text-anchor": "middle" }).children(String(Math.round(value))),
+          h.svgText
+            .class("now")
+            .attrs({ x: "60", y: "62", "text-anchor": "middle" })
+            .children(String(Math.round(value))),
           h.svgText.class("of").attrs({ x: "60", y: "79", "text-anchor": "middle" }).children(`of ${target} ${unit}`)
         ),
         meter.label(h.span).children(label)
@@ -82,14 +100,22 @@ export const Wheel = <M>(h: Html.H<M>, options: {
 }
 
 /** A weight that is typed. */
-export const Weight = <M>(h: Html.H<M>, options: {
-  readonly label: string
-  readonly value: string
-  readonly change: (value: string) => M
-}) =>
+export const Weight = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly label: string
+    readonly value: string
+    readonly change: (value: string) => M
+  }
+) =>
   h.label.class("weight").children(
     h.span(options.label),
-    h.input.attrs({ inputmode: "decimal", autocomplete: "off", "aria-invalid": kg(options.value) === null ? "true" : undefined })
+    h.input
+      .attrs({
+        inputmode: "decimal",
+        autocomplete: "off",
+        "aria-invalid": kg(options.value) === null ? "true" : undefined
+      })
       .value(options.value)
       .on("input", ({ value }) => options.change(value)),
     h.span("kg")

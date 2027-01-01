@@ -8,6 +8,7 @@ import {
   HttpApiMiddleware,
   HttpApiSecurity
 } from "effect/http-api"
+
 import { LiftId, Maxes, Plan, WorkoutId } from "./nsuns.ts"
 
 /** One look through the camera. The measurements stay on the device: they only fit its camera. */
@@ -62,21 +63,25 @@ const Short = Schema.String.check(Schema.isMaxLength(500))
 
 /** Everything about the gym. Small enough to send whole, so nothing has to keep track of what went. */
 export const GymRecords = Schema.Struct({
-  gym: Schema.Array(Schema.Struct({
-    id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/)),
-    device: Schema.String.check(Schema.isMaxLength(100)),
-    at: At,
-    source: Schema.Literals(["plan", "own", "calendar"]),
-    workout: Schema.NullOr(WorkoutId),
-    reps: Schema.NullOr(Schema.Int),
-    event: Schema.NullOr(Short)
-  })),
+  gym: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/)),
+      device: Schema.String.check(Schema.isMaxLength(100)),
+      at: At,
+      source: Schema.Literals(["plan", "own", "calendar"]),
+      workout: Schema.NullOr(WorkoutId),
+      reps: Schema.NullOr(Schema.Int),
+      event: Schema.NullOr(Short)
+    })
+  ),
   lifts: Schema.Array(Schema.Struct({ at: At, lift: LiftId, max: Schema.Finite })),
-  settings: Schema.Array(Schema.Struct({
-    name: Schema.Literals(["gym_days", "gym_goal"]),
-    value: Schema.Int,
-    at: At
-  })),
+  settings: Schema.Array(
+    Schema.Struct({
+      name: Schema.Literals(["gym_days", "gym_goal"]),
+      value: Schema.Int,
+      at: At
+    })
+  ),
   /** When the sessions were that you took back. */
   undone: Schema.Array(At)
 })
@@ -106,8 +111,12 @@ export type ReadingDay = typeof ReadingDay.Type
 const gym = HttpApiEndpoint.post("gym", "/gym", {
   payload: GymRecords,
   // Optional, because devices and the Worker are not brought up to date at the same moment.
-  success: Schema.Struct({ ...GymRecords.fields, food: Schema.optionalKey(Schema.Array(FoodDay)), learning: Schema.optionalKey(GermanNews),
-    reading: Schema.optionalKey(Schema.Array(ReadingDay)) })
+  success: Schema.Struct({
+    ...GymRecords.fields,
+    food: Schema.optionalKey(Schema.Array(FoodDay)),
+    learning: Schema.optionalKey(GermanNews),
+    reading: Schema.optionalKey(Schema.Array(ReadingDay))
+  })
 })
 
 const Count = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 200_000 })))
@@ -143,9 +152,9 @@ export const MINUTES = 10
 const invite = HttpApiEndpoint.post("invite", "/codes", { success: Code })
 const signOutAll = HttpApiEndpoint.post("signOutAll", "/sign-out-all", { success: Schema.Void })
 
-export class HistoryGroup
-  extends HttpApiGroup.make("history").add(send, days, gym, watch, invite, signOutAll).middleware(Authorized)
-{}
+export class HistoryGroup extends HttpApiGroup.make("history")
+  .add(send, days, gym, watch, invite, signOutAll)
+  .middleware(Authorized) {}
 
 /** The browser sends it by itself, and scripts on the page cannot read it. */
 export const cookie = HttpApiSecurity.apiKey({ key: "__Host-headrise", in: "cookie" })
@@ -277,7 +286,10 @@ export const Sleep = Schema.Struct({
 export type Sleep = typeof Sleep.Type
 const readSleep = HttpApiEndpoint.get("readSleep", "/api/sleep", { query: { day: DayName }, success: Sleep })
 const noteSleep = HttpApiEndpoint.post("noteSleep", "/api/sleep", {
-  payload: Schema.Struct({ day: DayName, minutes: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 960 }))) }),
+  payload: Schema.Struct({
+    day: DayName,
+    minutes: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 960 })))
+  }),
   success: Schema.Void
 })
 
@@ -344,14 +356,21 @@ export const ReadingAction = Schema.TaggedUnion({
   },
   Change: { book: Id, title: Text, pages: Pages },
   /** The pages of one night. None takes it back. */
-  Note: { day: DayName, book: Id, pages: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: BOOK_LIMITS.night })) },
+  Note: {
+    day: DayName,
+    book: Id,
+    pages: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: BOOK_LIMITS.night }))
+  },
   End: { book: Id, day: DayName, finished: Schema.Boolean },
   Reopen: { book: Id }
 })
 export type ReadingAction = typeof ReadingAction.Type
 
 const readReading = HttpApiEndpoint.get("readReading", "/api/reading", { query: { day: DayName }, success: Reading })
-const noteReading = HttpApiEndpoint.post("noteReading", "/api/reading", { payload: ReadingAction, success: Schema.Void })
+const noteReading = HttpApiEndpoint.post("noteReading", "/api/reading", {
+  payload: ReadingAction,
+  success: Schema.Void
+})
 
 /** A person's id, also in the address of their page. */
 export const PersonId = Id
@@ -390,7 +409,10 @@ export type PeopleAction = typeof PeopleAction.Type
 
 const readPeople = HttpApiEndpoint.get("readPeople", "/api/people", { success: Schema.Array(Person) })
 /** Null if you removed them. */
-const readPerson = HttpApiEndpoint.get("readPerson", "/api/person", { query: { id: Id }, success: Schema.NullOr(PersonNotes) })
+const readPerson = HttpApiEndpoint.get("readPerson", "/api/person", {
+  query: { id: Id },
+  success: Schema.NullOr(PersonNotes)
+})
 const notePeople = HttpApiEndpoint.post("notePeople", "/api/people", { payload: PeopleAction, success: Schema.Void })
 
 /** Dollars that the assistant may cost in a month. Past it, the chat stops until the next one. */
@@ -400,7 +422,9 @@ export const Chat = Schema.Struct({
   /** Whether the Worker has a key for the model. */
   on: Schema.Boolean,
   /** The oldest first. */
-  messages: Schema.Array(Schema.Struct({ id: Schema.String, who: Schema.Literals(["you", "claude"]), words: Schema.String })),
+  messages: Schema.Array(
+    Schema.Struct({ id: Schema.String, who: Schema.Literals(["you", "claude"]), words: Schema.String })
+  ),
   /** What it noted about you. */
   remembered: Schema.Array(Schema.Struct({ id: Schema.String, fact: Schema.String })),
   /** Dollars this month, with what is set aside for an answer that is still coming. */
@@ -453,7 +477,8 @@ export const Nudges = Schema.Struct({
 export type Nudges = typeof Nudges.Type
 
 /** The push services of Chrome, Firefox, Safari and Edge. The Worker sends to no other address. */
-const SERVICES = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//
+const SERVICES =
+  /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//
 export const Device = Schema.Struct({
   endpoint: Schema.String.check(Schema.isMaxLength(1000), Schema.isPattern(SERVICES)),
   // 65 and 16 bytes, in the letters that addresses can have.
@@ -479,7 +504,36 @@ const readNudges = HttpApiEndpoint.get("readNudges", "/api/nudges", { success: N
 const setNudges = HttpApiEndpoint.post("setNudges", "/api/nudges", { payload: NudgeAction, success: Schema.Void })
 const tryNudge = HttpApiEndpoint.post("tryNudge", "/api/nudges/try", { success: Tried })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, readMorning, markMorning, drink, readSleep, noteSleep, readPeople, readPerson, notePeople, readChat, ask, tidyChat, readNudges, setNudges, tryNudge, addDevice, signOut).middleware(SignedIn) {}
+export class AppGroup extends HttpApiGroup.make("app")
+  .add(
+    read,
+    act,
+    readFood,
+    eat,
+    readHealth,
+    readGerman,
+    learn,
+    readReading,
+    noteReading,
+    readWater,
+    readMorning,
+    markMorning,
+    drink,
+    readSleep,
+    noteSleep,
+    readPeople,
+    readPerson,
+    notePeople,
+    readChat,
+    ask,
+    tidyChat,
+    readNudges,
+    setNudges,
+    tryNudge,
+    addDevice,
+    signOut
+  )
+  .middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

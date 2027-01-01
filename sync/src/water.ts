@@ -1,9 +1,10 @@
 // What you drank: noted in the app, or on your watch.
 import { Clock, Effect } from "effect"
 import { SqlClient } from "effect/sql"
+
 import type { HealthDay, Water, WaterAction } from "./api.ts"
 
-export const read = Effect.fnUntraced(function*(day: string) {
+export const read = Effect.fnUntraced(function* (day: string) {
   const sql = yield* SqlClient.SqlClient
   const [watch] = yield* sql<{ ml: number }>`SELECT ml FROM watch_water WHERE day = ${day}`
   const water: Water = {
@@ -13,7 +14,7 @@ export const read = Effect.fnUntraced(function*(day: string) {
   return water
 })
 
-export const act = Effect.fnUntraced(function*(action: WaterAction) {
+export const act = Effect.fnUntraced(function* (action: WaterAction) {
   const sql = yield* SqlClient.SqlClient
   switch (action._tag) {
     case "Drink": {
@@ -28,9 +29,9 @@ export const act = Effect.fnUntraced(function*(action: WaterAction) {
 })
 
 /** Takes over what the watch knows. A day that it says nothing about stays as it was. */
-export const keep = Effect.fnUntraced(function*(days: ReadonlyArray<HealthDay>) {
+export const keep = Effect.fnUntraced(function* (days: ReadonlyArray<HealthDay>) {
   const sql = yield* SqlClient.SqlClient
-  const known = days.flatMap(({ day, water }) => typeof water === "number" ? [{ day, ml: water }] : [])
+  const known = days.flatMap(({ day, water }) => (typeof water === "number" ? [{ day, ml: water }] : []))
   yield* sql`
     INSERT OR REPLACE INTO watch_water (day, ml) SELECT value ->> 'day', value ->> 'ml' FROM json_each(${JSON.stringify(known)})
   `

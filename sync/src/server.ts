@@ -2,6 +2,7 @@
 import { Effect, Layer, Redacted, Schema } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
+
 import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
 import { type Assistant, ChatStore } from "./chat.ts"
 import { digest, Door } from "./door.ts"
@@ -9,17 +10,17 @@ import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
 import { GymStore } from "./gym.ts"
 import { HealthStore } from "./health.ts"
+import { MorningStore } from "./morning.ts"
 import { NudgeStore } from "./nudges.ts"
 import { PeopleStore } from "./people.ts"
 import { type Post, post } from "./push.ts"
 import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
 import { SleepStore } from "./sleep.ts"
-import { MorningStore } from "./morning.ts"
 import { WaterStore } from "./water.ts"
 
 /** Compares digests in full, so the time taken says nothing about the token. */
-const same = Effect.fnUntraced(function*(a: string, b: string) {
+const same = Effect.fnUntraced(function* (a: string, b: string) {
   const [x, y] = yield* Effect.all([digest(a), digest(b)])
   return [...x].reduce((diff, letter, i) => diff | (letter.charCodeAt(0) ^ y.charCodeAt(i)), 0) === 0
 })
@@ -27,7 +28,7 @@ const same = Effect.fnUntraced(function*(a: string, b: string) {
 const authorized = (token: Redacted.Redacted) =>
   Layer.succeed(Authorized, {
     token: (respond, { credential }) =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         if (!(yield* same(Redacted.value(credential), Redacted.value(token)))) {
           return yield* Effect.fail(new HttpApiError.Unauthorized({}))
         }
@@ -40,11 +41,11 @@ const giveCookie = (key: Redacted.Redacted) =>
 
 const signedIn = Layer.effect(
   SignedIn,
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     return {
       cookie: (respond, { credential }) =>
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const { known, renew } = yield* Door.check(credential).pipe(
             Effect.provideService(SqlClient.SqlClient, sql),
             Effect.orDie
@@ -60,7 +61,7 @@ const signedIn = Layer.effect(
 const history = HttpApiBuilder.group(
   HeadriseApi,
   "history",
-  Effect.fnUntraced(function*(handlers) {
+  Effect.fnUntraced(function* (handlers) {
     const sql = yield* SqlClient.SqlClient
     const decodeDays = Schema.decodeUnknownEffect(Schema.Array(Day))
 
@@ -71,7 +72,8 @@ const history = HttpApiBuilder.group(
           INSERT OR IGNORE INTO checks (id, device, at, state, why)
           SELECT value ->> 'id', value ->> 'device', value ->> 'at', value ->> 'state', value ->> 'why'
           FROM json_each(${JSON.stringify(payload.checks)})
-        `.pipe(Effect.as({ received: payload.checks.length }), Effect.orDie))
+        `.pipe(Effect.as({ received: payload.checks.length }), Effect.orDie)
+      )
       .handle("days", ({ query }) =>
         sql`
           SELECT date(at / 1000 + ${query.offset * 60}, 'unixepoch') AS day, device,
@@ -79,7 +81,8 @@ const history = HttpApiBuilder.group(
           FROM checks
           WHERE at >= ${query.since} AND state IN ('good', 'checking', 'slipped')
           GROUP BY 1, 2 ORDER BY 1, 2
-        `.pipe(Effect.flatMap(decodeDays), Effect.orDie))
+        `.pipe(Effect.flatMap(decodeDays), Effect.orDie)
+      )
       .handle("gym", ({ payload }) =>
         Records.merge(payload).pipe(
           Effect.andThen(Records.move(payload)),
@@ -87,12 +90,19 @@ const history = HttpApiBuilder.group(
           Effect.map(([records, food, learning, reading]) => ({ ...records, food, learning, reading })),
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.orDie
-        ))
+        )
+      )
       .handle("watch", ({ payload }) =>
-        HealthStore.keep(payload.days).pipe(Effect.andThen(WaterStore.keep(payload.days)), Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+        HealthStore.keep(payload.days).pipe(
+          Effect.andThen(WaterStore.keep(payload.days)),
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.orDie
+        )
+      )
       .handle("invite", () => code(sql))
       .handle("signOutAll", () =>
-        Door.everyoneLeaves.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+        Door.everyoneLeaves.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+      )
   })
 )
 
@@ -106,91 +116,120 @@ const code = (sql: SqlClient.SqlClient) =>
 const door = HttpApiBuilder.group(
   HeadriseApi,
   "door",
-  Effect.fnUntraced(function*(handlers) {
+  Effect.fnUntraced(function* (handlers) {
     const sql = yield* SqlClient.SqlClient
     return handlers.handle("signIn", ({ payload }) =>
-      Effect.gen(function*() {
-        const key = yield* Door.enter(payload.code).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.orDie
-        )
+      Effect.gen(function* () {
+        const key = yield* Door.enter(payload.code).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
         if (key === null) return yield* Effect.fail(new HttpApiError.Forbidden({}))
         yield* giveCookie(key)
-      }))
+      })
+    )
   })
 )
 
-const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) => HttpApiBuilder.group(
-  HeadriseApi,
-  "app",
-  Effect.fnUntraced(function*(handlers) {
-    const sql = yield* SqlClient.SqlClient
-    return handlers
-      .handle("read", () => GymStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("act", ({ payload }) =>
-        GymStore.act(payload).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.catchTag("SqlError", Effect.die)
-        ))
-      .handle("readFood", ({ query }) =>
-        FoodStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("eat", ({ payload }) =>
-        FoodStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readHealth", () => HealthStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readGerman", ({ query }) =>
-        GermanStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("learn", ({ payload }) =>
-        GermanStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readReading", ({ query }) =>
-        ReadingStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("noteReading", ({ payload }) =>
-        ReadingStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readSleep", ({ query }) =>
-        SleepStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("noteSleep", ({ payload }) =>
-        SleepStore.note(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readMorning", ({ query }) =>
-        MorningStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("markMorning", ({ payload }) =>
-        MorningStore.mark(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readWater", ({ query }) =>
-        WaterStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("drink", ({ payload }) =>
-        WaterStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readPeople", () => PeopleStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readPerson", ({ query }) =>
-        PeopleStore.readOne(query.id).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("notePeople", ({ payload }) =>
-        PeopleStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readChat", () => ChatStore.read(assistant).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("ask", ({ payload }) =>
-        ChatStore.ask(assistant, payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("tidyChat", ({ payload }) =>
-        ChatStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
-      .handle("readNudges", () =>
-        Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.read(key, token)).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.orDie
-        ))
-      .handle("setNudges", ({ payload }) =>
-        Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.act(key, payload)).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.orDie
-        ))
-      .handle("tryNudge", () =>
-        Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.attempt(key, token, send)).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.orDie
-        ))
-      .handle("addDevice", () => code(sql))
-      .handle("signOut", () =>
-        Effect.gen(function*() {
-          const key = yield* HttpApiBuilder.securityDecode(cookie)
-          yield* Door.leave(key).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
-          yield* HttpApiBuilder.securitySetCookie(cookie, "", { path: "/", sameSite: "strict", maxAge: 0 })
-        }))
-  })
-)
+const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
+  HttpApiBuilder.group(
+    HeadriseApi,
+    "app",
+    Effect.fnUntraced(function* (handlers) {
+      const sql = yield* SqlClient.SqlClient
+      return handlers
+        .handle("read", () => GymStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+        .handle("act", ({ payload }) =>
+          GymStore.act(payload).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.catchTag("SqlError", Effect.die)
+          )
+        )
+        .handle("readFood", ({ query }) =>
+          FoodStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("eat", ({ payload }) =>
+          FoodStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readHealth", () =>
+          HealthStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readGerman", ({ query }) =>
+          GermanStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("learn", ({ payload }) =>
+          GermanStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readReading", ({ query }) =>
+          ReadingStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("noteReading", ({ payload }) =>
+          ReadingStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readSleep", ({ query }) =>
+          SleepStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("noteSleep", ({ payload }) =>
+          SleepStore.note(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readMorning", ({ query }) =>
+          MorningStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("markMorning", ({ payload }) =>
+          MorningStore.mark(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readWater", ({ query }) =>
+          WaterStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("drink", ({ payload }) =>
+          WaterStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readPeople", () =>
+          PeopleStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readPerson", ({ query }) =>
+          PeopleStore.readOne(query.id).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("notePeople", ({ payload }) =>
+          PeopleStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readChat", () =>
+          ChatStore.read(assistant).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("ask", ({ payload }) =>
+          ChatStore.ask(assistant, payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("tidyChat", ({ payload }) =>
+          ChatStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readNudges", () =>
+          Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.read(key, token)).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.orDie
+          )
+        )
+        .handle("setNudges", ({ payload }) =>
+          Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.act(key, payload)).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.orDie
+          )
+        )
+        .handle("tryNudge", () =>
+          Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.attempt(key, token, send)).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.orDie
+          )
+        )
+        .handle("addDevice", () => code(sql))
+        .handle("signOut", () =>
+          Effect.gen(function* () {
+            const key = yield* HttpApiBuilder.securityDecode(cookie)
+            yield* Door.leave(key).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+            yield* HttpApiBuilder.securitySetCookie(cookie, "", { path: "/", sameSite: "strict", maxAge: 0 })
+          })
+        )
+    })
+  )
 
 export const layer = (token: Redacted.Redacted, assistant: Assistant = { key: null }, send: Post = post) =>
-  HttpApiBuilder.layer(HeadriseApi).pipe(Layer.provide([history, door, app(token, assistant, send)]), Layer.provide([authorized(token), signedIn]))
+  HttpApiBuilder.layer(HeadriseApi).pipe(
+    Layer.provide([history, door, app(token, assistant, send)]),
+    Layer.provide([authorized(token), signedIn])
+  )

@@ -11,25 +11,26 @@ const HEAD =
 
 /** Head, neck and shoulder from the side. `slump` runs from 0, upright, to 100. */
 export const bust = <M>(h: Html.H<M>, slump: number) => {
-  const between = (from: number, to: number) => from + (to - from) * slump / 100
+  const between = (from: number, to: number) => from + ((to - from) * slump) / 100
   const ear = { x: between(PLUMB, 158), y: between(150, 186) }
   const tilt = between(0, -9)
   // A point given relative to the ear, after the head has moved and tilted.
   const onHead = (x: number, y: number) => {
-    const angle = tilt * Math.PI / 180
-    return [
-      ear.x + x * Math.cos(angle) - y * Math.sin(angle),
-      ear.y + x * Math.sin(angle) + y * Math.cos(angle)
-    ].map((n) => n.toFixed(1)).join(" ")
+    const angle = (tilt * Math.PI) / 180
+    return [ear.x + x * Math.cos(angle) - y * Math.sin(angle), ear.y + x * Math.sin(angle) + y * Math.cos(angle)]
+      .map((n) => n.toFixed(1))
+      .join(" ")
   }
   return {
     ear,
     paths: [
-      h.path.class("skin").attr(
-        "d",
-        `M128 470 C132 402 158 366 196 344 C216 330 ${onHead(-34, 104)} ${onHead(-40, 78)} ` +
-          `L${onHead(56, 40)} C${onHead(48, 100)} 300 270 322 304 C362 332 380 396 380 470 Z`
-      ),
+      h.path
+        .class("skin")
+        .attr(
+          "d",
+          `M128 470 C132 402 158 366 196 344 C216 330 ${onHead(-34, 104)} ${onHead(-40, 78)} ` +
+            `L${onHead(56, 40)} C${onHead(48, 100)} 300 270 322 304 C362 332 380 396 380 470 Z`
+        ),
       h.path.class("skin").attrs({
         d: HEAD,
         transform: `translate(${ear.x.toFixed(1)} ${ear.y.toFixed(1)}) rotate(${tilt.toFixed(1)})`
@@ -40,11 +41,13 @@ export const bust = <M>(h: Html.H<M>, slump: number) => {
 
 /** A head from the front or back, centred on x = 150. */
 export const face = <M>(h: Html.H<M>) =>
-  h.path.class("skin").attr(
-    "d",
-    "M109 74 C109 44 126 28 150 28 C174 28 191 44 191 74 C199 74 200 84 198 92 C196 100 192 102 188 102 " +
-      "C183 124 168 140 150 140 C132 140 117 124 112 102 C108 102 104 100 102 92 C100 84 101 74 109 74 Z"
-  )
+  h.path
+    .class("skin")
+    .attr(
+      "d",
+      "M109 74 C109 44 126 28 150 28 C174 28 191 44 191 74 C199 74 200 84 198 92 C196 100 192 102 188 102 " +
+        "C183 124 168 140 150 140 C132 140 117 124 112 102 C108 102 104 100 102 92 C100 84 101 74 109 74 Z"
+    )
 
 const NECK = { left: "M130 118 V150", right: "V118" }
 
@@ -56,18 +59,22 @@ export const TILT = {
 
 /** Neck and shoulders to go with `face`. */
 export const shoulders = <M>(h: Html.H<M>, neck = NECK) =>
-  h.path.class("skin").attr(
-    "d",
-    `${neck.left} C130 166 112 170 84 178 C52 187 40 206 36 300 H264 C260 206 248 187 216 178 C188 170 170 166 170 150 ${neck.right} Z`
-  )
+  h.path
+    .class("skin")
+    .attr(
+      "d",
+      `${neck.left} C130 166 112 170 84 178 C52 187 40 206 36 300 H264 C260 206 248 187 216 178 C188 170 170 166 170 150 ${neck.right} Z`
+    )
 
 /** Neck, shoulders and chest without the arms, for figures that draw their own. */
 export const torso = <M>(h: Html.H<M>) =>
-  h.path.class("skin").attr(
-    "d",
-    "M130 118 V150 C130 166 112 170 84 178 C70 182 62 186 58 194 C56 222 72 246 77 276 C80 300 82 320 82 340 " +
-      "H218 C218 320 220 300 223 276 C228 246 244 222 242 194 C238 186 230 182 216 178 C188 170 170 166 170 150 V118 Z"
-  )
+  h.path
+    .class("skin")
+    .attr(
+      "d",
+      "M130 118 V150 C130 166 112 170 84 178 C70 182 62 186 58 194 C56 222 72 246 77 276 C80 300 82 320 82 340 " +
+        "H218 C218 320 220 300 223 276 C228 246 244 222 242 194 C238 186 230 182 216 178 C188 170 170 166 170 150 V118 Z"
+    )
 
 type Joint = readonly [x: number, y: number, radius: number]
 
@@ -95,7 +102,7 @@ const limb = <M>(h: Html.H<M>, joints: ReadonlyArray<Joint>) => {
       const [x1, y1] = line[Math.max(i - 1, 0)]!
       const [x2, y2] = line[Math.min(i + 1, line.length - 1)]!
       const length = Math.hypot(x2 - x1, y2 - y1)
-      return `${(x - sign * r * (y2 - y1) / length).toFixed(1)} ${(y + sign * r * (x2 - x1) / length).toFixed(1)}`
+      return `${(x - (sign * r * (y2 - y1)) / length).toFixed(1)} ${(y + (sign * r * (x2 - x1)) / length).toFixed(1)}`
     })
   const ends = [joints[0]!, joints[joints.length - 1]!]
   return [
@@ -111,7 +118,12 @@ export const pair = <M>(h: Html.H<M>, ...limbs: ReadonlyArray<ReadonlyArray<Join
     .flatMap((joints) => limb(h, joints))
 
 /** A line showing a movement, with its arrowhead at the end pointing along `dx, dy`. */
-export const arrow = <M>(h: Html.H<M>, d: string, [x, y]: readonly [number, number], [dx, dy]: readonly [number, number]) => {
+export const arrow = <M>(
+  h: Html.H<M>,
+  d: string,
+  [x, y]: readonly [number, number],
+  [dx, dy]: readonly [number, number]
+) => {
   const leg = (turn: number) => {
     const angle = Math.atan2(dy, dx) + turn
     return `${(x - 15 * Math.cos(angle)).toFixed(1)} ${(y - 15 * Math.sin(angle)).toFixed(1)}`

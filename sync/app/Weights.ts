@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+
 import { LIFT_NAMES, LiftId, LIFTS, Maxes } from "../src/nsuns.ts"
 import { kg, Stepper, Weight } from "./parts.ts"
 
@@ -50,24 +51,37 @@ export const Weights = Html.component({
   },
   view: (h, model) => {
     const wrong = LIFTS.some((lift) => kg(model.typed[lift]) === null)
-    return h.form.class("weights").attr("novalidate", "").on("submit", WeightsMessage.Submitted()).children(
-      LIFTS.map((lift) =>
-        h.div.key(lift).children(Weight(h, {
-          label: LIFT_NAMES[lift],
-          value: model.typed[lift],
-          change: (typed) => WeightsMessage.ChangedWeight({ lift, typed })
-        }))
-      ),
-      h.props.beginning && Stepper(h, {
-        label: "Different sessions",
-        value: model.days,
-        min: 4,
-        max: 5,
-        change: (days) => WeightsMessage.ChangedDays({ days })
-      }),
-      h.p.class("trouble").attr("role", "status").children(wrong ? "A weight has to be between 20 and 500 kg." : null),
-      h.button.class("main").attr("type", "submit").disabled(wrong || h.props.busy)
-        .children(h.props.beginning ? "Start nSuns" : "Save weights")
-    )
+    return h.form
+      .class("weights")
+      .attr("novalidate", "")
+      .on("submit", WeightsMessage.Submitted())
+      .children(
+        LIFTS.map((lift) =>
+          h.div.key(lift).children(
+            Weight(h, {
+              label: LIFT_NAMES[lift],
+              value: model.typed[lift],
+              change: (typed) => WeightsMessage.ChangedWeight({ lift, typed })
+            })
+          )
+        ),
+        h.props.beginning &&
+          Stepper(h, {
+            label: "Different sessions",
+            value: model.days,
+            min: 4,
+            max: 5,
+            change: (days) => WeightsMessage.ChangedDays({ days })
+          }),
+        h.p
+          .class("trouble")
+          .attr("role", "status")
+          .children(wrong ? "A weight has to be between 20 and 500 kg." : null),
+        h.button
+          .class("main")
+          .attr("type", "submit")
+          .disabled(wrong || h.props.busy)
+          .children(h.props.beginning ? "Start nSuns" : "Save weights")
+      )
   }
 })

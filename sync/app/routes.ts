@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Route } from "effect/ui"
+
 import { DayName, PersonId } from "../src/api.ts"
 
 /** A day that is over, to note something you forgot. Without it a page is about today. */

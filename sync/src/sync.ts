@@ -1,6 +1,7 @@
 import { type Config, Effect, Redacted } from "effect"
 import { HttpClient } from "effect/http"
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api"
+
 import { Authorized, HeadriseApi } from "./api.ts"
 import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
@@ -19,7 +20,7 @@ export const authorize = (token: Effect.Effect<Redacted.Redacted, Config.ConfigE
   HttpApiMiddleware.layerClientSecurity(Authorized, "token", Effect.orDie(token))
 
 /** Sends everything not sent yet, a batch at a time. Returns how many checks went. */
-export const push = Effect.fn("Sync.push")(function*(baseUrl: string) {
+export const push = Effect.fn("Sync.push")(function* (baseUrl: string) {
   const history = yield* History.Service
   const api = yield* client(baseUrl)
   let sent = 0
@@ -33,7 +34,7 @@ export const push = Effect.fn("Sync.push")(function*(baseUrl: string) {
 })
 
 /** Puts the gym records of this device and everybody else's together. */
-export const shareGym = Effect.fn("Sync.shareGym")(function*(baseUrl: string) {
+export const shareGym = Effect.fn("Sync.shareGym")(function* (baseUrl: string) {
   const api = yield* client(baseUrl)
   const everybody = yield* api.history.gym({ payload: yield* Records.all })
   yield* Records.merge(everybody)

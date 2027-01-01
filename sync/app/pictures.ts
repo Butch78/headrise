@@ -40,18 +40,23 @@ export const picturesOf = (name: string): ReadonlyArray<string> => {
 
 export const Pictures = <M>(h: Html.H<M>, name: string) => {
   const files = picturesOf(name)
-  return files.length > 0 && h.div.class("pictures").children(
-    // The name is right next to it, so there is nothing to add for who cannot see them.
-    files.map((src) => h.img.key(src).attrs({ src, alt: "", loading: "lazy", width: "512", height: "512" }))
+  return (
+    files.length > 0 &&
+    h.div.class("pictures").children(
+      // The name is right next to it, so there is nothing to add for who cannot see them.
+      files.map((src) => h.img.key(src).attrs({ src, alt: "", loading: "lazy", width: "512", height: "512" }))
+    )
   )
 }
 
 /** The licence asks for it wherever the pictures are. */
 export const credit = <M>(h: Html.H<M>) =>
-  h.p.class("soft").children(
-    "Pictures: ",
-    h.a.attr("href", "https://github.com/bryllim/workout-guide").children("Workout Guide"),
-    " by Bryl Lim, after Everkinetic, ",
-    h.a.attr("href", "https://creativecommons.org/licenses/by-sa/4.0/").children("CC BY-SA 4.0"),
-    ", recoloured."
-  )
+  h.p
+    .class("soft")
+    .children(
+      "Pictures: ",
+      h.a.attr("href", "https://github.com/bryllim/workout-guide").children("Workout Guide"),
+      " by Bryl Lim, after Everkinetic, ",
+      h.a.attr("href", "https://creativecommons.org/licenses/by-sa/4.0/").children("CC BY-SA 4.0"),
+      ", recoloured."
+    )

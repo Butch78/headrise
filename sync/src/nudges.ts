@@ -1,6 +1,7 @@
 // Reminders on your phone: at most three a day, and none when there is nothing to do.
 import { Clock, Effect, Redacted } from "effect"
 import { SqlClient } from "effect/sql"
+
 import { dayName } from "../app/day.ts"
 import { TARGET } from "../app/meals.ts"
 import { birthdays, dueNow } from "../app/people.ts"
@@ -31,10 +32,22 @@ const AGAIN = 7
 /** The clock where you are, wherever the Worker runs. */
 export const clock = (now: number) => {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(now).map(({ type, value }) => [type, value])
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    })
+      .formatToParts(now)
+      .map(({ type, value }) => [type, value])
   )
-  return { day: `${parts["year"]}-${parts["month"]}-${parts["day"]}`, minute: Number(parts["hour"]) * 60 + Number(parts["minute"]) }
+  return {
+    day: `${parts["year"]}-${parts["month"]}-${parts["day"]}`,
+    minute: Number(parts["hour"]) * 60 + Number(parts["minute"])
+  }
 }
 
 export const isQuiet = ({ from, to }: Quiet, minute: number) =>
@@ -46,7 +59,10 @@ export const timeFor = (quiet: Quiet, minute: number) =>
 
 /** For each thing that can be behind: its switch, its words and its page. Others may see your locked screen, so there
     are no names, homework, titles, weights or money in them. */
-const WORDS: Record<string, { readonly nudge: Nudge; readonly page: string; readonly says: (behind: Behind) => string }> = {
+const WORDS: Record<
+  string,
+  { readonly nudge: Nudge; readonly page: string; readonly says: (behind: Behind) => string }
+> = {
   Reading: { nudge: "reading", page: "/reading", says: () => "Note last night's pages." },
   Weight: { nudge: "weight", page: "/food", says: () => "Weigh yourself before breakfast." },
   Water: { nudge: "food", page: "/", says: ({ says }) => `Water: ${says}` },
@@ -58,7 +74,7 @@ const WORDS: Record<string, { readonly nudge: Nudge; readonly page: string; read
 }
 
 /** Null if there is nothing to say. */
-export const message = (time: typeof TIMES[number], day: Day, on: ReadonlyArray<Nudge>): Message | null => {
+export const message = (time: (typeof TIMES)[number], day: Day, on: ReadonlyArray<Nudge>): Message | null => {
   const said = behind(day).flatMap((one) => {
     const words = WORDS[one.what]
     return words !== undefined && on.includes(words.nudge) && (time.about as ReadonlyArray<Nudge>).includes(words.nudge)
@@ -67,10 +83,15 @@ export const message = (time: typeof TIMES[number], day: Day, on: ReadonlyArray<
   })
   if (said.length === 0) return null
   const pages = new Set(said.map(({ page }) => page))
-  return { title: time.title, body: said.map(({ text }) => text).join("\n"), page: pages.size === 1 ? said[0]!.page : "/", tag: "reminder" }
+  return {
+    title: time.title,
+    body: said.map(({ text }) => text).join("\n"),
+    page: pages.size === 1 ? said[0]!.page : "/",
+    tag: "reminder"
+  }
 }
 
-const settings = Effect.gen(function*() {
+const settings = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql<{ name: string; value: number }>`SELECT name, value FROM settings WHERE name LIKE 'nudge_%'`
   const set = new Map(rows.map(({ name, value }) => [name, value]))
@@ -80,14 +101,14 @@ const settings = Effect.gen(function*() {
   }
 })
 
-const keep = Effect.fnUntraced(function*(name: string, value: number) {
+const keep = Effect.fnUntraced(function* (name: string, value: number) {
   const sql = yield* SqlClient.SqlClient
   yield* sql`INSERT OR REPLACE INTO settings (name, value) VALUES (${`nudge_${name}`}, ${value})`
 })
 
 const visitorOf = (cookie: Redacted.Redacted) => digest(Redacted.value(cookie))
 
-export const read = Effect.fnUntraced(function*(cookie: Redacted.Redacted, token: Redacted.Redacted) {
+export const read = Effect.fnUntraced(function* (cookie: Redacted.Redacted, token: Redacted.Redacted) {
   const sql = yield* SqlClient.SqlClient
   const nudges: Nudges = {
     here: (yield* sql`SELECT endpoint FROM push_devices WHERE visitor = ${yield* visitorOf(cookie)}`).length > 0,
@@ -97,7 +118,7 @@ export const read = Effect.fnUntraced(function*(cookie: Redacted.Redacted, token
   return nudges
 })
 
-export const act = Effect.fnUntraced(function*(cookie: Redacted.Redacted, action: NudgeAction) {
+export const act = Effect.fnUntraced(function* (cookie: Redacted.Redacted, action: NudgeAction) {
   const sql = yield* SqlClient.SqlClient
   const visitor = yield* visitorOf(cookie)
   switch (action._tag) {
@@ -122,7 +143,13 @@ export const act = Effect.fnUntraced(function*(cookie: Redacted.Redacted, action
   }
 })
 
-const tell = Effect.fnUntraced(function*(token: Redacted.Redacted, device: Device, message: Message, now: number, post: Post) {
+const tell = Effect.fnUntraced(function* (
+  token: Redacted.Redacted,
+  device: Device,
+  message: Message,
+  now: number,
+  post: Post
+) {
   const sql = yield* SqlClient.SqlClient
   const said = yield* send(token, device, message, now, post)
   if (said === "gone") yield* sql`DELETE FROM push_devices WHERE endpoint = ${device.endpoint}`
@@ -130,17 +157,23 @@ const tell = Effect.fnUntraced(function*(token: Redacted.Redacted, device: Devic
 })
 
 /** Sends one now to the browser that asks, also in the quiet hours. */
-export const attempt = Effect.fnUntraced(function*(cookie: Redacted.Redacted, token: Redacted.Redacted, post: Post) {
+export const attempt = Effect.fnUntraced(function* (cookie: Redacted.Redacted, token: Redacted.Redacted, post: Post) {
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis
-  const [device] = yield* sql<Device>`SELECT endpoint, p256dh, auth FROM push_devices WHERE visitor = ${yield* visitorOf(cookie)}`
+  const [device] =
+    yield* sql<Device>`SELECT endpoint, p256dh, auth FROM push_devices WHERE visitor = ${yield* visitorOf(cookie)}`
   if (device === undefined) return { said: "gone" as const }
-  const message = { title: "Headrise can reach you", body: "This is what a reminder looks like.", page: "/reminders", tag: "test" }
+  const message = {
+    title: "Headrise can reach you",
+    body: "This is what a reminder looks like.",
+    page: "/reminders",
+    tag: "test"
+  }
   return { said: yield* tell(token, device, message, now, post) }
 })
 
 /** The day as the Today page sees it, without what no reminder is about. */
-const today = Effect.fnUntraced(function*(name: string, minute: number) {
+const today = Effect.fnUntraced(function* (name: string, minute: number) {
   const sql = yield* SqlClient.SqlClient
   const before = dayName(new Date(`${name}T12:00:00`), 1)
   const food = yield* FoodStore.read(name)
@@ -153,17 +186,26 @@ const today = Effect.fnUntraced(function*(name: string, minute: number) {
     hour: minute / 60,
     protein: { value: food.eaten.reduce((sum, { protein }) => sum + protein, 0), goal: food.goal ?? TARGET.protein },
     kcal: null,
-    water: Math.max(water.drinks.reduce((sum, { ml }) => sum + ml, 0), water.watch ?? 0),
+    water: Math.max(
+      water.drinks.reduce((sum, { ml }) => sum + ml, 0),
+      water.watch ?? 0
+    ),
     steps: null,
     // It can only be made up for at night, so no reminder is about it.
     slept: null,
     // The hour that you chose is for the desktop.
-    german: { done: german.done, hour: null, due: german.homework.filter(({ done, due }) => !done && due <= name).map(({ what }) => what) },
+    german: {
+      done: german.done,
+      hour: null,
+      due: german.homework.filter(({ done, due }) => !done && due <= name).map(({ what }) => what)
+    },
     read: night.current === null && night.noted.length === 0 ? null : night.noted.length > 0,
     gym: { week: 0, goal: 0, left: 7 },
     weighed: food.weights[0]?.day === name,
     people: {
-      birthdays: birthdays(people, name, 0).filter(({ person }) => person.last !== name).map(({ person }) => person.name),
+      birthdays: birthdays(people, name, 0)
+        .filter(({ person }) => person.last !== name)
+        .map(({ person }) => person.name),
       due: lately.length > 0 ? [] : dueNow(people, name).map(({ name }) => name)
     }
   }
@@ -171,13 +213,13 @@ const today = Effect.fnUntraced(function*(name: string, minute: number) {
 })
 
 /** Whether this is the first time, so that two runs at once cannot both say it. */
-const first = Effect.fnUntraced(function*(day: string, what: string) {
+const first = Effect.fnUntraced(function* (day: string, what: string) {
   const sql = yield* SqlClient.SqlClient
   return (yield* sql`INSERT OR IGNORE INTO nudged (day, what) VALUES (${day}, ${what}) RETURNING what`).length > 0
 })
 
 /** Runs every quarter of an hour. Each time of day is looked at once, so being behind an hour later says nothing. */
-export const look = Effect.fnUntraced(function*(token: Redacted.Redacted, now: number, post: Post) {
+export const look = Effect.fnUntraced(function* (token: Redacted.Redacted, now: number, post: Post) {
   const sql = yield* SqlClient.SqlClient
   const { day, minute } = clock(now)
   const { on, quiet } = yield* settings
@@ -191,7 +233,8 @@ export const look = Effect.fnUntraced(function*(token: Redacted.Redacted, now: n
   const facts = yield* today(day, minute)
   const said = message(time, facts, on)
   if (said === null) return
-  if (facts.people!.due.length > 0 && on.includes("people") && (time.about as ReadonlyArray<Nudge>).includes("people")) yield* first(day, "people")
+  if (facts.people!.due.length > 0 && on.includes("people") && (time.about as ReadonlyArray<Nudge>).includes("people"))
+    yield* first(day, "people")
   yield* Effect.forEach(devices, (device) => tell(token, device, said, now, post), { concurrency: 4, discard: true })
 })
 

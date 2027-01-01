@@ -1,18 +1,19 @@
 // What you ate, your protein goal and your weight.
 import { Clock, Effect } from "effect"
 import { SqlClient } from "effect/sql"
+
 import type { Food, FoodAction, FoodDay, Portion } from "./api.ts"
 
 const USUAL = 12
 const WEIGHTS = 8
 
-const goalNow = Effect.gen(function*() {
+const goalNow = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const [row] = yield* sql<{ value: number }>`SELECT value FROM settings WHERE name = 'protein_goal'`
   return row?.value ?? null
 })
 
-export const read = Effect.fnUntraced(function*(day: string) {
+export const read = Effect.fnUntraced(function* (day: string) {
   const sql = yield* SqlClient.SqlClient
   const [then] = yield* sql<{ goal: number }>`SELECT goal FROM food_days WHERE day = ${day}`
   const food: Food = {
@@ -30,7 +31,7 @@ export const read = Effect.fnUntraced(function*(day: string) {
   return food
 })
 
-export const act = Effect.fnUntraced(function*(action: FoodAction) {
+export const act = Effect.fnUntraced(function* (action: FoodAction) {
   const sql = yield* SqlClient.SqlClient
   switch (action._tag) {
     case "Eat": {
@@ -58,7 +59,7 @@ export const act = Effect.fnUntraced(function*(action: FoodAction) {
 })
 
 /** Every day with something noted. */
-export const days = Effect.gen(function*() {
+export const days = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   return yield* sql<FoodDay>`
     SELECT day, sum(protein) AS protein, goal FROM foods LEFT JOIN food_days USING (day) GROUP BY day ORDER BY day
@@ -66,7 +67,7 @@ export const days = Effect.gen(function*() {
 })
 
 /** On a device: takes over how the days went, for the points. */
-export const keep = Effect.fnUntraced(function*(days: ReadonlyArray<FoodDay>) {
+export const keep = Effect.fnUntraced(function* (days: ReadonlyArray<FoodDay>) {
   const sql = yield* SqlClient.SqlClient
   const all = JSON.stringify(days)
   yield* sql`

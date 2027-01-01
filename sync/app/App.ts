@@ -2,8 +2,9 @@ import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { live, LookAgain, ReadGym } from "./client.ts"
+
 import { ChatPage } from "./ChatPage.ts"
+import { live, LookAgain, ReadGym } from "./client.ts"
 import { Draft, SaveDraft } from "./draft.ts"
 import { FoodPage } from "./FoodPage.ts"
 import { GermanPage } from "./GermanPage.ts"
@@ -12,12 +13,12 @@ import { HealthPage } from "./HealthPage.ts"
 import { daysAgo } from "./parts.ts"
 import { PeoplePage } from "./PeoplePage.ts"
 import { PersonPage } from "./PersonPage.ts"
-import { ReadingPage } from "./ReadingPage.ts"
 import { Subscribe, readStanding } from "./push.ts"
+import { ReadingPage } from "./ReadingPage.ts"
 import { RemindersPage } from "./RemindersPage.ts"
 import { AppRoute } from "./routes.ts"
-import { readSwaps, SaveSwaps } from "./swaps.ts"
 import { SignInPage } from "./SignInPage.ts"
+import { readSwaps, SaveSwaps } from "./swaps.ts"
 import { TodayPage } from "./TodayPage.ts"
 
 export const AppMessage = UiSchema.TaggedEnum({
@@ -61,44 +62,63 @@ export const AppNoDeps = Html.component({
         h.div(
           h.nav.attr("aria-label", "Pages").children(
             PAGES.map((page) =>
-              h.a.key(page).attrs({ href: AppRoute[page].href(), "aria-current": pageOf(route) === page ? "page" : undefined })
+              h.a
+                .key(page)
+                .attrs({ href: AppRoute[page].href(), "aria-current": pageOf(route) === page ? "page" : undefined })
                 .children(page)
             )
           ),
           pageOf(route) === "Today"
             ? TodayPage(h, { key: "today", props: { now: today, gym: value } })
             : route._tag === "Food"
-            ? FoodPage(h, { key: `food ${ago}`, props: { now: today, ago, initialSwaps: readSwaps() } })
-            : route._tag === "Health"
-            ? HealthPage(h, { key: "health", props: { now: today } })
-            : route._tag === "German"
-            ? GermanPage(h, { key: `german ${ago}`, props: { now: today, ago } })
-            : route._tag === "Reading"
-            ? ReadingPage(h, { key: `reading ${ago}`, props: { now: today, ago } })
-            : route._tag === "Chat"
-            ? ChatPage(h, { key: "chat", props: {} })
-            : route._tag === "Reminders"
-            ? RemindersPage(h, { key: "reminders", props: { initialStanding: readStanding() } })
-            : route._tag === "People"
-            ? route.search.who === undefined
-              ? PeoplePage(h, { key: "people", props: { now: today } })
-              : PersonPage(h, { key: `person ${route.search.who}`, props: { now: today, id: route.search.who } })
-            : GymPage(h, {
-              key: `gym ${ago}`,
-              props: { now: today, ago, gym: value, address: h.props.address, initialDraft: h.props.initialDraft }
-            })
+              ? FoodPage(h, { key: `food ${ago}`, props: { now: today, ago, initialSwaps: readSwaps() } })
+              : route._tag === "Health"
+                ? HealthPage(h, { key: "health", props: { now: today } })
+                : route._tag === "German"
+                  ? GermanPage(h, { key: `german ${ago}`, props: { now: today, ago } })
+                  : route._tag === "Reading"
+                    ? ReadingPage(h, { key: `reading ${ago}`, props: { now: today, ago } })
+                    : route._tag === "Chat"
+                      ? ChatPage(h, { key: "chat", props: {} })
+                      : route._tag === "Reminders"
+                        ? RemindersPage(h, { key: "reminders", props: { initialStanding: readStanding() } })
+                        : route._tag === "People"
+                          ? route.search.who === undefined
+                            ? PeoplePage(h, { key: "people", props: { now: today } })
+                            : PersonPage(h, {
+                                key: `person ${route.search.who}`,
+                                props: { now: today, id: route.search.who }
+                              })
+                          : GymPage(h, {
+                              key: `gym ${ago}`,
+                              props: {
+                                now: today,
+                                ago,
+                                gym: value,
+                                address: h.props.address,
+                                initialDraft: h.props.initialDraft
+                              }
+                            })
         ),
       onError: (error) =>
         error._tag === "Unauthorized"
           ? SignInPage(h, { key: "door", props: { initialCode: h.props.initialCode } })
           : h.main(
-            h.h1("There is no connection"),
-            h.button.class("main").attr("type", "button").on("click", AppMessage.ClickedTryAgain()).children("Try again")
-          ),
+              h.h1("There is no connection"),
+              h.button
+                .class("main")
+                .attr("type", "button")
+                .on("click", AppMessage.ClickedTryAgain())
+                .children("Try again")
+            ),
       onDefect: () => h.main(h.h1("Something went wrong"), h.p("Load the page again."))
     })
   }
 })
 
-export const App = AppNoDeps.pipe(Component.provide(live), Component.provide(SaveDraft.layer), Component.provide(SaveSwaps.layer),
-  Component.provide(Subscribe.layer))
+export const App = AppNoDeps.pipe(
+  Component.provide(live),
+  Component.provide(SaveDraft.layer),
+  Component.provide(SaveSwaps.layer),
+  Component.provide(Subscribe.layer)
+)

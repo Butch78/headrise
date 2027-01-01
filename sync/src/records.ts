@@ -1,11 +1,12 @@
 // Puts the gym records of a device and the Worker together. Both run this on the same tables.
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+
 import { GymRecords } from "./api.ts"
 
 const decode = Schema.decodeUnknownEffect(GymRecords)
 
-export const all = Effect.gen(function*() {
+export const all = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   return yield* decode({
     gym: yield* sql`SELECT id, device, at, source, workout, reps, event FROM gym`,
@@ -19,7 +20,7 @@ export const all = Effect.gen(function*() {
 })
 
 /** Every step can run again without harm, because D1 has no transactions to hold them together. */
-export const merge = Effect.fnUntraced(function*(theirs: GymRecords) {
+export const merge = Effect.fnUntraced(function* (theirs: GymRecords) {
   const sql = yield* SqlClient.SqlClient
   yield* sql`INSERT OR IGNORE INTO undone SELECT value FROM json_each(${JSON.stringify(theirs.undone)})`
   yield* sql`
@@ -49,7 +50,7 @@ export const merge = Effect.fnUntraced(function*(theirs: GymRecords) {
 })
 
 /** Events in the calendar can move. The device that reads the calendar knows best. */
-export const move = Effect.fnUntraced(function*(theirs: GymRecords) {
+export const move = Effect.fnUntraced(function* (theirs: GymRecords) {
   const sql = yield* SqlClient.SqlClient
   const events = theirs.gym.filter((row) => row.event !== null)
   yield* sql`

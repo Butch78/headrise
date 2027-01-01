@@ -2,6 +2,7 @@
 // about the same size, so any breakfast goes with any lunch, snack and dinner. Usual values for
 // 100 g, or the label where a product is named. Meat, fish, rice and pasta are weighed uncooked.
 import { Schema } from "effect"
+
 import type { Portion } from "../src/api.ts"
 import { type Product, PRODUCTS } from "./shops.ts"
 
@@ -34,7 +35,11 @@ const FOOD = {
   salmon: per100("salmon fillet", 205, 20, 13.5),
   // An estimate from Betty Bossi's other Caesar salads, with half of the dressing.
   caesar: per100("Betty Bossi Caesar salad with schnitzel", 174, 8.7, 9.6, { grams: 230, one: "", many: "" }),
-  paprika: per100("Betty Bossi chicken strips, paprika and honey, 130 g", 129, 24, 2.9, { grams: 130, one: "pack", many: "packs" }),
+  paprika: per100("Betty Bossi chicken strips, paprika and honey, 130 g", 129, 24, 2.9, {
+    grams: 130,
+    one: "pack",
+    many: "packs"
+  }),
   // An estimate from the bowls that Aldi sells in Germany and Britain.
   poke: per100("salmon poke bowl from Aldi", 128.6, 4.6, 2.6, { grams: 350, one: "", many: "" }),
   tuna: per100("tuna in water, drained", 110, 25, 0.8),
@@ -58,7 +63,7 @@ const FOOD = {
 type FoodId = keyof typeof FOOD
 
 export const SLOTS = ["Breakfast", "Lunch", "Snack", "Dinner"] as const
-export type Slot = typeof SLOTS[number]
+export type Slot = (typeof SLOTS)[number]
 
 export interface Meal {
   readonly name: string
@@ -68,36 +73,100 @@ export interface Meal {
 
 export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
   Breakfast: [
-    { name: "Skyr bowl with oats and berries", how: "Stir together. No cooking.", grams: { skyr: 300, oats: 60, berries: 100, almonds: 15 } },
-    { name: "Eggs on bread with cottage cheese", how: "Boil the eggs or fry them without oil.", grams: { egg: 110, bread: 100, cottage: 150, tomato: 100 } },
-    { name: "Overnight oats with peanut butter", how: "Mix with some water the evening before and leave in the fridge.", grams: { quark: 250, oats: 80, peanut: 15 } },
-    { name: "Avocado bread with cottage cheese", how: "Toast the bread and spread both on it.", grams: { bread: 130, cottage: 200, avocado: 70 } }
+    {
+      name: "Skyr bowl with oats and berries",
+      how: "Stir together. No cooking.",
+      grams: { skyr: 300, oats: 60, berries: 100, almonds: 15 }
+    },
+    {
+      name: "Eggs on bread with cottage cheese",
+      how: "Boil the eggs or fry them without oil.",
+      grams: { egg: 110, bread: 100, cottage: 150, tomato: 100 }
+    },
+    {
+      name: "Overnight oats with peanut butter",
+      how: "Mix with some water the evening before and leave in the fridge.",
+      grams: { quark: 250, oats: 80, peanut: 15 }
+    },
+    {
+      name: "Avocado bread with cottage cheese",
+      how: "Toast the bread and spread both on it.",
+      grams: { bread: 130, cottage: 200, avocado: 70 }
+    }
   ],
   Lunch: [
-    { name: "Chicken salad with bread", how: "No cooking. Oil and some lemon or vinegar as the dressing.", grams: { strips: 130, salad: 150, cottage: 100, bread: 120, oil: 10, banana: 120 } },
-    { name: "Chicken, rice and vegetables", how: "Fry the chicken until no pink is left. Cook twice the amount for another day.", grams: { chicken: 210, rice: 90, veg: 200, oil: 15 } },
-    { name: "Tuna and lentil salad", how: "No cooking. Rinse the lentils.", grams: { tuna: 120, lentils: 240, salad: 150, tomato: 100, bread: 80, oil: 15 } },
-    { name: "Chicken wraps with feta", how: "Fry the chicken without oil until no pink is left, then roll it all up.", grams: { chicken: 170, wrap: 130, salad: 150, tomato: 100, feta: 40 } },
-    { name: "Aldi salmon poke bowl with a protein drink", how: "Nothing to prepare. The drink adds the protein that the bowl lacks.", grams: { poke: 350, drink: 500 } },
-    { name: "Caesar salad with chicken strips", how: "All from Coop, nothing to cook. Put the strips on the salad and use half of the dressing. Skyr and a banana after it.", grams: { caesar: 230, paprika: 130, skyr: 100, banana: 120 } }
+    {
+      name: "Chicken salad with bread",
+      how: "No cooking. Oil and some lemon or vinegar as the dressing.",
+      grams: { strips: 130, salad: 150, cottage: 100, bread: 120, oil: 10, banana: 120 }
+    },
+    {
+      name: "Chicken, rice and vegetables",
+      how: "Fry the chicken until no pink is left. Cook twice the amount for another day.",
+      grams: { chicken: 210, rice: 90, veg: 200, oil: 15 }
+    },
+    {
+      name: "Tuna and lentil salad",
+      how: "No cooking. Rinse the lentils.",
+      grams: { tuna: 120, lentils: 240, salad: 150, tomato: 100, bread: 80, oil: 15 }
+    },
+    {
+      name: "Chicken wraps with feta",
+      how: "Fry the chicken without oil until no pink is left, then roll it all up.",
+      grams: { chicken: 170, wrap: 130, salad: 150, tomato: 100, feta: 40 }
+    },
+    {
+      name: "Aldi salmon poke bowl with a protein drink",
+      how: "Nothing to prepare. The drink adds the protein that the bowl lacks.",
+      grams: { poke: 350, drink: 500 }
+    },
+    {
+      name: "Caesar salad with chicken strips",
+      how: "All from Coop, nothing to cook. Put the strips on the salad and use half of the dressing. Skyr and a banana after it.",
+      grams: { caesar: 230, paprika: 130, skyr: 100, banana: 120 }
+    }
   ],
   Snack: [
     { name: "Protein drink and a banana", how: "Good before or after training.", grams: { drink: 500, banana: 120 } },
     { name: "Skyr with berries and almonds", how: "Stir together.", grams: { skyr: 350, berries: 150, almonds: 15 } },
-    { name: "Protein drink, apple and almonds", how: "Easy to take with you.", grams: { drink: 500, apple: 150, almonds: 5 } },
-    { name: "Cottage cheese on bread", how: "Salt and pepper on top, almonds beside it.", grams: { cottage: 200, bread: 80, almonds: 10 } }
+    {
+      name: "Protein drink, apple and almonds",
+      how: "Easy to take with you.",
+      grams: { drink: 500, apple: 150, almonds: 5 }
+    },
+    {
+      name: "Cottage cheese on bread",
+      how: "Salt and pepper on top, almonds beside it.",
+      grams: { cottage: 200, bread: 80, almonds: 10 }
+    }
   ],
   Dinner: [
-    { name: "Salmon, potatoes and vegetables", how: "All in the oven at 200 °C, the potatoes 20 minutes ahead. Skyr with herbs as the sauce.", grams: { salmon: 170, potato: 350, veg: 200, skyr: 100, oil: 5 } },
-    { name: "Pasta with beef and tomato", how: "Fry the beef, add the tomatoes and vegetables, and simmer for 15 minutes.", grams: { beef: 190, pasta: 90, tomato: 200, veg: 100, oil: 5 } },
-    { name: "Chicken curry with rice", how: "Fry the chicken in the oil with curry powder, then add the vegetables.", grams: { chicken: 200, rice: 80, veg: 200, oil: 25 } },
-    { name: "Vegetable omelette with feta and potatoes", how: "Boil the potatoes, fry the vegetables, pour the eggs over them.", grams: { egg: 165, feta: 50, veg: 200, potato: 350, cottage: 100 } }
+    {
+      name: "Salmon, potatoes and vegetables",
+      how: "All in the oven at 200 °C, the potatoes 20 minutes ahead. Skyr with herbs as the sauce.",
+      grams: { salmon: 170, potato: 350, veg: 200, skyr: 100, oil: 5 }
+    },
+    {
+      name: "Pasta with beef and tomato",
+      how: "Fry the beef, add the tomatoes and vegetables, and simmer for 15 minutes.",
+      grams: { beef: 190, pasta: 90, tomato: 200, veg: 100, oil: 5 }
+    },
+    {
+      name: "Chicken curry with rice",
+      how: "Fry the chicken in the oil with curry powder, then add the vegetables.",
+      grams: { chicken: 200, rice: 80, veg: 200, oil: 25 }
+    },
+    {
+      name: "Vegetable omelette with feta and potatoes",
+      how: "Boil the potatoes, fry the vegetables, pour the eggs over them.",
+      grams: { egg: 165, feta: 50, veg: 200, potato: 350, cottage: 100 }
+    }
   ]
 }
 
 const parts = (meal: Meal) => Object.entries(meal.grams) as Array<[FoodId, number]>
 const sum = (meal: Meal, what: "kcal" | "protein" | "fat") =>
-  parts(meal).reduce((total, [id, grams]) => total + FOOD[id][what] * grams / 100, 0)
+  parts(meal).reduce((total, [id, grams]) => total + (FOOD[id][what] * grams) / 100, 0)
 
 export const fat = (meal: Meal) => sum(meal, "fat")
 /** What is noted when you ate it. */
@@ -120,8 +189,10 @@ export interface Item {
   /** Null for what looks the same everywhere, such as bananas. */
   readonly product: Product | null
 }
-const item = ([id, grams]: [FoodId, number]): Item =>
-  ({ text: measured(id, grams), product: (PRODUCTS as Partial<Record<FoodId, Product>>)[id] ?? null })
+const item = ([id, grams]: [FoodId, number]): Item => ({
+  text: measured(id, grams),
+  product: (PRODUCTS as Partial<Record<FoodId, Product>>)[id] ?? null
+})
 export const ingredients = (meal: Meal): ReadonlyArray<Item> => parts(meal).map(item)
 
 /** For one day: how many meals further you went in a slot, or null for a meal you skip. */
@@ -131,7 +202,7 @@ export const Swaps = Schema.Struct({
 })
 export type Swaps = typeof Swaps.Type
 
-export const swapsOf = (swaps: Swaps | null, day: string): Swaps => swaps?.day === day ? swaps : { day, moved: {} }
+export const swapsOf = (swaps: Swaps | null, day: string): Swaps => (swaps?.day === day ? swaps : { day, moved: {} })
 
 /** The meal for a slot on a day. Each day has the next one. Null if you skip it. */
 export const mealFor = (slot: Slot, { day, moved }: Swaps): Meal | null => {
@@ -150,13 +221,17 @@ export const outlook = (day: {
 }): { readonly good: boolean; readonly says: string } => {
   const { protein, goal, end, left } = day
   const g = (grams: number) => `${Math.round(grams)} g`
-  const extra = end.kcal > TARGET.kcal * 1.04
-    ? ` That is about ${Math.round((end.kcal - TARGET.kcal) / 10) * 10} kcal more than planned, so skip or swap something.`
-    : ""
+  const extra =
+    end.kcal > TARGET.kcal * 1.04
+      ? ` That is about ${Math.round((end.kcal - TARGET.kcal) / 10) * 10} kcal more than planned, so skip or swap something.`
+      : ""
   if (protein >= goal) return { good: extra === "", says: `You have all your protein for today.${extra}` }
   const missing = goal - end.protein
   if (missing <= goal * 0.05) {
-    return { good: extra === "", says: `${extra === "" ? "On track. " : ""}Eat the ${left === 1 ? "meal" : `${left} meals`} left in your plan and you end at about ${g(end.protein)} protein.${extra}` }
+    return {
+      good: extra === "",
+      says: `${extra === "" ? "On track. " : ""}Eat the ${left === 1 ? "meal" : `${left} meals`} left in your plan and you end at about ${g(end.protein)} protein.${extra}`
+    }
   }
   const drinks = Math.ceil(missing / 40)
   return {

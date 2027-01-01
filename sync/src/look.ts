@@ -1,9 +1,11 @@
 // Shows which fields your Garmin fills in, by name only. Reads the key from its file.
 
+import { readFileSync } from "node:fs"
+
 import { NodeRuntime } from "@effect/platform-node"
 import { Console, Effect, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { readFileSync } from "node:fs"
+
 import { dayBefore as day, GARMIN, open, outline } from "./garmin.ts"
 
 const ACTIVITIES = "/activitylist-service/activities/search/activities?start=0&limit=20"
@@ -30,7 +32,7 @@ const newest = (activities: unknown): Date => {
   return times.length === 0 ? new Date() : new Date(Math.max(...times.map((time) => time.getTime())))
 }
 
-Effect.gen(function*() {
+Effect.gen(function* () {
   const key = Redacted.make(readFileSync(process.argv[2]!, "utf8").trim())
   const read = yield* open(key, process.env.HEADRISE_GARMIN_URL ?? GARMIN)
   if (process.argv[3] === "try") return
@@ -47,7 +49,14 @@ Effect.gen(function*() {
   }
 }).pipe(
   Effect.catchTag("GarminError", (error) =>
-    Console.error(error.message).pipe(Effect.andThen(Effect.sync(() => { process.exitCode = 1 })))),
+    Console.error(error.message).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          process.exitCode = 1
+        })
+      )
+    )
+  ),
   Effect.provide(FetchHttpClient.layer),
   NodeRuntime.runMain
 )

@@ -2,6 +2,7 @@
 // on purpose, so no question can bring that to the model.
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+
 import { DayName } from "./api.ts"
 
 export const AREAS = ["food", "weight", "water", "health", "gym", "german", "reading", "posture", "people"] as const
@@ -20,7 +21,7 @@ export type Look = typeof Look.Type
 const between = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000
 
 /** `offset` is your time zone in minutes east of UTC, for what was noted by the clock and not by the day. */
-const area = Effect.fnUntraced(function*(name: Look["areas"][number], from: string, to: string, offset: number) {
+const area = Effect.fnUntraced(function* (name: Look["areas"][number], from: string, to: string, offset: number) {
   const sql = yield* SqlClient.SqlClient
   const day = sql`date(at / 1000 + ${offset * 60}, 'unixepoch')`
   switch (name) {
@@ -31,9 +32,10 @@ const area = Effect.fnUntraced(function*(name: Look["areas"][number], from: stri
           FROM foods LEFT JOIN food_days USING (day) WHERE day BETWEEN ${from} AND ${to} GROUP BY day ORDER BY day
         `,
         // Every single thing only for a week. For longer the days say enough.
-        eaten: between(from, to) < 7
-          ? yield* sql`SELECT day, name, protein AS protein_g, kcal FROM foods WHERE day BETWEEN ${from} AND ${to} ORDER BY day, at, rowid`
-          : "Ask for at most 7 days to see each thing eaten."
+        eaten:
+          between(from, to) < 7
+            ? yield* sql`SELECT day, name, protein AS protein_g, kcal FROM foods WHERE day BETWEEN ${from} AND ${to} ORDER BY day, at, rowid`
+            : "Ask for at most 7 days to see each thing eaten."
       }
     case "weight":
       return yield* sql`SELECT day, kg FROM body WHERE day BETWEEN ${from} AND ${to} ORDER BY day`
@@ -55,13 +57,18 @@ const area = Effect.fnUntraced(function*(name: Look["areas"][number], from: stri
           SELECT ${day} AS day, iif(event LIKE 'garmin:%', 'watch', source) AS noted_by, workout, reps AS reps_in_top_set
           FROM gym WHERE ${day} BETWEEN ${from} AND ${to} ORDER BY at
         `,
-        training_maxes_kg: yield* sql`SELECT ${day} AS day, lift, max FROM lifts WHERE ${day} <= ${to} ORDER BY at, rowid`,
-        sessions_a_week_goal: (yield* sql<{ value: number }>`SELECT value FROM settings WHERE name = 'gym_goal'`)[0]?.value ?? null
+        training_maxes_kg:
+          yield* sql`SELECT ${day} AS day, lift, max FROM lifts WHERE ${day} <= ${to} ORDER BY at, rowid`,
+        sessions_a_week_goal:
+          (yield* sql<{ value: number }>`SELECT value FROM settings WHERE name = 'gym_goal'`)[0]?.value ?? null
       }
     case "german":
       return {
-        days_done: (yield* sql<{ day: string }>`SELECT day FROM german_done WHERE day BETWEEN ${from} AND ${to} ORDER BY day`).map((row) => row.day),
-        homework: yield* sql`SELECT what, due, done AS done_on FROM homework WHERE done IS NULL OR done BETWEEN ${from} AND ${to} ORDER BY due`
+        days_done: (yield* sql<{
+          day: string
+        }>`SELECT day FROM german_done WHERE day BETWEEN ${from} AND ${to} ORDER BY day`).map((row) => row.day),
+        homework:
+          yield* sql`SELECT what, due, done AS done_on FROM homework WHERE done IS NULL OR done BETWEEN ${from} AND ${to} ORDER BY due`
       }
     case "reading":
       return {
@@ -95,13 +102,15 @@ const area = Effect.fnUntraced(function*(name: Look["areas"][number], from: stri
 })
 
 /** The answer as JSON, or what is wrong with the question. */
-export const look = Effect.fnUntraced(function*({ areas, from, to }: Look, offset: number) {
+export const look = Effect.fnUntraced(function* ({ areas, from, to }: Look, offset: number) {
   const span = between(from, to)
   if (!(span >= 0 && span < SPAN)) return { ok: false, text: `Ask for 1 to ${SPAN} days, with "from" before "to".` }
   const found: Record<string, unknown> = {}
   for (const name of new Set(areas)) found[name] = yield* area(name, from, to, offset)
   const text = JSON.stringify(found)
-  return text.length > MOST ? { ok: false, text: "That is too much at once. Ask for fewer days or areas." } : { ok: true, text }
+  return text.length > MOST
+    ? { ok: false, text: "That is too much at once. Ask for fewer days or areas." }
+    : { ok: true, text }
 })
 
 export * as Lookup from "./lookup.ts"
