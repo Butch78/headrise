@@ -55,7 +55,50 @@ class Store(context: Context) {
         get() = kept.getString("releases", null) ?: RELEASES
         set(value) = kept.edit(commit = true) { putString("releases", value) }
 
+    /** The name of your Wi-Fi, the stops and the gyms stay on this phone. */
+    var home: String?
+        get() = kept.getString("home", null)
+        set(value) = kept.edit(commit = true) { putString("home", value) }
+
+    var from: Stop?
+        get() = kept.getString("from", null)?.let(Stop::parse)
+        set(value) = kept.edit(commit = true) { putString("from", value?.write()) }
+
+    var to: Stop?
+        get() = kept.getString("to", null)?.let(Stop::parse)
+        set(value) = kept.edit(commit = true) { putString("to", value?.write()) }
+
+    /** Minutes on foot to the stop. */
+    var walk: Int
+        get() = kept.getInt("walk", 3)
+        set(value) = kept.edit(commit = true) { putInt("walk", value) }
+
+    /** When you last left home, in milliseconds. */
+    var lastBus: Long
+        get() = kept.getLong("last bus", 0)
+        set(value) = kept.edit(commit = true) { putLong("last bus", value) }
+
+    var gyms: List<Gym>
+        get() = kept.getString("gyms", null)?.let(Gym::parse).orEmpty()
+        set(value) = kept.edit(commit = true) { putString("gyms", Gym.write(value)) }
+
+    /** Since when you are at a gym, or 0. */
+    var arrived: Long
+        get() = kept.getLong("arrived", 0)
+        set(value) = kept.edit(commit = true) { putLong("arrived", value) }
+
+    /** Whether Android will say when you come to a gym. */
+    var watched: Boolean
+        get() = kept.getBoolean("watched", true)
+        set(value) = kept.edit { putBoolean("watched", value) }
+
+    /** Only the tests change it. */
+    var timetable: String
+        get() = kept.getString("timetable", null) ?: TIMETABLE
+        set(value) = kept.edit(commit = true) { putString("timetable", value) }
+
     companion object {
+        const val TIMETABLE = "https://transport.opendata.ch"
         const val ADDRESS = "https://headrise.fruit.cards"
         const val RELEASES = "https://github.com/Butch78/headrise/releases/latest/download"
 

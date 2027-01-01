@@ -65,7 +65,8 @@ const server = (name: string, assistant?: Assistant, post?: Post) =>
         "../migrations/0013_morning.sql",
         "../migrations/0014_claude.sql",
         "../migrations/0015_claude_adds.sql",
-        "../migrations/0016_phone.sql"
+        "../migrations/0016_phone.sql",
+        "../migrations/0017_visits.sql"
       )
     ),
     Layer.provideMerge(NodeHttpServer.layerTest)
@@ -250,7 +251,7 @@ it.effect("keeps the gym the same on the desktop and in the browser", () =>
     yield* app("POST", "/api/sign-in", { code: yield* invite })
     const act = (body: unknown) => app("POST", "/api/gym", body)
     const read = app("GET", "/api/gym").pipe(Effect.map((r) => r.body))
-    expect(yield* read).toStrictEqual({ programme: null, goal: 2, sessions: [], last: null })
+    expect(yield* read).toStrictEqual({ programme: null, goal: 2, sessions: [], last: null, visits: [] })
 
     const desk = yield* Layer.build(device("desk", 0))
     const share = shareGym("").pipe(Effect.provideContext(desk))
@@ -1614,6 +1615,19 @@ it.effect("lets the phone in once, to send its days and nothing else", () =>
       ],
       apps: [{ app: "Chrome", minutes: 70 }]
     })
+    const arrived = Date.UTC(2027, 0, 1, 17, 2)
+    const visit = { id: id(8), arrived, left: arrived + 68 * 60_000 }
+    yield* phone("POST", "/from-phone/visit", visit, key)
+    yield* phone("POST", "/from-phone/visit", visit, key)
+    expect((yield* phone("POST", "/from-phone/visit", { ...visit, left: arrived }, key)).status).toBe(400)
+    expect((yield* phone("POST", "/from-phone/visit", visit, "wrong")).status).toBe(401)
+    expect((yield* mine("GET", "/api/gym")).body.visits).toStrictEqual([{ arrived, left: visit.left }])
+    const gym = yield* Lookup.look({ areas: ["gym"], from: "2027-01-01", to: "2027-01-01" }, 60).pipe(
+      Effect.map(({ text }) => JSON.parse(text).gym),
+      Effect.provide(SqliteClient.layer({ filename: path.join(folder, "phone") }))
+    )
+    expect(gym.visits).toStrictEqual([{ day: "2027-01-01", arrived: "18:02", minutes: 68 }])
+
     // What Claude sees of it: each day's apps for a week, and only their sums for longer.
     const look = (from: string) =>
       Lookup.look({ areas: ["screen"], from, to: "2027-01-01" }, 60).pipe(

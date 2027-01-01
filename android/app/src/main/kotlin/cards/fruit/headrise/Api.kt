@@ -79,6 +79,10 @@ class Api(private val store: Store) {
         send("/from-phone/days", JSONObject().put("days", JSONArray(days.map(::write))), key())
     }
 
+    fun visit(id: String, visit: Visit) {
+        send("/from-phone/visit", JSONObject().put("id", id).put("arrived", visit.arrived).put("left", visit.left), key())
+    }
+
     private fun write(day: PhoneDay): JSONObject =
         JSONObject()
             .put("day", day.day.toString())

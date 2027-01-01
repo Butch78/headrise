@@ -93,6 +93,12 @@ const area = Effect.fnUntraced(function* (name: Area, from: string, to: string, 
           SELECT ${day} AS day, iif(event LIKE 'garmin:%', 'watch', source) AS noted_by, workout, reps AS reps_in_top_set
           FROM gym WHERE ${day} BETWEEN ${from} AND ${to} ORDER BY at
         `,
+        // From the phone, which notices it. A visit may belong to a session above, or to one that was never noted.
+        visits: yield* sql`
+          SELECT date(arrived / 1000 + ${offset * 60}, 'unixepoch') AS day,
+            strftime('%H:%M', arrived / 1000 + ${offset * 60}, 'unixepoch') AS arrived, ("left" - arrived) / 60000 AS minutes
+          FROM visits WHERE date(arrived / 1000 + ${offset * 60}, 'unixepoch') BETWEEN ${from} AND ${to} ORDER BY visits.arrived
+        `,
         training_maxes_kg:
           yield* sql`SELECT ${day} AS day, lift, max FROM lifts WHERE ${day} <= ${to} ORDER BY at, rowid`,
         sessions_a_week_goal:

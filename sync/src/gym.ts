@@ -72,7 +72,8 @@ export const read: Effect.Effect<Gym, SqlError.SqlError, SqlClient.SqlClient> = 
     sessions: yield* sql<Session>`
       SELECT at, iif(event LIKE 'garmin:%', 'watch', source) AS source, workout, reps FROM gym ORDER BY at DESC LIMIT ${SHOWN}
     `,
-    last: yield* lastByHand
+    last: yield* lastByHand,
+    visits: yield* sql<Gym["visits"][number]>`SELECT arrived, "left" FROM visits ORDER BY arrived DESC LIMIT 5`
   }
 })
 

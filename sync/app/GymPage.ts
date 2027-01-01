@@ -63,6 +63,8 @@ const FIRST: Maxes = { bench: 60, squat: 80, deadlift: 100, press: 40 }
 const day = (at: number) =>
   new Date(at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
 
+const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+
 const FROM = {
   plan: "Your own session",
   own: "Your own session",
@@ -283,6 +285,18 @@ export const GymPage = Html.component({
               .disabled(busy)
               .on("click", GymMessage.ClickedUndo({ last }))
               .children(`Take back the one from ${day(last)}`)
+        ),
+      gym.visits.length > 0 &&
+        h.section(
+          h.h2("At the gym"),
+          h.p.class("soft").children("Your phone noticed when you came and went."),
+          h.ul
+            .class("sessions")
+            .children(
+              gym.visits.map(({ arrived, left }) =>
+                h.li.key(`${arrived}`).children(h.span(day(arrived)), h.span(`${clock(arrived)} to ${clock(left)}`))
+              )
+            )
         ),
       h.details(
         h.summary("Weights and goal"),

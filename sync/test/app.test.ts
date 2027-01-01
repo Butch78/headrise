@@ -45,7 +45,8 @@ const gym: Gym = {
   programme: { next: plan("volume", 4, maxes), maxes },
   goal: 3,
   sessions: [{ at: 10, source: "plan", workout: "volume", reps: 0 }],
-  last: 10
+  last: 10,
+  visits: []
 }
 const page = (gym: Gym, ago = 0) =>
   HtmlScene.make(GymPage, { now: new Date(2026, 11, 31), ago, gym, address: "example.com", initialDraft: null })

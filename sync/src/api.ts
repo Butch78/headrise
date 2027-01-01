@@ -189,7 +189,9 @@ export const Gym = Schema.Struct({
   /** The newest first, at least those of the last week. */
   sessions: Schema.Array(Session),
   /** The last session noted by hand. A new one says which it follows, so none is saved twice. */
-  last: Schema.NullOr(At)
+  last: Schema.NullOr(At),
+  /** When the phone noticed that you were at the gym, the newest first. */
+  visits: Schema.Array(Schema.Struct({ arrived: At, left: At }))
 })
 export type Gym = typeof Gym.Type
 
@@ -573,6 +575,12 @@ export const PhoneDay = Schema.Struct({
 })
 export type PhoneDay = typeof PhoneDay.Type
 
+/** From when to when you were at a gym. Not which one, or where. */
+export const Visit = Schema.Struct({ id: Id, arrived: At, left: At }).check(
+  Schema.makeFilter(({ arrived, left }) => left > arrived && left - arrived <= 86_400_000)
+)
+export type Visit = typeof Visit.Type
+
 export const Screen = Schema.Struct({
   /** Whether a phone may send. */
   connected: Schema.Boolean,
@@ -619,6 +627,7 @@ export class PhoneGroup extends HttpApiGroup.make("phone")
       payload: Schema.Struct({ days: Schema.Array(PhoneDay).check(Schema.isMaxLength(10)) }),
       success: Schema.Void
     }),
+    HttpApiEndpoint.post("sendVisit", "/from-phone/visit", { payload: Visit, success: Schema.Void }),
     HttpApiEndpoint.get("widget", "/from-phone/today", { query: { day: DayName }, success: Widget }),
     /** Answers with the day as it is then. */
     HttpApiEndpoint.post("widgetDrink", "/from-phone/water", {
