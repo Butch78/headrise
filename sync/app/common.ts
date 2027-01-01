@@ -27,3 +27,11 @@ export const COFFEE: ReadonlyArray<Portion> = [
   portion("Emmi Caffè Latte High Protein, Big, 370 ml", 28.5, 204),
   portion("Emmi Caffè Latte Cappuccino, large, 370 ml", 11.1, 222)
 ]
+
+/** Dinners worth having again, for one person. Estimates from the usual values of what goes in. */
+export const HOME: ReadonlyArray<Portion> = [
+  // 147 g of lean beef, 3 eggs, 300 g of potatoes and 2 teaspoons of oil.
+  portion("Steak, 3 eggs and 2 potatoes", 58, 710),
+  // 250 g of Emmi's quark at 58 kcal and 11 g, from Open Food Facts, and 125 g of blueberries.
+  portion("Magerquark, 250 g, with blueberries", 28.5, 205)
+]

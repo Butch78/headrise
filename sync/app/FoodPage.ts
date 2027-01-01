@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import { FOOD_LIMITS, Portion } from "../src/api.ts"
 import type { Food, FoodAction } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
-import { COFFEE, COMMON } from "./common.ts"
+import { COFFEE, COMMON, HOME } from "./common.ts"
 import { back, cheer, logged, oops, towards } from "./feel.ts"
 import { ingredients, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, Swaps, swapsOf, TARGET } from "./meals.ts"
 import type { Meal, Slot } from "./meals.ts"
@@ -382,6 +382,15 @@ export const FoodPage = Html.component({
                 .children("Add")
             )
         ),
+        h.details
+          .attr("open", "")
+          .children(
+            h.summary("Cooked at home"),
+            h.p
+              .class("soft")
+              .children("Estimates. The steak is 147 g, the potatoes 300 g together, with 2 teaspoons of oil."),
+            portions(HOME)
+          ),
         h.details
           .attr("open", "")
           .children(
