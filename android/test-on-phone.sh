@@ -11,11 +11,18 @@ image="system-images;android-36;google_apis_playstore;x86_64"
 sudo chmod 666 /dev/kvm
 (yes || true) | sdkmanager --install "$image" emulator platform-tools > /dev/null
 echo no | avdmanager create avd -n phone -k "$image" -d pixel_7 --force
-emulator -avd phone -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot > emulator.log 2>&1 &
+start() { emulator -avd phone -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot > emulator.log 2>&1 & }
 trap 'adb emu kill || true' EXIT
 # The connection breaks off while the phone starts, so this asks again each time.
 booted() { [ "$(timeout 10 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; }
-for _ in {1..120}; do booted && break; sleep 2; done
+# Now and then one hangs while it starts, and the next one does not.
+for try in 1 2 3; do
+  start
+  for _ in {1..60}; do booted && break 2; sleep 2; done
+  echo "Start $try took too long"
+  kill %% && wait %% || true
+  rm -f "$ANDROID_AVD_HOME"/phone.avd/*.lock
+done
 booted
 until timeout 10 adb shell service check package 2> /dev/null | grep -q ": found"; do sleep 2; done
 sleep 10

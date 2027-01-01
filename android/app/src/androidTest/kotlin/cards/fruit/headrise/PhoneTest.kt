@@ -126,9 +126,17 @@ class PhoneTest {
         assertTrue(ScreenTime(context).allowed())
         store.key = "k1"
         shell("input keyevent KEYCODE_WAKEUP")
-        shell("am start -a android.settings.SETTINGS")
-        // Less than half a minute does not count, and a slow machine takes long to open it.
-        Thread.sleep(75_000)
+        shell("svc power stayon true")
+        // A phone that just started may put something else in front.
+        val opened = (1..4).any {
+            shell("am start -W -a android.settings.SETTINGS")
+            Thread.sleep(3_000)
+            device.currentPackageName == "com.android.settings"
+        }
+        assertTrue("In front is ${device.currentPackageName}", opened)
+        // Less than half a minute does not count.
+        Thread.sleep(45_000)
+        assertEquals("com.android.settings", device.currentPackageName)
         device.pressHome()
         Thread.sleep(2_000)
         val worker = TestListenableWorkerBuilder<SendWorker>(context).build()
