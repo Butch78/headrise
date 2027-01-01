@@ -4,7 +4,6 @@ import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
 import { Allow } from "../src/api.ts"
-import { ReadBank } from "./bank.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { live, LookAgain, ReadChatLink, ReadGym } from "./client.ts"
 import { ConnectPage } from "./ConnectPage.ts"
@@ -195,7 +194,6 @@ export const App = AppNoDeps.pipe(
   Component.provide(SaveDraft.layer),
   Component.provide(SaveSwaps.layer),
   Component.provide(Subscribe.layer),
-  Component.provide(ReadBank.layer),
   Component.provide(Leave.layer),
   Component.provide(Cheer.layer),
   Component.provide(SaveChoice.layer),

@@ -165,13 +165,8 @@ what you talked about. Removing a person removes every note about them.
 
 ## Money
 
-On the *Money* page of [the app](#in-the-browser-and-on-several-devices), write down bills with the day they are due, and
-a plan for your pay: what you put aside for a goal, and what you want to spend on everyday things and travel. It
-shows how much of your pay has no purpose yet, and when you reach each goal at this pace.
-
-You can load the CSV file that Revolut or ZKB gives you. Your browser adds it up by kind and month, and sends only
-those totals: no payments, shops or account numbers. The sorting goes by well-known names, so it is an estimate. Money
-moved to Revolut is left out of ZKB's totals, since Revolut's file says what became of it.
+The *Money* page of [the app](#in-the-browser-and-on-several-devices) lists the bills you still have to pay, the next one
+first, and what they come to. Tick one when you have paid it.
 
 ## Chat
 

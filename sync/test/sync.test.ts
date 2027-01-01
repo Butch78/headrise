@@ -1692,75 +1692,31 @@ it.effect("lets the phone in once, to send its days and nothing else", () =>
   }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("phone")]))
 )
 
-it.effect("keeps your plan, bills and monthly totals, and tells devices nothing about them", () =>
+it.effect("keeps your bills until they are paid, and tells devices nothing about them", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     expect((yield* app("GET", "/api/money")).status).toBe(401)
-    expect((yield* app("POST", "/api/money", { _tag: "SetPay", amount: 5000 })).status).toBe(401)
+    expect((yield* app("POST", "/api/money", { _tag: "MarkBill", id: id(1), paid: null })).status).toBe(401)
     yield* app("POST", "/api/sign-in", { code: yield* invite })
     const act = (body: unknown) => app("POST", "/api/money", body).pipe(Effect.map((r) => r.status))
-    const read = app("GET", "/api/money").pipe(Effect.map((r) => r.body))
-    expect(yield* read).toStrictEqual({ pay: null, pots: [], putAside: [], bills: [], spending: [] })
+    const names = app("GET", "/api/money").pipe(Effect.map((r) => r.body.map((bill: { name: string }) => bill.name)))
+    expect(yield* names).toStrictEqual([])
 
-    yield* act({ _tag: "SetPay", amount: 4000 })
-    yield* act({ _tag: "SetPay", amount: 5000 })
-    const pot = { name: "Buffer", monthly: 500, target: 3000, until: "2027-06" }
-    const add = { _tag: "AddPot", id: id(1), kind: "saving", before: 100, ...pot }
-    expect(yield* act({ ...add, monthly: -1 })).toBe(400)
-    expect(yield* act({ ...add, until: "2027-13" })).toBe(400)
-    yield* act(add)
-    yield* act(add)
-    yield* act({
-      _tag: "AddPot",
-      id: id(2),
-      kind: "living",
-      before: 0,
-      name: "Food",
-      monthly: 600,
-      target: null,
-      until: null
+    const later = { _tag: "AddBill", id: id(1), name: "Later", amount: 20.5, due: "2027-02-01" }
+    expect(yield* act({ ...later, amount: -1 })).toBe(400)
+    yield* act(later)
+    yield* act(later)
+    yield* act({ _tag: "AddBill", id: id(2), name: "Sooner", amount: 10, due: "2027-01-01" })
+    expect(yield* names).toStrictEqual(["Sooner", "Later"])
+    const answer = yield* (yield* client("")).history.gym({
+      payload: { gym: [], lifts: [], settings: [], undone: [] }
     })
-    // Twice in one month is a correction. Only saving takes any.
-    yield* act({ _tag: "PutAside", pot: id(1), month: "2026-12", amount: 400 })
-    yield* act({ _tag: "PutAside", pot: id(1), month: "2026-12", amount: 500 })
-    yield* act({ _tag: "PutAside", pot: id(1), month: "2027-01", amount: 50 })
-    yield* act({ _tag: "PutAside", pot: id(1), month: "2027-01", amount: 0 })
-    yield* act({ _tag: "PutAside", pot: id(2), month: "2026-12", amount: 5 })
-    yield* act({ _tag: "ChangePot", id: id(1), ...pot, target: 4000 })
-    yield* act({ _tag: "AddBill", id: id(3), name: "Later", amount: 20.5, due: "2027-02-01" })
-    yield* act({ _tag: "AddBill", id: id(4), name: "Sooner", amount: 10, due: "2027-01-01" })
-    yield* act({ _tag: "AddBill", id: id(5), name: "Done", amount: 1, due: "2026-01-01" })
-    yield* act({ _tag: "MarkBill", id: id(5), paid: "2026-12-23" })
-    const keep = (bank: string, ...totals: ReadonlyArray<unknown>) => act({ _tag: "KeepSpending", bank, totals })
-    yield* keep(
-      "ZKB",
-      { month: "2026-11", kind: "Travel", amount: 100 },
-      { month: "2026-12", kind: "Travel", amount: 70 }
-    )
-    yield* keep("ZKB", { month: "2026-12", kind: "Groceries", amount: 30 })
-    yield* keep("Revolut", { month: "2026-12", kind: "Groceries", amount: 12 })
-    // No room for what you bought or where.
-    expect(yield* keep("ZKB", { month: "2026-12", kind: "Some shop", amount: 1 })).toBe(400)
-    const money = yield* read
-    expect(money.pay).toBe(5000)
-    expect(money.pots.map((pot: { saved: number; target: number | null }) => [pot.saved, pot.target])).toStrictEqual([
-      [600, 4000],
-      [0, null]
-    ])
-    expect(money.putAside).toStrictEqual([{ pot: id(1), month: "2026-12", amount: 500 }])
-    expect(money.bills.map((bill: { name: string }) => bill.name)).toStrictEqual(["Sooner", "Later", "Done"])
-    expect(money.spending).toStrictEqual([
-      { month: "2026-11", kind: "Travel", amount: 100 },
-      { month: "2026-12", kind: "Groceries", amount: 42 }
-    ])
+    expect(JSON.stringify(answer)).not.toMatch(/Sooner|Later/u)
 
-    const answer = yield* (yield* client("")).history.gym({ payload: { gym: [], lifts: [], settings: [], undone: [] } })
-    expect(JSON.stringify(answer)).not.toMatch(/Buffer|Sooner|5000/u)
-
-    yield* act({ _tag: "RemovePot", id: id(1) })
-    yield* act({ _tag: "RemoveBill", id: id(3) })
-    const less = yield* read
-    expect([less.pots.length, less.putAside.length, less.bills.length]).toStrictEqual([1, 0, 2])
+    yield* act({ _tag: "MarkBill", id: id(2), paid: "2026-12-23" })
+    expect(yield* names).toStrictEqual(["Later"])
+    yield* act({ _tag: "MarkBill", id: id(2), paid: null })
+    expect(yield* names).toStrictEqual(["Sooner", "Later"])
   }).pipe(Effect.scoped, Effect.provide([authorize(Effect.succeed(token)), server("m")]))
 )
