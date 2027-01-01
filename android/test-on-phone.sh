@@ -26,9 +26,9 @@ adb install -r "$apk"/debug/app-debug.apk
 adb install -r "$apk"/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e notClass cards.fruit.headrise.UpdateTest cards.fruit.headrise.test/androidx.test.runner.AndroidJUnitRunner | tee pictures/tests.txt
 # For a while: how often does it work?
-for n in 1 2 3 4 5 6; do
+for n in 1 2 3 4 5 6 7 8; do
   echo "Round $n"
-  adb shell am instrument -w -e class cards.fruit.headrise.PhoneTest#showsTheBusWhenThePhoneLeavesTheWifiAtHome cards.fruit.headrise.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^OK|Never|Tests run" || true
+  adb shell am instrument -w -e class cards.fruit.headrise.PhoneTest#showsTheBusWhenThePhoneLeavesTheWifiAtHome cards.fruit.headrise.test/androidx.test.runner.AndroidJUnitRunner | grep -E "^OK|Exception|AssertionError|PhoneTest.kt|Tests run" || true
 done
 adb logcat -d -s Headrise
 adb pull /sdcard/Android/data/cards.fruit.headrise/files/. pictures/ || true

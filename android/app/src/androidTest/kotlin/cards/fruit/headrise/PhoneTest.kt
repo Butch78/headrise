@@ -56,6 +56,7 @@ class PhoneTest {
         store.seen = true
         store.key = null
         store.today = null
+        context.getSystemService(NotificationManager::class.java).cancelAll()
         shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         thread {
             runCatching {
@@ -123,7 +124,8 @@ class PhoneTest {
         store.key = "k1"
         shell("input keyevent KEYCODE_WAKEUP")
         shell("am start -a android.settings.SETTINGS")
-        Thread.sleep(40_000)
+        // Less than half a minute does not count, and a slow machine takes long to open it.
+        Thread.sleep(75_000)
         device.pressHome()
         Thread.sleep(2_000)
         val worker = TestListenableWorkerBuilder<SendWorker>(context).build()
