@@ -86,7 +86,7 @@ class PhoneTest {
     private fun ways(): String {
         val leaves = OffsetDateTime.now().plusMinutes(9)
         fun at(time: OffsetDateTime) = time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ"))
-        return """{"connections":[{"to":{"arrival":"${at(leaves.plusMinutes(12))}"},"sections":[{"journey":{"category":"B","number":"30","to":"Bad Bahnhof"},"departure":{"station":{"name":"Basel SBB"},"departure":"${at(leaves)}"}}]}]}"""
+        return """{"connections":[{"to":{"arrival":"${at(leaves.plusMinutes(12))}"},"sections":[{"journey":null,"walk":{"duration":240}},{"journey":{"category":"B","number":"30","to":"Bad Bahnhof"},"departure":{"station":{"name":"Basel, Claraplatz"},"departure":"${at(leaves)}"}}]}]}"""
     }
 
     @After
@@ -141,9 +141,11 @@ class PhoneTest {
         assertEquals("com.android.settings", device.currentPackageName)
         device.pressHome()
         Thread.sleep(2_000)
+        // The app may have sent by itself while the settings were still open.
+        requests.clear()
         val worker = TestListenableWorkerBuilder<SendWorker>(context).build()
         assertEquals(ListenableWorker.Result.success(), worker.doWork())
-        val sent = generateSequence { requests.poll(5, TimeUnit.SECONDS) }.first { "/days" in it.line }
+        val sent = generateSequence { requests.poll(5, TimeUnit.SECONDS) }.last { "/days" in it.line }
         assertEquals("Bearer k1", sent.key)
         val today = JSONObject(sent.body).getJSONArray("days").getJSONObject(0)
         assertEquals(LocalDate.now().toString(), today.getString("day"))
@@ -235,7 +237,7 @@ class PhoneTest {
         waitFor("a Wi-Fi with a name") { Wifi.now(context) != null }
         store.timetable = store.address
         store.home = Wifi.now(context)
-        store.from = Stop("1", "Basel SBB")
+        store.from = Stop("Basel, Clarastrasse 10", "Basel, Clarastrasse 10")
         store.to = Stop("2", "Basel, Messeplatz")
         store.lastBus = 0
         context.startActivity(Intent(context, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -249,7 +251,7 @@ class PhoneTest {
         try {
             leaveTheWifi()
             waitFor("the bus") { shown("bus") != null }
-            assertTrue(shown("bus"), shown("bus")!!.startsWith("Bus 30 at "))
+            assertTrue(shown("bus"), shown("bus")!!.startsWith("Claraplatz: Bus 30 at "))
             device.openNotification()
             Thread.sleep(2_000)
             picture("bus")
@@ -268,6 +270,7 @@ class PhoneTest {
         Places.went(context, now)
         val sent = generateSequence { next() }.first { "/visit" in it.line }
         assertEquals(70 * 60_000L, JSONObject(sent.body).run { getLong("left") - getLong("arrived") })
+        waitFor("the notification", 10) { shown("gym") != null }
         assertEquals("70 minutes at the gym", shown("gym"))
         // Gone without having come says nothing.
         Places.went(context, now)

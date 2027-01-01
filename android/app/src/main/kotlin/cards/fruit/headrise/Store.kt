@@ -60,6 +60,7 @@ class Store(context: Context) {
         get() = kept.getString("home", null)
         set(value) = kept.edit(commit = true) { putString("home", value) }
 
+    /** Your address. In the first version it was a stop, which still works, without the way to it. */
     var from: Stop?
         get() = kept.getString("from", null)?.let(Stop::parse)
         set(value) = kept.edit(commit = true) { putString("from", value?.write()) }
@@ -67,11 +68,6 @@ class Store(context: Context) {
     var to: Stop?
         get() = kept.getString("to", null)?.let(Stop::parse)
         set(value) = kept.edit(commit = true) { putString("to", value?.write()) }
-
-    /** Minutes on foot to the stop. */
-    var walk: Int
-        get() = kept.getInt("walk", 3)
-        set(value) = kept.edit(commit = true) { putInt("walk", value) }
 
     /** When you last left home, in milliseconds. */
     var lastBus: Long

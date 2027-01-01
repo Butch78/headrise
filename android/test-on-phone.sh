@@ -15,11 +15,12 @@ start() { emulator -avd phone -no-window -gpu swiftshader_indirect -no-audio -no
 trap 'adb emu kill || true' EXIT
 # The connection breaks off while the phone starts, so this asks again each time.
 booted() { [ "$(timeout 10 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; }
-# Now and then one hangs while it starts, and the next one does not.
+# Now and then one hangs while it starts, and the next one does not. On a slow machine all need longer.
 for try in 1 2 3; do
   start
-  for _ in {1..60}; do booted && break 2; sleep 2; done
+  for ((n = 0; n < 60 * try; n++)); do booted && break 2; sleep 2; done
   echo "Start $try took too long"
+  tail -5 emulator.log
   kill %% && wait %% || true
   rm -f "$ANDROID_AVD_HOME"/phone.avd/*.lock
 done
@@ -27,6 +28,8 @@ booted
 until timeout 10 adb shell service check package 2> /dev/null | grep -q ": found"; do sleep 2; done
 sleep 10
 adb shell settings put global window_animation_scale 0
+# The emulated phone is slow at first, and "System UI is not responding" would cover the app.
+adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent 82
 mkdir -p pictures
 adb install -r "$apk"/debug/app-debug.apk
@@ -42,8 +45,17 @@ site=$!
 trap 'kill $site; adb emu kill || true' EXIT
 adb shell appops set cards.fruit.headrise REQUEST_INSTALL_PACKAGES allow
 adb shell am instrument -w -e class cards.fruit.headrise.UpdateTest cards.fruit.headrise.test/androidx.test.runner.AndroidJUnitRunner || true
+# Android may still be at it, because Google looks at each new app first.
+for _ in {1..30}; do
+  adb shell dumpsys package cards.fruit.headrise | grep -m1 versionCode > pictures/version.txt || true
+  grep -q "versionCode=2 " pictures/version.txt && break
+  sleep 3
+done
+cat pictures/version.txt
 adb logcat -d -s Headrise
-adb shell dumpsys package cards.fruit.headrise | grep -m1 versionCode | tee pictures/version.txt
+if ! grep -q "versionCode=2 " pictures/version.txt; then
+  adb logcat -d | grep -iE "PackageInstaller|PackageManager|verif|WM-Worker" | tail -60 || true
+fi
 # As on the first day: the setup, and then the pages in Chrome.
 adb shell pm clear cards.fruit.headrise
 adb shell am start -W -n cards.fruit.headrise/.OpenActivity

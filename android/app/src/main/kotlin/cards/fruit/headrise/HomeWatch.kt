@@ -10,6 +10,7 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
@@ -50,6 +51,26 @@ class HomeWatch : Service() {
     private var leaving: ScheduledFuture<*>? = null
     private var callback: ConnectivityManager.NetworkCallback? = null
 
+    /** The same news by two other ways, because now and then the first one does not come. */
+    private val other =
+        object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = look("another network")
+
+            override fun onLost(network: Network) = look("no network")
+        }
+    private val told =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = look("the Wi-Fi changed")
+        }
+
+    override fun onCreate() {
+        super.onCreate()
+        networks.registerDefaultNetworkCallback(other)
+        val changes = IntentFilter(WifiManager.NETWORK_STATE_CHANGED_ACTION).apply { addAction(WifiManager.WIFI_STATE_CHANGED_ACTION) }
+        // Only the system sends these, and an app that is not exported to others still hears the system.
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(told, changes, RECEIVER_NOT_EXPORTED) else registerReceiver(told, changes)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -70,6 +91,8 @@ class HomeWatch : Service() {
         val heard = if (Build.VERSION.SDK_INT >= 31) Heard(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) else Heard()
         callback = heard
         networks.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), heard)
+        // It may have gone just while nobody listened.
+        look("listening anew")
     }
 
     private inner class Heard : ConnectivityManager.NetworkCallback {
@@ -80,26 +103,41 @@ class HomeWatch : Service() {
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             val name = Wifi.of(capabilities)
-            later.execute {
-                current = network
-                recognise(network, name, 0)
+            runCatching {
+                later.execute {
+                    current = network
+                    recognise(network, name, 0)
+                }
             }
         }
 
-        override fun onLost(network: Network) {
-            // The phone may sleep in your pocket before this is through.
-            val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headrise:bus")
-            awake.acquire(TimeUnit.SECONDS.toMillis(90))
-            later.execute {
-                if (network == current) current = null
-                Log.i("Headrise", if (network == home) "Left the Wi-Fi at home" else "Left another Wi-Fi")
-                if (network != home) return@execute awake.release()
-                home = null
-                leaving?.cancel(false)
-                // It may only be out of reach for a moment.
-                leaving = later.schedule({ left(awake) }, WAIT, TimeUnit.SECONDS)
-            }
+        override fun onLost(network: Network) = look("the Wi-Fi is lost")
+    }
+
+    /** Whether the Wi-Fi at home is still there. Each way of hearing that something changed ends here. */
+    private fun look(why: String) {
+        // The phone may sleep in your pocket before this is through.
+        val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headrise:bus")
+        awake.acquire(TimeUnit.SECONDS.toMillis(10))
+        // After the service ended, there is nothing left to do.
+        runCatching {
+            later.execute { gone(why) }
+            // The news can come a moment before it is so.
+            later.schedule({ gone("$why, a moment ago") }, 5, TimeUnit.SECONDS)
         }
+    }
+
+    private fun gone(why: String) {
+        val was = home ?: return
+        if (networks.getNetworkCapabilities(was)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) return
+        Log.i("Headrise", "Left the Wi-Fi at home: $why")
+        home = null
+        if (current == was) current = null
+        val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headrise:bus")
+        awake.acquire(TimeUnit.SECONDS.toMillis(90))
+        leaving?.cancel(false)
+        // It may only be out of reach for a moment.
+        leaving = later.schedule({ left(awake) }, WAIT, TimeUnit.SECONDS)
     }
 
     /** Android sometimes leaves the name out at first, and may say nothing more until you leave. So this asks again. */
@@ -136,6 +174,8 @@ class HomeWatch : Service() {
 
     override fun onDestroy() {
         callback?.let(networks::unregisterNetworkCallback)
+        networks.unregisterNetworkCallback(other)
+        unregisterReceiver(told)
         later.shutdownNow()
         super.onDestroy()
     }

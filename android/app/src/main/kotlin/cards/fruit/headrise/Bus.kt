@@ -21,7 +21,7 @@ import kotlin.concurrent.thread
 import org.json.JSONException
 import org.json.JSONObject
 
-/** A stop as the timetable knows it. */
+/** A stop or an address as the timetable knows it. An address has no number there, and its words are its `id`. */
 data class Stop(val id: String, val name: String) {
     fun write(): String = JSONObject().put("id", id).put("name", name).toString()
 
@@ -30,24 +30,39 @@ data class Stop(val id: String, val name: String) {
     }
 }
 
-/** One way to get there. `line` is what you get on first, such as Bus 12. */
-data class Ride(val line: String, val from: String, val towards: String, val leaves: Instant, val arrives: Instant, val then: List<String>)
+/**
+ * One way to get there. `line` is what you get on first, such as Bus 12, at the stop `from` after `walk`. From an
+ * address the timetable chooses the stop and knows the way on foot.
+ */
+data class Ride(
+    val line: String,
+    val from: String,
+    val towards: String,
+    val walk: Duration,
+    val leaves: Instant,
+    val arrives: Instant,
+    val then: List<String>,
+) {
+    val go: Instant
+        get() = leaves - walk
+}
 
-/** The Swiss timetable with its delays, from transport.opendata.ch. It learns only the two stops. */
+/** The Swiss timetable with its delays, from transport.opendata.ch. It learns only the two places. */
 object Timetable {
     // Comes as +0100, and is written in its manual as +01:00.
     private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss[XXX][XX]")
 
     fun search(address: String, words: String): List<Stop> {
-        val stations = read("$address/v1/locations?type=station&query=${coded(words)}").getJSONArray("stations")
+        val stations = read("$address/v1/locations?query=${coded(words)}").getJSONArray("stations")
         return (0 until stations.length())
             .map { stations.getJSONObject(it) }
-            .filter { !it.isNull("id") && !it.isNull("name") }
-            .map { Stop(it.getString("id"), it.getString("name")) }
+            .filter { !it.isNull("name") }
+            .map { Stop(if (it.isNull("id")) it.getString("name") else it.getString("id"), it.getString("name")) }
+            .distinct()
     }
 
     fun rides(address: String, from: Stop, to: Stop): List<Ride> =
-        parse(read("$address/v1/connections?from=${coded(from.id)}&to=${coded(to.id)}&limit=6"))
+        parse(read("$address/v1/connections?from=${coded(from.id)}&to=${coded(to.id)}&limit=10"))
 
     fun parse(answer: JSONObject): List<Ride> {
         val all = answer.getJSONArray("connections")
@@ -60,10 +75,12 @@ object Timetable {
         val rides = (0 until sections.length()).map { sections.getJSONObject(it) }.filter { !it.isNull("journey") }
         val first = rides.firstOrNull() ?: return null
         val start = first.getJSONObject("departure")
+        val before = sections.getJSONObject(0).takeIf { it.isNull("journey") }?.optJSONObject("walk")?.optLong("duration") ?: 0
         return Ride(
             line(first.getJSONObject("journey")),
             start.getJSONObject("station").getString("name"),
             first.getJSONObject("journey").optString("to"),
+            Duration.ofSeconds(before),
             time(start, "departure") ?: return null,
             time(connection.getJSONObject("to"), "arrival") ?: return null,
             rides.drop(1).map { line(it.getJSONObject("journey")) },
@@ -79,13 +96,15 @@ object Timetable {
 
     private fun line(journey: JSONObject): String {
         val kind = if (journey.isNull("category")) "" else journey.getString("category")
-        val number = if (journey.isNull("number")) "" else journey.getString("number")
+        val number = if (journey.isNull("number")) "" else journey.getString("number").trimStart('0')
         return when (kind) {
             "B", "BUS", "NFB" -> "Bus $number"
             "T", "NFT" -> "Tram $number"
-            "S" -> "S$number"
+            "S", "SN" -> "$kind$number"
+            // It sometimes leaves out the kind for the city of Zürich, where 2 to 17 are trams.
+            "" -> if (journey.optString("operator").startsWith("VBZ") && number.toIntOrNull() in 2..17) "Tram $number" else "Bus $number"
             else -> "$kind $number"
-        }.trim().ifEmpty { "Connection" }
+        }.trim()
     }
 
     private fun coded(words: String) = URLEncoder.encode(words, "UTF-8")
@@ -108,16 +127,27 @@ object Timetable {
 /** What the notification says: a line, and more about it. */
 data class Words(val title: String, val text: String)
 
-/** The next one that you still reach on foot, and the one after it. */
-fun say(rides: List<Ride>, now: Instant, walk: Duration, zone: ZoneId): Words? {
+/** Without the town, such as Messeplatz. */
+private fun short(name: String) = name.substringAfter(", ")
+
+/** The one that gets you there first, of those that you still reach on foot, and the next best. */
+fun say(rides: List<Ride>, now: Instant, zone: ZoneId): Words? {
     fun clock(at: Instant) = at.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
-    val reached = rides.filter { it.leaves >= now + walk }
+    // You are on your way already, so half a minute late is not too late. Of two that arrive together, the one that
+    // leaves you more time.
+    val reached = rides.filter { it.go >= now.minusSeconds(30) }.sortedWith(compareBy<Ride> { it.arrives }.thenByDescending { it.go })
     val ride = reached.firstOrNull() ?: return null
+    val wait = Duration.between(now, ride.go).toMinutes()
+    val walk = (ride.walk.seconds + 59) / 60
     val change = if (ride.then.isEmpty()) "" else " Then ${ride.then.joinToString(", ")}."
-    val next = reached.getOrNull(1)?.let { " After that: ${it.line} at ${clock(it.leaves)}." }.orEmpty()
+    val next =
+        reached
+            .firstOrNull { it.arrives > ride.arrives }
+            ?.let { "\nOr ${short(it.from)}: ${it.line} at ${clock(it.leaves)}, there at ${clock(it.arrives)}." }
+            .orEmpty()
     return Words(
-        "${ride.line} at ${clock(ride.leaves)}, in ${Duration.between(now, ride.leaves).toMinutes()} min",
-        "From ${ride.from} towards ${ride.towards}.$change You arrive at ${clock(ride.arrives)}.$next",
+        "${short(ride.from)}: ${ride.line} at ${clock(ride.leaves)}",
+        "${if (wait < 1) "Go now" else "Go in $wait min"}, $walk min on foot. Towards ${short(ride.towards)}.$change There at ${clock(ride.arrives)}.$next",
     )
 }
 
@@ -139,8 +169,8 @@ object Bus {
         for (attempt in 1..tries) {
             try {
                 val rides = Timetable.rides(store.timetable, from, to)
-                words = say(rides, Instant.now(), Duration.ofMinutes(store.walk.toLong()), ZoneId.systemDefault())
-                    ?: Words("Nothing leaves soon", "No connection was found from ${from.name} to ${to.name}. Tap to look again.")
+                words = say(rides, Instant.now(), ZoneId.systemDefault())
+                    ?: Words("Nothing leaves soon", "No connection to ${to.name} was found. Tap to look again.")
                 break
             } catch (error: Exception) {
                 // No names of stops here: only what went wrong.

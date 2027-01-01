@@ -256,19 +256,15 @@ class SetupActivity : ComponentActivity() {
         step(
             "Bus when you leave",
             listOfNotNull(
-                    if (done) "When the phone leaves $home, it shows the next one from ${from?.name} to ${to?.name} that you reach in ${store.walk} min on foot."
-                    else "Shows the next bus, tram or train when the phone leaves your Wi-Fi at home.",
-                    "The Swiss timetable at transport.opendata.ch learns the two stops, and nothing else.",
+                    if (done) "When the phone leaves $home, it says which stop to walk to, and what to take to ${to?.name}."
+                    else "Says which stop to walk to, and what to take, when the phone leaves your Wi-Fi at home.",
+                    "The Swiss timetable at transport.opendata.ch learns your address and where you go, to choose the stop. Nobody else does.",
                 )
                 .joinToString(" "),
             done,
             (if (home == null) "Use the Wi-Fi I am on now" else "Wi-Fi: $home") to ::chooseWifi,
-            (from?.let { "From: ${it.name}" } ?: "Choose your stop") to { chooseStop("Your stop at home") { store.from = it } },
-            (to?.let { "To: ${it.name}" } ?: "Choose where to") to { chooseStop("Where you go") { store.to = it } },
-            "On foot to the stop: ${store.walk} min" to {
-                store.walk = store.walk % 15 + 1
-                draw()
-            },
+            (from?.let { "From: ${it.name}" } ?: "Set your home address") to { choosePlace("Your home address", "Street and number, town") { store.from = it } },
+            (to?.let { "To: ${it.name}" } ?: "Choose where to") to { choosePlace("Where you go", "A stop, or street and number, town") { store.to = it } },
             if (from != null && to != null) "Try it now" to { lifecycleScope.launch(Dispatchers.IO) { Bus.show(applicationContext) } } else null,
             if (home != null) "Switch off" to {
                 store.home = null
@@ -287,8 +283,8 @@ class SetupActivity : ComponentActivity() {
         placesChanged()
     }
 
-    private fun chooseStop(title: String, chosen: (Stop) -> Unit) =
-        askFor(title, "Such as Basel, Messeplatz") { words ->
+    private fun choosePlace(title: String, hint: String, chosen: (Stop) -> Unit) =
+        askFor(title, hint) { words ->
             val stops = withContext(Dispatchers.IO) { Timetable.search(store.timetable, words) }
             pick("Which one?", stops.map { it.name }) {
                 chosen(stops[it])
