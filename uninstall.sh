@@ -3,6 +3,7 @@
 # If you set up syncing, run sync/setup.sh remove first.
 set -uo pipefail
 [ -f "$HOME/.config/headrise/calendar.curl" ] && "$(dirname "$0")/calendar.sh" remove
+[ -f "$HOME/.config/systemd/user/headrise-update.timer" ] && "$(dirname "$0")/update.sh" off
 systemctl --user disable --now headrise.service
 rm -f "$HOME/.config/systemd/user/headrise.service"
 systemctl --user daemon-reload

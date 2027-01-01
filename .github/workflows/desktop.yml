@@ -1,0 +1,25 @@
+name: Desktop
+
+# On every push, also one that only changes the app: update.sh on your computer waits for this.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./setup.sh
+      - run: cargo fmt --all --check
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked
+      - run: shellcheck --severity=warning ./*.sh test/*.sh
+      - run: test/update.sh

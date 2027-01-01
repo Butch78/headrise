@@ -2,6 +2,7 @@
 /vendor
 /.claude
 /sync/node_modules
+/sync/node_modules.new
 /sync/.alchemy
 /sync/dist
 /site/node_modules

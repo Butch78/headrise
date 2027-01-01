@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 ORT=1.32.0
 mkdir -p vendor/onnxruntime
 get() { # url file sha256
-  [ -f "$2" ] || curl -fsSL -o "$2" "$1"
+  # Also when an older version is there.
+  echo "$3  $2" | sha256sum -c --status 2>/dev/null || curl -fsSL -o "$2" "$1"
   echo "$3  $2" | sha256sum -c --quiet
 }
 get "https://github.com/microsoft/onnxruntime/releases/download/v$ORT/onnxruntime-linux-x64-$ORT.tgz" \

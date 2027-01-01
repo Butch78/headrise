@@ -18,6 +18,15 @@ It builds the program, starts it at login and adds a seat icon to the bar. With 
 first spends about 5 minutes learning how you usually sit. `./uninstall.sh` removes
 everything; if you added the Claude Code hooks, run `./claude-hooks.sh remove` first.
 
+### Updates
+
+`./update.sh` brings this computer up to date with `main` on GitHub, and `./update.sh on` does that by itself every
+10 minutes. It takes a version only after its tests passed there (`.github/workflows/desktop.yml`), builds it here, and
+waits while you stretch, while Headrise is paused, and while this folder has unfinished work. If the monitor does not
+keep running with the new version, the one before comes back and a notification says so. Whoever can push to that
+repository can then run programs on your computer, so in a fork, be sure that is only you. `./update.sh status` shows
+what it did, and `./update.sh off` stops it.
+
 ## Use
 
 - **Click the icon** for the status and the next stretch, to pause, or to teach it your posture again.
