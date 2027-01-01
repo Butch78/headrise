@@ -7,7 +7,7 @@ import { dayName } from "./day.ts"
 export { dayName }
 
 export const WORKOUT_NAMES: Record<WorkoutId, string> = {
-  volume: "Bench press, volume",
+  volume: "Chest, volume",
   squat: "Squat",
   press: "Overhead press",
   deadlift: "Deadlift",

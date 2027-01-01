@@ -16,6 +16,7 @@ export const GymMessage = UiSchema.TaggedEnum({
   ClickedTakeBack: { at: Schema.Int },
   ClickedUndo: { last: Schema.Int },
   ChoseWeights: { maxes: Maxes, days: Schema.Int },
+  ChoseCut: { cut: Schema.Boolean },
   ChangedGoal: { sessions: Schema.Int },
   ClickedAddDevice: {},
   ClickedSignOut: {},
@@ -95,6 +96,8 @@ export const GymPage = Html.component({
             ? change({ _tag: "Start", days, once: maxes }, "nSuns has begun.")
             : change({ _tag: "SetMaxes", maxes }, "Weights saved.")
         ),
+      ChoseCut: ({ cut }) =>
+        quiet.run(change({ _tag: "SetCut", cut }, cut ? "This is the lighter version now." : "Back to the full version.")),
       ChangedGoal: ({ sessions }) => quiet.run(change({ _tag: "SetGoal", sessions }, "Goal saved.")),
       ClickedAddDevice: () =>
         quiet.run(AddDevice.make({}).pipe(Command.match({
@@ -150,7 +153,7 @@ export const GymPage = Html.component({
     }
     return h.main(
       h.header(
-        h.h1(programme === null ? "At the gym" : `Next: ${WORKOUT_NAMES[programme.next.workout]}`),
+        h.h1(programme === null ? "At the gym" : `Next: ${programme.next.cut ? programme.next.exercises[0]!.name : WORKOUT_NAMES[programme.next.workout]}`),
         h.p.class("soft").children(`${week} of ${gym.goal} sessions this week`)
       ),
       h.div.class("news").attr("role", "status").children(
@@ -208,6 +211,14 @@ export const GymPage = Html.component({
           max: 7,
           change: (sessions) => GymMessage.ChangedGoal({ sessions })
         }),
+        programme !== null && h.p.class("soft").children(
+          programme.next.cut
+            ? "You are on the version for a cut: fewer heavy sets, and more for shoulders, back and arms."
+            : "Eating less for a while? The version for a cut has fewer heavy sets, and more for shoulders, back and arms. Your weights stay."
+        ),
+        programme !== null && h.button.attr("type", "button").disabled(busy)
+          .on("click", GymMessage.ChoseCut({ cut: !programme.next.cut }))
+          .children(programme.next.cut ? "Go back to full nSuns" : "Use the version for a cut"),
         programme !== null && h.p.class("soft").children(
           "These are your training maxes, about 90% of what you can lift once. They go up by themselves after a good set. If a lift stalls, take a tenth off."
         ),

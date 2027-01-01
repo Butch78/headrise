@@ -192,6 +192,8 @@ export const Action = Schema.TaggedUnion({
   Undo: { last: At },
   Start: { days: Days, once: Weights },
   SetMaxes: { maxes: Weights },
+  /** Switches between the lighter version for a cut and the four full days. The weights stay. */
+  SetCut: { cut: Schema.Boolean },
   SetGoal: { sessions: Goal }
 })
 export type Action = typeof Action.Type
@@ -276,6 +278,14 @@ export type Sleep = typeof Sleep.Type
 const readSleep = HttpApiEndpoint.get("readSleep", "/api/sleep", { query: { day: DayName }, success: Sleep })
 const noteSleep = HttpApiEndpoint.post("noteSleep", "/api/sleep", {
   payload: Schema.Struct({ day: DayName, minutes: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 960 }))) }),
+  success: Schema.Void
+})
+
+/** The short routine after getting up. */
+export const Morning = Schema.Struct({ done: Schema.Boolean })
+const readMorning = HttpApiEndpoint.get("readMorning", "/api/morning", { query: { day: DayName }, success: Morning })
+const markMorning = HttpApiEndpoint.post("markMorning", "/api/morning", {
+  payload: Schema.Struct({ day: DayName, done: Schema.Boolean }),
   success: Schema.Void
 })
 
@@ -469,7 +479,7 @@ const readNudges = HttpApiEndpoint.get("readNudges", "/api/nudges", { success: N
 const setNudges = HttpApiEndpoint.post("setNudges", "/api/nudges", { payload: NudgeAction, success: Schema.Void })
 const tryNudge = HttpApiEndpoint.post("tryNudge", "/api/nudges/try", { success: Tried })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readSleep, noteSleep, readPeople, readPerson, notePeople, readChat, ask, tidyChat, readNudges, setNudges, tryNudge, addDevice, signOut).middleware(SignedIn) {}
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, readMorning, markMorning, drink, readSleep, noteSleep, readPeople, readPerson, notePeople, readChat, ask, tidyChat, readNudges, setNudges, tryNudge, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

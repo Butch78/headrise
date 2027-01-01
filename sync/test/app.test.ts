@@ -21,7 +21,9 @@ import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { type Gym, type Person, Portion } from "../src/api.ts"
-import { drunk } from "../app/TodayPage.ts"
+import { existsSync } from "node:fs"
+import { picturesOf } from "../app/pictures.ts"
+import { drunk, MORNING } from "../app/TodayPage.ts"
 import { behind, type Day, litres, pace as pacing } from "../app/today.ts"
 import { isQuiet, timeFor } from "../src/nudges.ts"
 import { reminder } from "../src/remind.ts"
@@ -39,6 +41,20 @@ const page = (gym: Gym, ago = 0) =>
   HtmlScene.make(GymPage, { now: new Date(2026, 11, 31), ago, gym, address: "example.com", initialDraft: null })
 const button = (name: string) => HtmlLocator.role("button", { name })
 const top = button("Set 3: 102.5 kg, 1 or more repeats")
+
+it("has pictures of every exercise", () => {
+  const names = [0, 4, 5].flatMap((days) =>
+    [null, "volume", "squat", "press", "deadlift", "bench"].flatMap((last) => {
+      const { exercises, extras } = plan(last, days, maxes)
+      return [...exercises, ...extras].map(({ name }) => name)
+    })
+  )
+  for (const name of [...names, ...MORNING.map(([name]) => name)]) {
+    const files = picturesOf(name)
+    expect(files.length, name).toBeGreaterThan(0)
+    for (const file of files) expect(existsSync(new URL(`../app/public${file}`, import.meta.url)), file).toBe(true)
+  }
+})
 
 describe("the app", () => {
   it.effect("ticks off sets and hands over the repeats", () =>

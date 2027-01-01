@@ -3,6 +3,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Plan } from "../src/nsuns.ts"
 import { Draft, SaveDraft } from "./draft.ts"
+import { credit, Pictures } from "./pictures.ts"
 import { Stepper } from "./parts.ts"
 
 export const WorkoutMessage = UiSchema.TaggedEnum({
@@ -32,7 +33,7 @@ export const Workout = Html.component({
 }).make({
   init: ($) => {
     const draft = $.props.initialDraft
-    return draft?.session === $.props.session ? { ticked: draft.ticked, reps: draft.reps } : { ticked: [], reps: 1 }
+    return draft?.session === $.props.session ? { ticked: draft.ticked, reps: draft.reps } : { ticked: [], reps: $.props.plan.cut ? 5 : 1 }
   },
   update: ($, message) => {
     const keep = (model: { readonly ticked: ReadonlyArray<string>; readonly reps: number }) =>
@@ -56,6 +57,7 @@ export const Workout = Html.component({
       plan.exercises.map((exercise, e) =>
         h.section.key(exercise.name).children(
           h.h2(exercise.name),
+          Pictures(h, exercise.name),
           h.ol.class("sets").children(
             exercise.sets.map((set, n) => {
               const id = `${e}-${n}`
@@ -74,7 +76,33 @@ export const Workout = Html.component({
           )
         )
       ),
-      h.p.class("soft").children("Tap a set when it is done. + means as many as you can do well."),
+      plan.extras.map((extra, e) =>
+        h.section.key(extra.name).children(
+          h.h2(extra.name),
+          Pictures(h, extra.name),
+          h.ol.class("sets").children(
+            Array.from({ length: extra.sets }, (_, n) => {
+              const id = `extra-${e}-${n}`
+              const done = model.ticked.includes(id)
+              return h.li.key(id).children(
+                h.button.class("set", done && "done")
+                  .attrs({
+                    type: "button",
+                    "aria-pressed": done ? "true" : "false",
+                    "aria-label": `${extra.name}, set ${n + 1}: ${extra.reps.replace("-", " to ")} repeats`
+                  })
+                  .on("click", WorkoutMessage.ToggledSet({ set: id }))
+                  .children(h.strong(extra.reps.replace("-", "–")), h.span("repeats"))
+              )
+            })
+          )
+        )
+      ),
+      h.p.class("soft").children(
+        plan.cut
+          ? "Tap a set when it is done. + means as many as you can do well, but stop with one or two left. 6 or more raise the weight. Where no weight is given, add some once every set reaches the higher number."
+          : "Tap a set when it is done. + means as many as you can do well."
+      ),
       plan.top !== null && Stepper(h, {
         label: `How many with ${plan.top} kg?`,
         value: model.reps,
@@ -87,7 +115,8 @@ export const Workout = Html.component({
           .children(busy ? "Saving…" : "I did this"),
         h.button.attr("type", "button").disabled(busy).on("click", WorkoutMessage.ClickedOther())
           .children("I did something else")
-      )
+      ),
+      credit(h)
     )
   }
 })

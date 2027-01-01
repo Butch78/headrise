@@ -196,3 +196,9 @@ textarea { min-height: 6rem; resize: vertical; }
 .chat .who { font-size: 0.9rem; color: var(--soft); }
 .ideas { display: grid; gap: 0.5rem; }
 .ideas button { text-align: start; }
+.pictures { display: flex; gap: 0.5rem; }
+.pictures img { width: 7.5rem; height: auto; aspect-ratio: 1; }
+.moves { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.5rem; }
+.moves li { display: grid; align-content: start; line-height: 1.35; }
+.moves .pictures { gap: 0; }
+.moves img { width: 50%; }

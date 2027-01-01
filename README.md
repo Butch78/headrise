@@ -71,6 +71,11 @@ up. How the second lift of a day follows from your main lifts is our own careful
 published versions differ. `headrise gym list` prints the session to take along. It is a lot of work, and
 not meant for someone new to lifting.
 
+While you eat less, *Use the version for a cut* in the app, or `headrise gym cut on`, switches to our own lighter
+version. It has four sessions with about a third of the barbell sets, none close to your limit, and smaller work for
+the back, side shoulders, arms and abs. Your training maxes stay. The set that decides uses 90%: 6 or more repeats raise
+the weight. Miss a session, and it is simply the next one.
+
 To see it in the browser or on your phone, set up [your own copy of the app](#in-the-browser-and-on-several-devices).
 
 *I did something else* counts any other visit. A day at the gym also keeps your streak alive.
@@ -250,6 +255,9 @@ both and checks them. The stretch card uses the Schibsted Grotesk typeface (SIL 
 Noodle and [Stretch Buddies](https://github.com/talhacaglar/stretch-buddies).
 
 ## License
+
+The pictures of exercises in `sync/app/public/exercises/` are not ours and stay under CC BY-SA 4.0: see the
+[notice](sync/app/public/exercises/LICENSE.md) there.
 
 [MITNC-1.0](LICENSE): MIT terms for everyone except Anthropic. It is source-available, not open source
 as the OSI defines it. MoveNet and ONNX Runtime are not part of this repository and keep their own

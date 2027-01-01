@@ -35,6 +35,10 @@ export type Set = typeof Set.Type
 export const Exercise = Schema.Struct({ name: Schema.String, sets: Schema.Array(Set) })
 export type Exercise = typeof Exercise.Type
 
+/** Smaller work without a training max: the weight is the one you can do that many repeats with. */
+export const Extra = Schema.Struct({ name: Schema.String, sets: Schema.Int, reps: Schema.String })
+export type Extra = typeof Extra.Type
+
 /** Percent of the training max, and repeats. */
 type Sets = ReadonlyArray<readonly [percent: number, reps: number]>
 
@@ -45,35 +49,93 @@ const HEAVY_BENCH: Sets = [[75, 5], [85, 3], [95, 1], [90, 3], [85, 5], [80, 3],
 const SECOND: Sets = [[50, 6], [60, 5], [70, 3], [70, 5], [70, 7], [70, 4], [70, 6], [70, 8]]
 const SECOND_LEGS: Sets = [[50, 5], ...SECOND.slice(1)]
 
-/** The set that decides whether the training max goes up: as many as you can with 95%. */
+// While you eat less: fewer heavy sets, none close to your limit, and the week starts with the incline.
+const CUT_HEAVY: Sets = [[70, 5], [80, 5], [90, 5], [80, 6], [80, 6], [75, 8]]
+const CUT_DEADLIFT: Sets = [[70, 5], [80, 5], [90, 5], [80, 5]]
+const CUT_INCLINE: Sets = [[70, 8], [80, 6], [85, 6], [85, 6], [80, 8]]
+const CUT_ROMANIAN: Sets = [[60, 8], [65, 8], [65, 8]]
+
+/** The set that decides whether the training max goes up: as many as you can with 95%, or 90% in a cut. */
 const TOP = 2
+
+interface Part {
+  readonly name: string
+  /** The main lift that this one is reckoned from, and its share of that training max. */
+  readonly of: readonly [LiftId, number]
+  readonly sets: Sets
+}
 
 interface Workout {
   readonly id: WorkoutId
-  readonly main: LiftId
-  readonly sets: Sets
-  readonly second: string
-  /** The main lift that the second one is reckoned from, and its share of that training max. */
-  readonly from: readonly [LiftId, number]
-  readonly secondSets: Sets
+  /** The first one is what the day is about. */
+  readonly parts: readonly [Part, ...Array<Part>]
+  readonly extras: ReadonlyArray<Extra>
 }
 
+const main = (lift: LiftId, sets: Sets): Part => ({ name: LIFT_NAMES[lift], of: [lift, 1], sets })
+const part = (name: string, lift: LiftId, share: number, sets: Sets): Part => ({ name, of: [lift, share], sets })
+const extra = (name: string, sets: number, reps: string): Extra => ({ name, sets, reps })
+
 const WORKOUTS: ReadonlyArray<Workout> = [
-  { id: "volume", main: "bench", sets: VOLUME, second: "Overhead press", from: ["press", 1], secondSets: SECOND },
-  { id: "squat", main: "squat", sets: HEAVY, second: "Sumo deadlift", from: ["deadlift", 0.9], secondSets: SECOND_LEGS },
-  { id: "press", main: "press", sets: HEAVY, second: "Incline bench press", from: ["bench", 0.8], secondSets: SECOND },
-  { id: "deadlift", main: "deadlift", sets: HEAVY_DEADLIFT, second: "Front squat", from: ["squat", 0.8], secondSets: SECOND_LEGS },
-  { id: "bench", main: "bench", sets: HEAVY_BENCH, second: "Close-grip bench press", from: ["bench", 0.85], secondSets: SECOND }
+  { id: "volume", parts: [main("bench", VOLUME), part("Overhead press", "press", 1, SECOND)], extras: [] },
+  { id: "squat", parts: [main("squat", HEAVY), part("Sumo deadlift", "deadlift", 0.9, SECOND_LEGS)], extras: [] },
+  { id: "press", parts: [main("press", HEAVY), part("Incline bench press", "bench", 0.8, SECOND)], extras: [] },
+  { id: "deadlift", parts: [main("deadlift", HEAVY_DEADLIFT), part("Front squat", "squat", 0.8, SECOND_LEGS)], extras: [] },
+  { id: "bench", parts: [main("bench", HEAVY_BENCH), part("Close-grip bench press", "bench", 0.85, SECOND)], extras: [] }
 ]
+
+/** Four sessions, and the deadlift last, so that it is the one that slides in a busy week. */
+const CUT_WORKOUTS: ReadonlyArray<Workout> = [
+  {
+    id: "volume",
+    parts: [part("Incline bench press", "bench", 0.8, CUT_INCLINE)],
+    extras: [
+      extra("Chest-supported row", 4, "8-10"),
+      extra("Lat pulldown", 3, "10-12"),
+      extra("Lateral raise", 4, "12-20"),
+      extra("Triceps pushdown", 3, "10-15")
+    ]
+  },
+  {
+    id: "squat",
+    parts: [main("squat", CUT_HEAVY), part("Romanian deadlift", "deadlift", 1, CUT_ROMANIAN)],
+    extras: [extra("Lateral raise", 3, "12-20"), extra("Calf raise", 3, "10-15"), extra("Cable crunch", 3, "10-15")]
+  },
+  {
+    id: "bench",
+    parts: [main("bench", CUT_HEAVY)],
+    extras: [
+      extra("Pull-up or pulldown", 4, "6-10"),
+      extra("Seated cable row", 3, "10-12"),
+      extra("Lateral raise", 4, "12-20"),
+      extra("Biceps curl", 3, "8-12")
+    ]
+  },
+  {
+    id: "deadlift",
+    parts: [main("deadlift", CUT_DEADLIFT)],
+    extras: [
+      extra("Leg press", 3, "10-12"),
+      extra("Lateral raise", 4, "12-20"),
+      extra("Incline curl", 3, "10-12"),
+      extra("Overhead triceps extension", 3, "10-15"),
+      extra("Hanging knee raise", 3, "8-15")
+    ]
+  }
+]
+
+/** What the setting for the number of days says in a cut. Older versions take it for four days. */
+export const CUT = 0
 
 /** The bench is trained twice a week, and only the heavy day has a set that decides. */
 const decides = (workout: Workout) => workout.id !== "volume"
 
 /** The four-day version leaves out the press day. */
 const after = (last: string | null, days: number): Workout => {
-  const from = WORKOUTS.findIndex((w) => w.id === last) + 1
-  const order = [...WORKOUTS.slice(from), ...WORKOUTS.slice(0, from)]
-  return order.find((w) => days >= 5 || w.id !== "press")!
+  const all = days === CUT ? CUT_WORKOUTS : WORKOUTS
+  const from = all.findIndex((w) => w.id === last) + 1
+  const order = [...all.slice(from), ...all.slice(0, from)]
+  return order.find((w) => days === CUT || days >= 5 || w.id !== "press")!
 }
 
 /** What the smallest pair of plates allows, and never less than the bar. */
@@ -84,7 +146,9 @@ const f = Math.fround
 
 export const Plan = Schema.Struct({
   workout: WorkoutId,
+  cut: Schema.Boolean,
   exercises: Schema.Array(Exercise),
+  extras: Schema.Array(Extra),
   /** The weight of the set whose repeats decide, if this workout has one. */
   top: Schema.NullOr(Schema.Number)
 })
@@ -93,28 +157,34 @@ export type Plan = typeof Plan.Type
 /** The session after `last`. */
 export const plan = (last: string | null, days: number, maxes: Maxes): Plan => {
   const workout = after(last, days)
-  const sets = (sets: Sets, max: number, main: boolean): ReadonlyArray<Set> =>
-    sets.map(([percent, reps], n) => ({
-      kg: onTheBar(f(f(max * percent) / 100)),
-      reps,
-      orMore: main && (n + 1 === sets.length || (n === TOP && decides(workout)))
-    }))
-  const main = sets(workout.sets, f(maxes[workout.main]), true)
-  const [from, share] = workout.from
+  const cut = days === CUT
+  const exercises = workout.parts.map(({ name, of: [lift, share], sets }, p) => {
+    const max = f(f(maxes[lift]) * f(share))
+    return {
+      name,
+      sets: sets.map(([percent, reps], n) => ({
+        kg: onTheBar(f(f(max * percent) / 100)),
+        reps,
+        // In a cut only the set that decides is open-ended.
+        orMore: p === 0 && ((!cut && n + 1 === sets.length) || (n === TOP && decides(workout)))
+      }))
+    }
+  })
   return {
     workout: workout.id,
-    top: decides(workout) ? main[TOP]!.kg : null,
-    exercises: [
-      { name: LIFT_NAMES[workout.main], sets: main },
-      { name: workout.second, sets: sets(workout.secondSets, f(f(maxes[from]) * f(share)), false) }
-    ]
+    cut,
+    exercises,
+    extras: workout.extras,
+    top: decides(workout) ? exercises[0]!.sets[TOP]!.kg : null
   }
 }
 
 /** The lift that goes up after this many repeats in the set that decides, and by how many kg. */
-export const raise = (id: WorkoutId, reps: number): { readonly lift: LiftId; readonly kg: number } | null => {
+export const raise = (id: WorkoutId, reps: number, cut: boolean): { readonly lift: LiftId; readonly kg: number } | null => {
   const workout = WORKOUTS.find((w) => w.id === id)!
-  if (!decides(workout) || reps < 2) return null
-  const legs = workout.main === "squat" || workout.main === "deadlift"
-  return { lift: workout.main, kg: reps < 4 || (reps < 6 && !legs) ? 2.5 : 5 }
+  const [lift] = workout.parts[0].of
+  if (!decides(workout) || reps < (cut ? 6 : 2)) return null
+  const legs = lift === "squat" || lift === "deadlift"
+  if (cut) return { lift, kg: reps >= 8 && legs ? 5 : 2.5 }
+  return { lift, kg: reps < 4 || (reps < 6 && !legs) ? 2.5 : 5 }
 }

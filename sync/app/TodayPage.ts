@@ -3,10 +3,11 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Gym, type Water, type WaterAction } from "../src/api.ts"
-import { Drink, LookAgain, NewId, NoteSleep, ReadFood, ReadGerman, ReadHealth, ReadPeople, ReadReading, ReadSleep, ReadWater } from "./client.ts"
+import { Drink, LookAgain, NewId, NoteSleep, ReadFood, ReadGerman, ReadHealth, ReadPeople, ReadReading, ReadSleep, ReadWater, MarkMorning, ReadMorning } from "./client.ts"
 import { TARGET } from "./meals.ts"
 import { dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
+import { credit, Pictures } from "./pictures.ts"
 import { AppRoute } from "./routes.ts"
 import { AIM, behind, type Day, hours, litres, number, SLEEP } from "./today.ts"
 
@@ -15,6 +16,13 @@ const SIZES = [250, 330, 500, 750] as const
 
 /** Hours slept, to note with one tap. */
 const NIGHTS = [4, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const
+/** Easy on purpose: it must not cost the heavy lifts anything. */
+export const MORNING = [
+  ["Push-ups", "10 to 15"],
+  ["Squats", "15"],
+  ["Dead bugs", "8 each side"],
+  ["Side plank", "20 to 30 seconds each side"]
+] as const
 
 /** The larger count, since a drink that is in both should not count twice. */
 export const drunk = ({ drinks, watch }: Water): number =>
@@ -26,6 +34,7 @@ export const TodayMessage = UiSchema.TaggedEnum({
   ClickedRemove: { id: Schema.String, ml: Schema.Int },
   ChoseSleep: { minutes: Schema.Int },
   ClickedChangeSleep: {},
+  MarkedMorning: { done: Schema.Boolean },
   Saved: { said: Schema.String },
   Failed: { behind: Schema.Boolean },
   Ticked: {}
@@ -54,6 +63,7 @@ export const TodayPage = Html.component({
     food: { query: ReadFood, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     water: { query: ReadWater, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     sleep: { query: ReadSleep, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
+    morning: { query: ReadMorning, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     health: { query: ReadHealth, args: () => ({}) },
     german: { query: ReadGerman, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     lastNight: { query: ReadReading, args: ({ props }) => ({ query: { day: dayName(props.now, 1) } }) },
@@ -75,6 +85,11 @@ export const TodayPage = Html.component({
           onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
         }))),
       ClickedChangeSleep: () => $.evolve({ changing: !$.model.changing }),
+      MarkedMorning: ({ done }) =>
+        quiet.run(MarkMorning.make({ payload: { day, done } }).pipe(Command.match({
+          onSuccess: () => TodayMessage.Saved({ said: done ? "Morning routine done." : "Taken back." }),
+          onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
+        }))),
       Saved: ({ said }) => $.evolve({ said }),
       Failed: ({ behind }) => {
         const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
@@ -87,8 +102,8 @@ export const TodayPage = Html.component({
     const { now, gym } = h.props
     const busy = h.isRunning(Drink) || h.isRunning(NewId)
     const today = dayName(now)
-    const { food, water, sleep, health, german, lastNight, people } = h.queries
-    const all = [food, water, sleep, health, german, lastNight, people]
+    const { food, water, morning, sleep, health, german, lastNight, people } = h.queries
+    const all = [food, water, morning, sleep, health, german, lastNight, people]
     const known = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | null =>
       AsyncResult.match(result, { onInitial: () => null, onFailure: () => null, onSuccess: ({ value }) => value as A | null })
 
@@ -96,6 +111,7 @@ export const TodayPage = Html.component({
       const [eaten, drinks, days, learning, night] = [known(food), known(water), known(health), known(german), known(lastNight)]
       const everyone = known(people)
       const slept = known(sleep)
+      const routine = known(morning)
       const watch = days?.find(({ day }) => day === today)
       const week = daysThisWeek(gym.sessions, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, -1))
       const went = gym.sessions.some(({ at }) => dayName(new Date(at)) === today)
@@ -164,6 +180,19 @@ export const TodayPage = Html.component({
           ),
           slept.minutes !== null && h.button.attr("type", "button").on("click", TodayMessage.ClickedChangeSleep())
             .children(model.changing ? "Keep it" : "Change it")
+        ),
+        routine !== null && h.section(
+          h.h2("Morning routine"),
+          !routine.done && h.ul.class("moves").children(MORNING.map(([name, much]) =>
+            h.li.key(name).children(Pictures(h, name), h.strong(name), h.span(much))
+          )),
+          !routine.done && h.p.class("soft").children(
+            "Two easy rounds after you weigh yourself. One counts too. No push-ups on a day with bench press."
+          ),
+          h.button.attrs({ type: "button", "aria-pressed": routine.done ? "true" : "false" }).disabled(h.isRunning(MarkMorning))
+            .on("click", TodayMessage.MarkedMorning({ done: !routine.done }))
+            .children(routine.done ? "Done today. Take it back" : "I did it"),
+          !routine.done && credit(h)
         ),
         drinks !== null && h.section.attr("id", "water").children(
           h.h2("Add water"),
