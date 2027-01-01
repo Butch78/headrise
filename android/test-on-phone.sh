@@ -27,6 +27,8 @@ booted
 until timeout 10 adb shell service check package 2> /dev/null | grep -q ": found"; do sleep 2; done
 sleep 10
 adb shell settings put global window_animation_scale 0
+# The emulated phone is slow at first, and "System UI is not responding" would cover the app.
+adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent 82
 mkdir -p pictures
 adb install -r "$apk"/debug/app-debug.apk
