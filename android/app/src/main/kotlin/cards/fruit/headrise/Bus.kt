@@ -1,5 +1,6 @@
 package cards.fruit.headrise
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,7 +8,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -221,5 +224,22 @@ class BusReceiver : BroadcastReceiver() {
                 result.finish()
             }
         }
+    }
+}
+
+/** The page opens it with headrise://bus. Without your address, or without leave to notify you, it leads to the setup. */
+class BusActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val store = Store(this)
+        val ready =
+            store.from != null && store.to != null && getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        if (ready) {
+            Toast.makeText(this, "Looking for your bus…", Toast.LENGTH_SHORT).show()
+            sendBroadcast(Intent(this, BusReceiver::class.java))
+        } else {
+            startActivity(Intent(this, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        finish()
     }
 }

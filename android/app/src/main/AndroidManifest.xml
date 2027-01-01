@@ -85,6 +85,20 @@
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
         </activity>
+        <!-- A button on the page opens this. It shows the notification and nothing else, and the page stays in front. -->
+        <activity
+            android:name=".BusActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="headrise" android:host="bus" />
+            </intent-filter>
+        </activity>
         <activity-alias
             android:name=".HealthUse"
             android:exported="true"

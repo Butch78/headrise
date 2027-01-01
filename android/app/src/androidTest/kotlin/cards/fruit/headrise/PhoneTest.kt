@@ -262,6 +262,22 @@ class PhoneTest {
     }
 
     @Test
+    fun showsTheBusWhenThePageAsks() {
+        store.timetable = store.address
+        store.to = Stop("2", "Basel, Messeplatz")
+        store.from = null
+        val page = "am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d headrise://bus"
+        shell(page)
+        assertNotNull("The setup, without an address", device.wait(Until.findObject(By.textStartsWith("Headrise on this phone")), 20_000))
+        device.pressHome()
+        store.from = Stop("Basel, Clarastrasse 10", "Basel, Clarastrasse 10")
+        shell(page)
+        waitFor("the bus", 20) { shown("bus") != null }
+        assertTrue(shown("bus"), shown("bus")!!.startsWith("Claraplatz: Bus 30 at "))
+        assertTrue("The page stays", device.currentPackageName != context.packageName)
+    }
+
+    @Test
     fun sendsAVisitToTheGym() {
         store.key = "k1"
         store.arrived = 0
