@@ -35,8 +35,9 @@ export const SHOPS: Record<"Coop" | "Aldi" | "Lidl", ReadonlyArray<ShopFood>> = 
     food("Betty Bossi chicken strips paprika and honey, 130 g", 31.2, 168, 5.95, `${COOP}6661313_001.jpg`),
     // An estimate from Betty Bossi's other Caesar salads.
     food("Betty Bossi Caesar salad with schnitzel, half the dressing", 20, 400, null, null),
-    // From Open Food Facts (7624841861953), for the whole 285 g with its dressing. Not on Coop's site.
-    food("Betty Bossi Classic salad with chicken and Maison dressing", 13.4, 325, null, null),
+    // From Open Food Facts (7624841861953), 325 kcal and 13.4 g for the whole 285 g.
+    // The 60 g of dressing is about 200 kcal of that, an estimate from the fat. Not on Coop's site.
+    food("Betty Bossi Classic salad with chicken, 30% of the dressing", 13, 185, null, null),
     food("Betty Bossi grilled chicken breast, 110 g", 25.3, 130, 4.95, `${COOP}6690821_001.jpg`),
     food("Coop High Protein Cottage Cheese, 200 g", 30, 160, null, null),
     food("Emmi High Protein Double Zero Choco, 330 ml", 26.4, 205, 3.15, `${COOP}7420361_001.jpg`),
