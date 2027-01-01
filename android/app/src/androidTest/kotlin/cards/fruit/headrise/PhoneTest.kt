@@ -74,7 +74,7 @@ class PhoneTest {
                         // Chunked when the length is not known: read what is there.
                         val body = headers["content-length"]?.toInt()?.let { n -> CharArray(n).also { var at = 0; while (at < n) at += reader.read(it, at, n - at) }.concatToString() }.orEmpty()
                         requests += Request(line, headers["authorization"], body)
-                        val answer = if ("/pair" in line) """{"key":"k1"}""" else if ("/days" in line || "/visit" in line) "" else if ("/connections" in line) ways() else day
+                        val answer = if ("/pair" in line) """{"key":"k1"}""" else if ("/days" in line || "/visit" in line) "" else if ("/connections" in line) ways(line) else day
                         one.getOutputStream().write("HTTP/1.1 $status x\r\nContent-Length: ${answer.length}\r\nConnection: close\r\n\r\n$answer".toByteArray())
                     }
                 }
@@ -83,10 +83,12 @@ class PhoneTest {
     }
 
     /** Of two stops that have nothing to do with anyone. */
-    private fun ways(): String {
-        val leaves = OffsetDateTime.now().plusMinutes(9)
+    private fun ways(line: String): String {
+        // The second stop is the quicker one.
+        val (number, minutes) = if ("from=3" in line) "31" to 8L else "30" to 9L
+        val leaves = OffsetDateTime.now().plusMinutes(minutes)
         fun at(time: OffsetDateTime) = time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ"))
-        return """{"connections":[{"to":{"arrival":"${at(leaves.plusMinutes(12))}"},"sections":[{"journey":{"category":"B","number":"30","to":"Bad Bahnhof"},"departure":{"station":{"name":"Basel SBB"},"departure":"${at(leaves)}"}}]}]}"""
+        return """{"connections":[{"to":{"arrival":"${at(leaves.plusMinutes(12))}"},"sections":[{"journey":{"category":"B","number":"$number","to":"Bad Bahnhof"},"departure":{"station":{"name":"Somewhere"},"departure":"${at(leaves)}"}}]}]}"""
     }
 
     @After
@@ -235,7 +237,7 @@ class PhoneTest {
         waitFor("a Wi-Fi with a name") { Wifi.now(context) != null }
         store.timetable = store.address
         store.home = Wifi.now(context)
-        store.from = Stop("1", "Basel SBB")
+        store.stops = listOf(Near(Stop("1", "Basel, Claraplatz"), 3), Near(Stop("3", "Basel, Wettsteinplatz"), 5))
         store.to = Stop("2", "Basel, Messeplatz")
         store.lastBus = 0
         context.startActivity(Intent(context, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -249,7 +251,7 @@ class PhoneTest {
         try {
             leaveTheWifi()
             waitFor("the bus") { shown("bus") != null }
-            assertTrue(shown("bus"), shown("bus")!!.startsWith("Bus 30 at "))
+            assertTrue(shown("bus"), shown("bus")!!.startsWith("Wettsteinplatz: Bus 31 at "))
             device.openNotification()
             Thread.sleep(2_000)
             picture("bus")

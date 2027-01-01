@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.location.Location
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -21,9 +22,13 @@ import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import java.time.Duration
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -62,6 +67,17 @@ object Places {
 
     fun allowed(context: Context) =
         context.may(Manifest.permission.ACCESS_FINE_LOCATION) && context.may(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+
+    /** Where the phone is, or null if that takes too long. */
+    @SuppressLint("MissingPermission")
+    suspend fun now(context: Context): Location? =
+        withTimeoutOrNull(8_000) {
+            suspendCancellableCoroutine { waiting ->
+                LocationServices.getFusedLocationProviderClient(context)
+                    .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                    .addOnCompleteListener { if (waiting.isActive) waiting.resume(if (it.isSuccessful) it.result else null) }
+            }
+        }
 
     /** Asks Android to tell when you come and go. It forgets that when the phone starts anew. */
     @SuppressLint("MissingPermission")

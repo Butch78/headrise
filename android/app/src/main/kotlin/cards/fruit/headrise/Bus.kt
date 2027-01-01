@@ -18,11 +18,17 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.concurrent.thread
+import kotlin.math.ceil
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** A stop as the timetable knows it. */
-data class Stop(val id: String, val name: String) {
+/** A stop as the timetable knows it. Where it is may be unknown. */
+data class Stop(val id: String, val name: String, val latitude: Double? = null, val longitude: Double? = null) {
+    /** Without the town, such as Messeplatz. */
+    val short
+        get() = name.substringAfter(", ")
+
     fun write(): String = JSONObject().put("id", id).put("name", name).toString()
 
     companion object {
@@ -30,8 +36,35 @@ data class Stop(val id: String, val name: String) {
     }
 }
 
-/** One way to get there. `line` is what you get on first, such as Bus 12. */
-data class Ride(val line: String, val from: String, val towards: String, val leaves: Instant, val arrives: Instant, val then: List<String>)
+/** A stop that you can walk to from home, and the minutes that it takes. */
+data class Near(val stop: Stop, val walk: Int) {
+    companion object {
+        fun write(all: List<Near>): String =
+            JSONArray(all.map { JSONObject().put("id", it.stop.id).put("name", it.stop.name).put("walk", it.walk) }).toString()
+
+        fun parse(text: String): List<Near> {
+            val all = JSONArray(text)
+            return (0 until all.length()).map { all.getJSONObject(it) }.map { Near(Stop.parse(it.toString()), it.getInt("walk")) }
+        }
+
+        /** Streets are seldom straight: a third longer than the bird flies, at 80 metres a minute. Null if that is no walk. */
+        fun minutes(metres: Float): Int? = ceil(metres * 1.3 / 80).toInt().coerceAtLeast(1).takeIf { it <= 30 }
+    }
+}
+
+/**
+ * One way to get there. `line` is what you get on first, such as Bus 12. It leaves from there at `leaves`, and for that
+ * you have to be at the stop that was asked about at `start`.
+ */
+data class Ride(
+    val line: String,
+    val from: String,
+    val towards: String,
+    val start: Instant,
+    val leaves: Instant,
+    val arrives: Instant,
+    val then: List<String>,
+)
 
 /** The Swiss timetable with its delays, from transport.opendata.ch. It learns only the two stops. */
 object Timetable {
@@ -43,7 +76,12 @@ object Timetable {
         return (0 until stations.length())
             .map { stations.getJSONObject(it) }
             .filter { !it.isNull("id") && !it.isNull("name") }
-            .map { Stop(it.getString("id"), it.getString("name")) }
+            .map {
+                // Here x is the latitude.
+                val at = it.optJSONObject("coordinate")
+                val (x, y) = (at?.optDouble("x") ?: Double.NaN) to (at?.optDouble("y") ?: Double.NaN)
+                Stop(it.getString("id"), it.getString("name"), x.takeUnless(Double::isNaN), y.takeUnless(Double::isNaN))
+            }
     }
 
     fun rides(address: String, from: Stop, to: Stop): List<Ride> =
@@ -60,11 +98,14 @@ object Timetable {
         val rides = (0 until sections.length()).map { sections.getJSONObject(it) }.filter { !it.isNull("journey") }
         val first = rides.firstOrNull() ?: return null
         val start = first.getJSONObject("departure")
+        val leaves = time(start, "departure") ?: return null
         return Ride(
             line(first.getJSONObject("journey")),
             start.getJSONObject("station").getString("name"),
             first.getJSONObject("journey").optString("to"),
-            time(start, "departure") ?: return null,
+            // Earlier, if it begins on foot to another stop.
+            if (sections.getJSONObject(0).isNull("journey")) time(connection.getJSONObject("from"), "departure") ?: leaves else leaves,
+            leaves,
             time(connection.getJSONObject("to"), "arrival") ?: return null,
             rides.drop(1).map { line(it.getJSONObject("journey")) },
         )
@@ -108,16 +149,31 @@ object Timetable {
 /** What the notification says: a line, and more about it. */
 data class Words(val title: String, val text: String)
 
-/** The next one that you still reach on foot, and the one after it. */
-fun say(rides: List<Ride>, now: Instant, walk: Duration, zone: ZoneId): Words? {
+/**
+ * Which stop to walk to: the one that gets you there first, of all that you still reach on foot. Of two that arrive
+ * together it is the one that you can leave later for. Then the next best.
+ */
+fun say(ways: Map<Near, List<Ride>>, now: Instant, zone: ZoneId): Words? {
     fun clock(at: Instant) = at.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
-    val reached = rides.filter { it.leaves >= now + walk }
-    val ride = reached.firstOrNull() ?: return null
+    val reached =
+        ways
+            .flatMap { (near, rides) -> rides.map { near to it } }
+            .map { (near, ride) -> Triple(near, ride, ride.start - Duration.ofMinutes(near.walk.toLong())) }
+            .filter { (_, _, go) -> go >= now }
+            .sortedWith(compareBy<Triple<Near, Ride, Instant>> { it.second.arrives }.thenByDescending { it.third })
+    val (near, ride, go) = reached.firstOrNull() ?: return null
+    val wait = Duration.between(now, go).toMinutes()
     val change = if (ride.then.isEmpty()) "" else " Then ${ride.then.joinToString(", ")}."
-    val next = reached.getOrNull(1)?.let { " After that: ${it.line} at ${clock(it.leaves)}." }.orEmpty()
+    val next =
+        reached
+            .firstOrNull { it.second.arrives > ride.arrives }
+            ?.let { (other, later, _) ->
+                "\nOr ${other.stop.short}: ${later.line} at ${clock(later.leaves)}, there at ${clock(later.arrives)}."
+            }
+            .orEmpty()
     return Words(
-        "${ride.line} at ${clock(ride.leaves)}, in ${Duration.between(now, ride.leaves).toMinutes()} min",
-        "From ${ride.from} towards ${ride.towards}.$change You arrive at ${clock(ride.arrives)}.$next",
+        "${near.stop.short}: ${ride.line} at ${clock(ride.leaves)}",
+        "${if (wait < 1) "Go now" else "Go in $wait min"}, ${near.walk} min on foot. Towards ${ride.towards}.$change There at ${clock(ride.arrives)}.$next",
     )
 }
 
@@ -134,13 +190,15 @@ object Bus {
     /** Looks up the next ones and shows them. Not for the main thread. `tries` is for when the connection just changed. */
     fun show(context: Context, tries: Int = 1) {
         val store = Store(context)
-        val (from, to) = (store.from ?: return) to (store.to ?: return)
+        val (stops, to) = store.stops.ifEmpty { return } to (store.to ?: return)
         var words: Words? = null
         for (attempt in 1..tries) {
             try {
-                val rides = Timetable.rides(store.timetable, from, to)
-                words = say(rides, Instant.now(), Duration.ofMinutes(store.walk.toLong()), ZoneId.systemDefault())
-                    ?: Words("Nothing leaves soon", "No connection was found from ${from.name} to ${to.name}. Tap to look again.")
+                // One that does not answer must not hide the other.
+                val answers = stops.map { near -> near to runCatching { Timetable.rides(store.timetable, near.stop, to) } }
+                if (answers.all { it.second.isFailure }) throw answers.first().second.exceptionOrNull()!!
+                words = say(answers.associate { (near, rides) -> near to rides.getOrDefault(emptyList()) }, Instant.now(), ZoneId.systemDefault())
+                    ?: Words("Nothing leaves soon", "No connection to ${to.name} was found. Tap to look again.")
                 break
             } catch (error: Exception) {
                 // No names of stops here: only what went wrong.

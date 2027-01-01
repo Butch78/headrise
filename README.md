@@ -203,9 +203,10 @@ what a page cannot do:
 - Steps and sleep from Health Connect, only what Garmin Connect put there. Hours that you noted yourself count first.
 - A widget with the protein and calories that are left, and water with one tap.
 - Reminders that pop up at the top of the screen.
-- The next bus, tram or train when the phone leaves your Wi-Fi at home. You choose the Wi-Fi and both stops in the app.
-  They stay on the phone, except that the timetable at [transport.opendata.ch](https://transport.opendata.ch/) learns
-  the two stops.
+- Which stop to walk to, and the bus, tram or train to take there, when the phone leaves your Wi-Fi at home. You add
+  every stop near home in the app, and it takes the one that gets you there first of those that you still reach on foot.
+  The Wi-Fi and the stops stay on the phone, except that the timetable at
+  [transport.opendata.ch](https://transport.opendata.ch/) learns the stops.
 - When you were at the gym, on the *Gym* page. You give the address in the app, and only the times leave the phone.
 
 To install it, open the [newest release](https://github.com/Butch78/headrise/releases/latest) on the phone and choose
