@@ -44,8 +44,17 @@ site=$!
 trap 'kill $site; adb emu kill || true' EXIT
 adb shell appops set cards.fruit.headrise REQUEST_INSTALL_PACKAGES allow
 adb shell am instrument -w -e class cards.fruit.headrise.UpdateTest cards.fruit.headrise.test/androidx.test.runner.AndroidJUnitRunner || true
+# Android may still be at it, because Google looks at each new app first.
+for _ in {1..30}; do
+  adb shell dumpsys package cards.fruit.headrise | grep -m1 versionCode > pictures/version.txt || true
+  grep -q "versionCode=2 " pictures/version.txt && break
+  sleep 3
+done
+cat pictures/version.txt
 adb logcat -d -s Headrise
-adb shell dumpsys package cards.fruit.headrise | grep -m1 versionCode | tee pictures/version.txt
+if ! grep -q "versionCode=2 " pictures/version.txt; then
+  adb logcat -d | grep -iE "PackageInstaller|PackageManager|verif|WM-Worker" | tail -60 || true
+fi
 # As on the first day: the setup, and then the pages in Chrome.
 adb shell pm clear cards.fruit.headrise
 adb shell am start -W -n cards.fruit.headrise/.OpenActivity
