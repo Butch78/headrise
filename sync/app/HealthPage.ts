@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html"
 import type { HealthDay } from "../src/api.ts"
 import { ReadHealth } from "./client.ts"
 import { dayName, shown } from "./parts.ts"
+import { ScreenTime } from "./ScreenTime.ts"
 
 /** Minutes of movement a week that the World Health Organization advises at least. */
 const ACTIVE = 150
@@ -135,7 +136,8 @@ export const HealthPage = Html.component({
         onFailure: () =>
           h.p.class("trouble").attr("role", "alert").children("There is no connection. Load the page again."),
         onSuccess: ({ value }) => page(value)
-      })
+      }),
+      ScreenTime(h, { key: "screen", props: { now: h.props.now } })
     )
   }
 })

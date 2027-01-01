@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="setup" android:icon="@mipmap/icon" android:shortcutShortLabel="@string/setup_short" android:shortcutLongLabel="@string/setup">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="cards.fruit.headrise" android:targetClass="cards.fruit.headrise.SetupActivity" />
+    </shortcut>
+</shortcuts>

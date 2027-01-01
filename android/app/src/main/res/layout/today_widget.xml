@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/card" android:gravity="center_vertical" android:orientation="vertical" android:padding="14dp"
+    android:theme="@style/Headrise" tools:ignore="HardcodedText">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false">
+        <LinearLayout android:id="@+id/food" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="12dp" tools:ignore="RtlSymmetry">
+            <TextView android:id="@+id/protein" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:text="Protein" android:textColor="@color/ink" android:textSize="20sp" android:textStyle="bold" />
+            <ProgressBar android:id="@+id/protein_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginVertical="4dp" android:progressDrawable="@drawable/progress" />
+            <TextView android:id="@+id/kcal" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:textColor="@color/soft" android:textSize="13sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/drunk" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/water" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:text="Water" android:textColor="@color/ink" android:textSize="20sp" android:textStyle="bold" />
+            <ProgressBar android:id="@+id/water_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginVertical="4dp" android:progressDrawable="@drawable/progress" />
+            <TextView android:id="@+id/water_goal" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:textColor="@color/soft" android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
+        <TextView android:id="@+id/glass" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_marginEnd="8dp" android:background="@drawable/button" android:gravity="center" android:text="+250 ml" android:textColor="@color/wall" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/bottle" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:background="@drawable/button" android:gravity="center" android:text="+500 ml" android:textColor="@color/wall" android:textSize="15sp" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

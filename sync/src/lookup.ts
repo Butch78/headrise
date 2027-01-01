@@ -83,7 +83,7 @@ const area = Effect.fnUntraced(function* (name: Area, from: string, to: string, 
     case "health": {
       return yield* sql`
         SELECT day, steps, walks, active AS active_minutes, resting AS resting_heart_rate, stress, charged AS body_battery_high
-        FROM health WHERE day BETWEEN ${from} AND ${to} ORDER BY day
+        FROM health_days WHERE day BETWEEN ${from} AND ${to} ORDER BY day
       `
     }
     case "gym": {
@@ -99,7 +99,7 @@ const area = Effect.fnUntraced(function* (name: Area, from: string, to: string, 
       }
     }
     case "sleep": {
-      return yield* sql`SELECT day AS woke_up_on, minutes FROM sleep WHERE day BETWEEN ${from} AND ${to} ORDER BY day`
+      return yield* sql`SELECT day AS woke_up_on, minutes FROM slept WHERE day BETWEEN ${from} AND ${to} ORDER BY day`
     }
     case "morning": {
       return {

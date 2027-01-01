@@ -185,6 +185,28 @@ allow it, with or without adding. The browser has to be signed in to Headrise.
 - What it looks up goes to Anthropic, as part of your chat.
 - *Claude in your chats* on *Today* shows whether it is connected and what it added, and *Disconnect* ends it at once. So does `sync/app.sh out`.
 
+## On an Android phone
+
+The app in `android/` shows the same pages, in the Chrome that you already use and with its sign-in. Around them it has
+what a page cannot do:
+
+- Screen time: how long you were on your phone and in which apps, on the *Health* page. It sends the names of the apps
+  and the minutes, about once an hour, and never what is on the screen.
+- Steps and sleep from Health Connect, only what Garmin Connect put there. Hours that you noted yourself count first.
+- A widget with the protein and calories that are left, and water with one tap.
+- Reminders that pop up at the top of the screen.
+
+To install it, open the [newest release](https://github.com/Butch78/headrise/releases/latest) on the phone and choose
+`headrise.apk`. Its first screen leads through the rest, and everything but *Connect* can be left out. Later, hold the
+icon and choose *Phone settings* to come back to it. New versions install by themselves while the phone lies still.
+
+Its key for the Worker can send these days, read today's protein, calories and water, and add water, and nothing else.
+*Disconnect the phone* on the *Health* page ends it, and so does `sync/app.sh out`.
+
+`.github/workflows/android.yml` tests each change in `android/` on an emulated phone, signs it and releases it. For your
+own copy, change the address in `Store.kt` and the manifest, run `android/make-key.sh you/headrise` once, and put the
+fingerprint that it shows into `sync/src/phone.ts`.
+
 ## Reminders on your phone
 
 [The app](#in-the-browser-and-on-several-devices) can send notifications to your phone, also while it is closed. In Chrome

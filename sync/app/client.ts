@@ -259,6 +259,30 @@ export class UndoClaude extends UiHttpApi.CommandService<UndoClaude>()("app/Undo
   invalidates: () => [ReadClaude, ReadFood, ReadWater, ReadSleep, ReadReading]
 }) {}
 
+export class ReadScreen extends UiHttpApi.QueryService<ReadScreen>()("app/ReadScreen", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readScreen",
+  staleTime: "1 minute"
+}) {}
+
+export class AllowPhone extends UiHttpApi.CommandService<AllowPhone>()("app/AllowPhone", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "allowPhone",
+  invalidates: () => [ReadScreen]
+}) {}
+
+export class StopPhone extends UiHttpApi.CommandService<StopPhone>()("app/StopPhone", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "stopPhone",
+  invalidates: () => [ReadScreen]
+}) {}
+
 export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   api: BrowserApi,
   client: Client,
@@ -277,7 +301,8 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
     ReadPerson,
     ReadChat,
     ReadNudges,
-    ReadClaude
+    ReadClaude,
+    ReadScreen
   ]
 }) {}
 
@@ -299,7 +324,8 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
     ReadPerson,
     ReadChat,
     ReadNudges,
-    ReadClaude
+    ReadClaude,
+    ReadScreen
   ]
 }) {}
 
@@ -341,7 +367,8 @@ export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
     ReadPerson,
     ReadChat,
     ReadNudges,
-    ReadClaude
+    ReadClaude,
+    ReadScreen
   ]
 }) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void))
@@ -373,6 +400,9 @@ export const live = Layer.mergeAll(
   AllowClaude.layer,
   StopClaude.layer,
   UndoClaude.layer,
+  ReadScreen.layer,
+  AllowPhone.layer,
+  StopPhone.layer,
   Learn.layer,
   Eat.layer,
   NewId.layer,

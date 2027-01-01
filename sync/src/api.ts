@@ -275,13 +275,14 @@ export const Water = Schema.Struct({
 export type Water = typeof Water.Type
 
 export const WATER_LIMITS = [10, 3000] as const
+/** The browser picks the id, so sending it twice notes it once. */
+const NewDrink = {
+  id: Id,
+  day: DayName,
+  ml: Schema.Int.check(Schema.isBetween({ minimum: WATER_LIMITS[0], maximum: WATER_LIMITS[1] }))
+}
 export const WaterAction = Schema.TaggedUnion({
-  /** The browser picks the id, so sending it twice notes it once. */
-  Drink: {
-    id: Id,
-    day: DayName,
-    ml: Schema.Int.check(Schema.isBetween({ minimum: WATER_LIMITS[0], maximum: WATER_LIMITS[1] }))
-  },
+  Drink: NewDrink,
   Remove: { id: Id }
 })
 export type WaterAction = typeof WaterAction.Type
@@ -557,6 +558,76 @@ const allowClaude = HttpApiEndpoint.post("allowClaude", "/api/claude/allow", {
 })
 const stopClaude = HttpApiEndpoint.post("stopClaude", "/api/claude/stop", { success: Schema.Void })
 
+/** SHA-256 of what only the Android app knows, in hex. */
+export const PhoneChallenge = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))
+const Hex = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))
+const DayMinutes = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1500 }))
+
+/** A day on the phone. Null is what the app was not allowed to look at. Of the apps only names and minutes. */
+export const PhoneDay = Schema.Struct({
+  day: DayName,
+  screen: Schema.NullOr(DayMinutes),
+  steps: Count,
+  sleep: Schema.NullOr(DayMinutes),
+  apps: Schema.Array(Schema.Struct({ app: Name, minutes: DayMinutes })).check(Schema.isMaxLength(200))
+})
+export type PhoneDay = typeof PhoneDay.Type
+
+export const Screen = Schema.Struct({
+  /** Whether a phone may send. */
+  connected: Schema.Boolean,
+  /** The last seven that are known, the newest first. */
+  days: Schema.Array(Schema.Struct({ day: DayName, minutes: Schema.Int })),
+  /** Of the day that was asked for, the longest first. */
+  apps: Schema.Array(Schema.Struct({ app: Schema.String, minutes: Schema.Int }))
+})
+export type Screen = typeof Screen.Type
+
+const readScreen = HttpApiEndpoint.get("readScreen", "/api/screen", { query: { day: DayName }, success: Screen })
+const allowPhone = HttpApiEndpoint.post("allowPhone", "/api/phone/allow", {
+  payload: Schema.Struct({ challenge: PhoneChallenge }),
+  success: Code
+})
+const stopPhone = HttpApiEndpoint.post("stopPhone", "/api/phone/stop", { success: Schema.Void })
+
+export class PhoneKey extends HttpApiMiddleware.Service<PhoneKey>()("Headrise/PhoneKey", {
+  security: { key: HttpApiSecurity.bearer },
+  error: HttpApiError.Unauthorized
+}) {}
+
+const Widget = Schema.Struct({
+  protein: Schema.Int,
+  proteinGoal: Schema.Int,
+  kcal: Schema.Int,
+  kcalGoal: Schema.Int,
+  water: Schema.Int,
+  waterGoal: Schema.Int
+})
+
+/** The page that lets the phone in is at /phone, so these are elsewhere. */
+export class PairingGroup extends HttpApiGroup.make("pairing").add(
+  HttpApiEndpoint.post("pair", "/from-phone/pair", {
+    payload: Schema.Struct({ code: Hex, verifier: Hex }),
+    success: Schema.Struct({ key: Schema.String }),
+    error: HttpApiError.Forbidden
+  })
+) {}
+
+export class PhoneGroup extends HttpApiGroup.make("phone")
+  .add(
+    HttpApiEndpoint.post("sendDays", "/from-phone/days", {
+      payload: Schema.Struct({ days: Schema.Array(PhoneDay).check(Schema.isMaxLength(10)) }),
+      success: Schema.Void
+    }),
+    HttpApiEndpoint.get("widget", "/from-phone/today", { query: { day: DayName }, success: Widget }),
+    /** Answers with the day as it is then. */
+    HttpApiEndpoint.post("widgetDrink", "/from-phone/water", {
+      payload: Schema.Struct(NewDrink),
+      success: Widget
+    })
+  )
+  .middleware(PhoneKey) {}
+
 export class AppGroup extends HttpApiGroup.make("app")
   .add(
     read,
@@ -587,6 +658,9 @@ export class AppGroup extends HttpApiGroup.make("app")
     allowClaude,
     stopClaude,
     undoClaude,
+    readScreen,
+    allowPhone,
+    stopPhone,
     addDevice,
     signOut
   )
@@ -595,4 +669,10 @@ export class AppGroup extends HttpApiGroup.make("app")
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}
 
-export class HeadriseApi extends HttpApi.make("Headrise").add(HistoryGroup, DoorGroup, AppGroup) {}
+export class HeadriseApi extends HttpApi.make("Headrise").add(
+  HistoryGroup,
+  DoorGroup,
+  AppGroup,
+  PairingGroup,
+  PhoneGroup
+) {}

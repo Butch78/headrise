@@ -7,7 +7,7 @@ import { TestClock } from "effect/testing"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 
 import { question } from "../app/ChatPage.ts"
-import { Act, AllowClaude, LookAgain, SetNudges, SignIn, StopClaude, UndoClaude } from "../app/client.ts"
+import { Act, AllowClaude, AllowPhone, LookAgain, SetNudges, SignIn, StopClaude, UndoClaude } from "../app/client.ts"
 import { COFFEE, COMMON } from "../app/common.ts"
 import { ConnectPage } from "../app/ConnectPage.ts"
 import { detailsOf, EMPTY, typedOf } from "../app/details.ts"
@@ -20,10 +20,12 @@ import { Leave, readAsked } from "../app/leave.ts"
 import { fat, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { ago, ahead, birthdays, dueIn, dueNow, nextBirthday } from "../app/people.ts"
+import { backToApp, PhonePage } from "../app/PhonePage.ts"
 import { picturesOf } from "../app/pictures.ts"
 import { Subscribe } from "../app/push.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
 import { minuteOf, RemindersPage, timeOf } from "../app/RemindersPage.ts"
+import { spent, usually } from "../app/ScreenTime.ts"
 import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { behind, drunk, litres, pace as pacing } from "../app/today.ts"
@@ -687,3 +689,27 @@ it.effect("asks before Claude may read, and only when it is Claude", () =>
       .toHaveText(/Disconnected/u)
   })
 )
+
+it.effect("lets the Android app in only after a tap, and goes back to that app", () =>
+  Effect.gen(function* () {
+    const challenge = "a".repeat(64)
+    const s = yield* HtmlScene.make(PhonePage, { challenge })
+    s.click(button("Connect"))
+      .expectExact(AllowPhone.make({ payload: { challenge } }))
+      .resolve(AllowPhone, { code: "c" })
+      .expectExact(Leave.make({ to: backToApp("c") }))
+      .resolve(Leave, undefined)
+  })
+)
+
+it("says how long you were on your phone", () => {
+  expect([45, 60, 125].map(spent)).toStrictEqual(["45 min", "1 h", "2 h 5 min"])
+  const days = [
+    { day: "2027-01-01", minutes: 10 },
+    { day: "2026-12-31", minutes: 100 },
+    { day: "2026-12-30", minutes: 201 }
+  ]
+  // Today is not over.
+  expect(usually(days, "2027-01-01")).toBe(151)
+  expect(usually([], "2027-01-01")).toBeNull()
+})

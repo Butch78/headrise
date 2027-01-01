@@ -357,7 +357,9 @@ export const TodayPage = Html.component({
           day.steps?.synced === false &&
             h.p
               .class("soft")
-              .children("No steps from your watch yet today. They arrive once an hour while your computer is on.")
+              .children(
+                "No steps from your watch yet today. They arrive about once an hour, from your phone or while your computer is on."
+              )
         ),
         h.section(
           h.h2("Habits"),

@@ -17,6 +17,7 @@ import { Leave } from "./leave.ts"
 import { daysAgo } from "./parts.ts"
 import { PeoplePage } from "./PeoplePage.ts"
 import { PersonPage } from "./PersonPage.ts"
+import { PhonePage } from "./PhonePage.ts"
 import { Subscribe, readStanding } from "./push.ts"
 import { ReadingPage } from "./ReadingPage.ts"
 import { RemindersPage } from "./RemindersPage.ts"
@@ -92,23 +93,25 @@ export const AppNoDeps = Html.component({
                               key: "connect",
                               props: { asked: h.props.asked, address: h.props.address }
                             })
-                          : route._tag === "People"
-                            ? route.search.who === undefined
-                              ? PeoplePage(h, { key: "people", props: { now: today } })
-                              : PersonPage(h, {
-                                  key: `person ${route.search.who}`,
-                                  props: { now: today, id: route.search.who }
+                          : route._tag === "Phone"
+                            ? PhonePage(h, { key: "phone", props: { challenge: route.search.challenge ?? null } })
+                            : route._tag === "People"
+                              ? route.search.who === undefined
+                                ? PeoplePage(h, { key: "people", props: { now: today } })
+                                : PersonPage(h, {
+                                    key: `person ${route.search.who}`,
+                                    props: { now: today, id: route.search.who }
+                                  })
+                              : GymPage(h, {
+                                  key: `gym ${ago}`,
+                                  props: {
+                                    now: today,
+                                    ago,
+                                    gym: value,
+                                    address: h.props.address,
+                                    initialDraft: h.props.initialDraft
+                                  }
                                 })
-                            : GymPage(h, {
-                                key: `gym ${ago}`,
-                                props: {
-                                  now: today,
-                                  ago,
-                                  gym: value,
-                                  address: h.props.address,
-                                  initialDraft: h.props.initialDraft
-                                }
-                              })
         ),
       onError: (error) =>
         error._tag === "Unauthorized"

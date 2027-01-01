@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -63,7 +64,8 @@ const server = (name: string, assistant?: Assistant, post?: Post) =>
         "../migrations/0012_sleep.sql",
         "../migrations/0013_morning.sql",
         "../migrations/0014_claude.sql",
-        "../migrations/0015_claude_adds.sql"
+        "../migrations/0015_claude_adds.sql",
+        "../migrations/0016_phone.sql"
       )
     ),
     Layer.provideMerge(NodeHttpServer.layerTest)
@@ -1531,4 +1533,109 @@ it.effect("lets Claude add what you allow, and take back only that", () =>
     expect((yield* mine("GET", "/api/claude")).body.added).toHaveLength(1)
     expect((yield* (yield* browser)("POST", "/api/claude/undo", { id: id(1) })).status).toBe(401)
   }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("claude-adds")]))
+)
+
+it.effect("lets the phone in once, to send its days and nothing else", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.UTC(2027, 0, 1, 12))
+    const http = yield* HttpClient.HttpClient
+    const phone = Effect.fnUntraced(function* (method: "GET" | "POST", path: string, body?: unknown, key = "") {
+      const response = yield* http.execute(
+        HttpClientRequest.make(method)(path).pipe(
+          HttpClientRequest.bearerToken(key),
+          body === undefined ? (r) => r : HttpClientRequest.bodyJsonUnsafe(body)
+        )
+      )
+      const text = yield* response.text
+      return { status: response.status, body: text === "" ? null : JSON.parse(text) }
+    })
+    // As in the Android app's own test.
+    const verifier = "ab".repeat(32)
+    const challenge = createHash("sha256").update(verifier).digest("hex")
+    expect((yield* (yield* browser)("POST", "/api/phone/allow", { challenge })).status).toBe(401)
+    const mine = yield* signedInBrowser
+    const allow = Effect.map(mine("POST", "/api/phone/allow", { challenge }), ({ body }) => body.code)
+    const pair = (code: string, secret = verifier) => phone("POST", "/from-phone/pair", { code, verifier: secret })
+
+    const stolen = yield* allow
+    expect((yield* pair(stolen, "cd".repeat(32))).status).toBe(403)
+    expect((yield* pair(stolen)).status).toBe(403)
+    const late = yield* allow
+    yield* TestClock.adjust("6 minutes")
+    expect((yield* pair(late)).status).toBe(403)
+    const code = yield* allow
+    expect((yield* phone("GET", "/from-phone/today?day=2027-01-01", undefined, code)).status).toBe(401)
+    const { key } = (yield* pair(code)).body
+    expect((yield* pair(code)).status).toBe(403)
+
+    // The computer and the phone each know a part. What was noted by hand counts first.
+    const watch = { goal: 8000, walks: 0, active: 1, resting: 50, stress: 1, battery: 1, charged: 1 }
+    yield* (yield* client("")).history.watch({
+      payload: {
+        days: [
+          { day: "2026-12-30", steps: 9000, ...watch },
+          { day: "2026-12-31", steps: 100, ...watch }
+        ]
+      }
+    })
+    yield* mine("POST", "/api/sleep", { day: "2026-12-31", minutes: 330 })
+    const day = (
+      day: string,
+      screen: number | null,
+      steps: number | null,
+      sleep: number | null,
+      apps: unknown = []
+    ) => ({
+      day,
+      screen,
+      steps,
+      sleep,
+      apps
+    })
+    const send = (...days: ReadonlyArray<unknown>) => phone("POST", "/from-phone/days", { days }, key)
+    expect((yield* phone("POST", "/from-phone/days", { days: [] }, "wrong")).status).toBe(401)
+    expect((yield* send({ ...day("2027-01-01", 1, 1, 1), screen: -1 })).status).toBe(400)
+    yield* send(
+      day("2026-12-30", 200, 8000, 420),
+      day("2026-12-31", 150, 5000, 480),
+      day("2027-01-01", 60, 3000, 450, [
+        { app: "Maps", minutes: 20 },
+        { app: "Chrome", minutes: 40 }
+      ])
+    )
+    yield* send(day("2027-01-01", 70, null, null, [{ app: "Chrome", minutes: 70 }]))
+
+    expect((yield* mine("GET", "/api/screen?day=2027-01-01")).body).toStrictEqual({
+      connected: true,
+      days: [
+        { day: "2027-01-01", minutes: 70 },
+        { day: "2026-12-31", minutes: 150 },
+        { day: "2026-12-30", minutes: 200 }
+      ],
+      apps: [{ app: "Chrome", minutes: 70 }]
+    })
+    const health = (yield* mine("GET", "/api/health")).body
+    expect(health.map(({ day, steps, resting }: Record<string, unknown>) => [day, steps, resting])).toStrictEqual([
+      ["2027-01-01", 3000, null],
+      ["2026-12-31", 5000, 50],
+      ["2026-12-30", 9000, 50]
+    ])
+    expect((yield* mine("GET", "/api/sleep?day=2027-01-01")).body).toStrictEqual({
+      minutes: 450,
+      week: { nights: 3, average: 400 }
+    })
+
+    const drink = { id: id(7), day: "2027-01-01", ml: 250 }
+    yield* phone("POST", "/from-phone/water", drink, key)
+    expect((yield* phone("POST", "/from-phone/water", drink, key)).body).toMatchObject({ water: 250, waterGoal: 3500 })
+    expect((yield* phone("GET", "/from-phone/today?day=2027-01-01", undefined, key)).body.water).toBe(250)
+    // The key opens nothing of the app or of the computer.
+    expect((yield* phone("GET", "/api/food?day=2027-01-01", undefined, key)).status).toBe(401)
+    expect((yield* phone("GET", "/days?since=0&offset=0", undefined, key)).status).toBe(401)
+
+    yield* mine("POST", "/api/phone/stop")
+    expect((yield* send()).status).toBe(401)
+    const [link] = (yield* phone("GET", "/.well-known/assetlinks.json")).body
+    expect(link.target.package_name).toBe("cards.fruit.headrise")
+  }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("phone")]))
 )

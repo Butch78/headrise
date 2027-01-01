@@ -1,0 +1,86 @@
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          export JAVA_HOME=$JAVA_HOME_21_X64
+          ./gradlew testDebugUnitTest lintDebug assembleRelease assembleDebug assembleDebugAndroidTest -Pnumber="$GITHUB_RUN_NUMBER"
+          cp -r app/build/outputs/apk ../apk
+          # Two versions for the test of the update.
+          ./gradlew assembleDebug -Pnumber=1 && cp app/build/outputs/apk/debug/app-debug.apk ../apk/debug/
+          ./gradlew assembleDebug -Pnumber=2 && mkdir ../apk/next && cp app/build/outputs/apk/debug/app-debug.apk ../apk/next/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # Not signed yet. Only the last job sees the key.
+          name: apk
+          path: apk
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+          path: android/apk
+      - run: ./test-on-phone.sh apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures
+          path: android/pictures
+
+  # Every change that the phone took well goes out at once, and the app on your phone installs it by itself.
+  release:
+    needs: phone
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'Butch78/headrise'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-android
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+          path: android/apk
+      - name: Sign
+        run: ./sign.sh apk/release/app-release-unsigned.apk headrise.apk
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - name: Release
+        run: |
+          sha=$(sha256sum headrise.apk | cut -d' ' -f1)
+          echo "{\"code\":$GITHUB_RUN_NUMBER,\"name\":\"1.0.$GITHUB_RUN_NUMBER\",\"sha256\":\"$sha\"}" > headrise.json
+          gh release create "android-$GITHUB_RUN_NUMBER" headrise.apk headrise.json --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Headrise for Android 1.0.$GITHUB_RUN_NUMBER" --latest \
+            --notes "$(git log -1 --format=%s)"
+        env:
+          GH_TOKEN: ${{ github.token }}

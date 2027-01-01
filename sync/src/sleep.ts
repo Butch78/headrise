@@ -1,4 +1,4 @@
-// How long you slept, noted by hand. Garmin gave this app no nights when it was asked.
+// How long you slept, noted by hand, or from the phone.
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -6,10 +6,12 @@ import type { Sleep } from "./api.ts"
 
 export const read = Effect.fnUntraced(function* (day: string) {
   const sql = yield* SqlClient.SqlClient
+  // Claude's mark is only for what is noted here, and not for a night from the phone.
   const nights = yield* sql<{ day: string; minutes: number; claude: number }>`
     SELECT day, minutes, EXISTS (
-      SELECT 1 FROM claude_notes WHERE kind = 'sleep' AND claude_notes.day = sleep.day AND value = minutes
-    ) AS claude FROM sleep WHERE day <= ${day} AND day > date(${day}, '-7 days')
+      SELECT 1 FROM claude_notes JOIN sleep ON sleep.day = claude_notes.day
+      WHERE kind = 'sleep' AND claude_notes.day = slept.day AND value = sleep.minutes
+    ) AS claude FROM slept WHERE day <= ${day} AND day > date(${day}, '-7 days')
   `
   const last = nights.find((night) => night.day === day)
   const sleep: Sleep = {
