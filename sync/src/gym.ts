@@ -3,7 +3,7 @@ import { Clock, Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import type { Action, Gym, Session } from "./api.ts"
-import { LIFTS, type Maxes, onTheBar, plan, raise } from "./nsuns.ts"
+import { CUT, LIFTS, type Maxes, onTheBar, plan, raise } from "./nsuns.ts"
 
 /** The name that sessions noted in the browser carry. */
 const DEVICE = "browser"
@@ -88,7 +88,7 @@ export const act = Effect.fnUntraced(function*(action: Action) {
       const now = yield* programme
       if (now === null || now.next.workout !== action.workout) return yield* Effect.fail(new HttpApiError.Conflict({}))
       yield* note(at, action.last, { id: action.workout, reps: action.reps })
-      const up = raise(action.workout, action.reps)
+      const up = raise(action.workout, action.reps, now.next.cut)
       if (up !== null) {
         yield* sql`INSERT INTO lifts (at, lift, max) VALUES (${at}, ${up.lift}, ${now.maxes[up.lift] + up.kg})`
       }
@@ -137,6 +137,9 @@ export const act = Effect.fnUntraced(function*(action: Action) {
       }
       return null
     }
+    case "SetCut":
+      yield* set("gym_days", action.cut ? CUT : 4, at)
+      return null
     case "SetGoal":
       yield* set("gym_goal", action.sessions, at)
       return null

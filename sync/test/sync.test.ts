@@ -36,7 +36,7 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 /** The Worker's code on a real local port, over its real tables. */
 const server = (name: string, assistant?: Assistant, post?: Post) =>
   HttpRouter.serve(Server.layer(token, assistant, post), { disableLogger: true }).pipe(
-    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0010_chat.sql", "../migrations/0011_push.sql")),
+    Layer.provide(database(name, "../migrations/0001_checks.sql", "../migrations/0002_gym.sql", "../migrations/0003_food.sql", "../migrations/0004_health.sql", "../migrations/0005_german.sql", "../migrations/0006_only_prompts.sql", "../migrations/0007_reading.sql", "../migrations/0008_water.sql", "../migrations/0009_people.sql", "../migrations/0010_chat.sql", "../migrations/0011_push.sql", "../migrations/0013_morning.sql")),
     Layer.provideMerge(NodeHttpServer.layerTest)
   )
 
@@ -115,11 +115,14 @@ it("reckons nSuns like the desktop does", () => {
       workout: mine.workout,
       top: mine.top,
       names: mine.exercises.map((e) => e.name),
-      sets: mine.exercises.map((e) => e.sets.map((s) => [s.kg, s.reps, s.orMore]))
+      sets: mine.exercises.map((e) => e.sets.map((s) => [s.kg, s.reps, s.orMore])),
+      extras: mine.extras.map((e) => [e.name, e.sets, e.reps])
     }).toEqual(said)
   }
-  for (const [workout, kg] of Object.entries(nsuns.raises)) {
-    expect(kg.map((_, reps) => raise(workout as WorkoutId, reps)?.kg ?? 0)).toEqual(kg)
+  for (const [raises, cut] of [[nsuns.raises, false], [nsuns.cutRaises, true]] as const) {
+    for (const [workout, kg] of Object.entries(raises)) {
+      expect(kg.map((_, reps) => raise(workout as WorkoutId, reps, cut)?.kg ?? 0)).toEqual(kg)
+    }
   }
 })
 
@@ -295,6 +298,21 @@ it.effect("begins the programme in the browser", () =>
     const { programme } = (yield* app("GET", "/api/gym")).body
     expect(programme.maxes).toEqual({ bench: 90, squat: 107.5, deadlift: 135, press: 55 })
     expect(programme.next.workout).toBe("volume")
+
+    // The version for a cut keeps the weights, raises them later, and goes on from the bench to the deadlift.
+    yield* app("POST", "/api/gym", { _tag: "SetCut", cut: true })
+    let last: number | null = null
+    for (const [workout, reps, raise] of [["volume", 0, null], ["squat", 5, null], ["bench", 8, { lift: "bench", kg: 2.5 }]]) {
+      const next = (yield* app("GET", "/api/gym")).body
+      expect(next.programme.next).toMatchObject({ workout, cut: true })
+      expect((yield* app("POST", "/api/gym", { _tag: "Done", workout, reps, last })).body).toEqual(raise)
+      yield* TestClock.adjust("1 day")
+      last = (yield* app("GET", "/api/gym")).body.last
+    }
+    const then = (yield* app("GET", "/api/gym")).body.programme
+    expect(then).toMatchObject({ maxes: { bench: 92.5, squat: 107.5 }, next: { workout: "deadlift" } })
+    yield* app("POST", "/api/gym", { _tag: "SetCut", cut: false })
+    expect((yield* app("GET", "/api/gym")).body.programme.next).toMatchObject({ workout: "volume", cut: false })
   }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("g"))))
 
 it.effect("keeps what you ate, and tells devices only how the day went", () =>
@@ -398,6 +416,20 @@ it.effect("keeps what you drank, from the app and from the watch", () =>
     yield* history.watch({ payload: { days: [{ ...seen, water: 0 }] } })
     expect((yield* app("GET", path)).body.watch).toBe(0)
   }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("water"))))
+
+it.effect("keeps the morning routine", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    const [day, path] = ["2027-01-01", "/api/morning?day=2027-01-01"]
+    expect((yield* app("POST", "/api/morning", { day, done: true })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    for (const _ of [1, 2]) yield* app("POST", "/api/morning", { day, done: true })
+    expect((yield* app("GET", path)).body).toEqual({ done: true })
+    expect((yield* app("GET", "/api/morning?day=2027-01-02")).body).toEqual({ done: false })
+    yield* app("POST", "/api/morning", { day, done: false })
+    expect((yield* app("GET", path)).body).toEqual({ done: false })
+  }).pipe(Effect.provide(authorize(Effect.succeed(token))), Effect.provide(server("morning"))))
 
 it.effect("keeps your German, and reminds you once at the desk", () =>
   Effect.gen(function*() {

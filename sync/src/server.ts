@@ -14,6 +14,7 @@ import { PeopleStore } from "./people.ts"
 import { type Post, post } from "./push.ts"
 import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
+import { MorningStore } from "./morning.ts"
 import { WaterStore } from "./water.ts"
 
 /** Compares digests in full, so the time taken says nothing about the token. */
@@ -143,6 +144,10 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) => Http
         ReadingStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("noteReading", ({ payload }) =>
         ReadingStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("readMorning", ({ query }) =>
+        MorningStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+      .handle("markMorning", ({ payload }) =>
+        MorningStore.mark(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("readWater", ({ query }) =>
         WaterStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
       .handle("drink", ({ payload }) =>

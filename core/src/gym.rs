@@ -2,7 +2,7 @@
 //!
 //! Every weight is a share of a training max, which starts at 90% of what you could lift once. The
 //! sets and the shares are the published ones. How the second lift of a day relates to a main lift
-//! differs between versions; the ones here are on the careful side.
+//! differs between versions; the ones here are on the careful side. The version for a cut is our own.
 use crate::history::{day, now, History, Value};
 use crate::os::random;
 
@@ -119,68 +119,142 @@ const SECOND_LEGS: Sets = &[
     (70, 8),
 ];
 
-/// The set that decides whether the training max goes up: as many as you can with 95%.
+// While you eat less: fewer heavy sets, none close to your limit, and the week starts with the incline.
+const CUT_HEAVY: Sets = &[(70, 5), (80, 5), (90, 5), (80, 6), (80, 6), (75, 8)];
+const CUT_DEADLIFT: Sets = &[(70, 5), (80, 5), (90, 5), (80, 5)];
+const CUT_INCLINE: Sets = &[(70, 8), (80, 6), (85, 6), (85, 6), (80, 8)];
+const CUT_ROMANIAN: Sets = &[(60, 8), (65, 8), (65, 8)];
+
+/// The set that decides whether the training max goes up: as many as you can with 95%, or 90% in a cut.
 const TOP: usize = 2;
+
+struct Part {
+    name: &'static str,
+    /// The main lift that this one is reckoned from, and its share of that training max.
+    of: (Lift, f32),
+    sets: Sets,
+}
+
+/// Smaller work without a training max: the weight is the one you can do that many repeats with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Extra {
+    pub name: &'static str,
+    pub sets: u32,
+    pub reps: &'static str,
+}
 
 struct Workout {
     id: &'static str,
-    main: Lift,
-    sets: Sets,
-    second: &'static str,
-    /// The main lift that the second one is reckoned from, and its share of that training max.
-    from: (Lift, f32),
-    second_sets: Sets,
-    /// Left out of the four-day version.
-    fifth: bool,
+    /// The first one is what the day is about.
+    parts: &'static [Part],
+    extras: &'static [Extra],
 }
 
-const WORKOUTS: [Workout; 5] = [
+const fn part(name: &'static str, lift: Lift, share: f32, sets: Sets) -> Part {
+    Part {
+        name,
+        of: (lift, share),
+        sets,
+    }
+}
+
+const fn extra(name: &'static str, sets: u32, reps: &'static str) -> Extra {
+    Extra { name, sets, reps }
+}
+
+static WORKOUTS: [Workout; 5] = [
     Workout {
         id: "volume",
-        main: Lift::Bench,
-        sets: VOLUME,
-        second: "Overhead press",
-        from: (Lift::Press, 1.0),
-        second_sets: SECOND,
-        fifth: false,
+        parts: &[
+            part("Bench press", Lift::Bench, 1.0, VOLUME),
+            part("Overhead press", Lift::Press, 1.0, SECOND),
+        ],
+        extras: &[],
     },
     Workout {
         id: "squat",
-        main: Lift::Squat,
-        sets: HEAVY,
-        second: "Sumo deadlift",
-        from: (Lift::Deadlift, 0.9),
-        second_sets: SECOND_LEGS,
-        fifth: false,
+        parts: &[
+            part("Squat", Lift::Squat, 1.0, HEAVY),
+            part("Sumo deadlift", Lift::Deadlift, 0.9, SECOND_LEGS),
+        ],
+        extras: &[],
     },
+    // Left out of the four-day version.
     Workout {
         id: "press",
-        main: Lift::Press,
-        sets: HEAVY,
-        second: "Incline bench press",
-        from: (Lift::Bench, 0.8),
-        second_sets: SECOND,
-        fifth: true,
+        parts: &[
+            part("Overhead press", Lift::Press, 1.0, HEAVY),
+            part("Incline bench press", Lift::Bench, 0.8, SECOND),
+        ],
+        extras: &[],
     },
     Workout {
         id: "deadlift",
-        main: Lift::Deadlift,
-        sets: HEAVY_DEADLIFT,
-        second: "Front squat",
-        from: (Lift::Squat, 0.8),
-        second_sets: SECOND_LEGS,
-        fifth: false,
+        parts: &[
+            part("Deadlift", Lift::Deadlift, 1.0, HEAVY_DEADLIFT),
+            part("Front squat", Lift::Squat, 0.8, SECOND_LEGS),
+        ],
+        extras: &[],
     },
     Workout {
         id: "bench",
-        main: Lift::Bench,
-        sets: HEAVY_BENCH,
-        second: "Close-grip bench press",
-        from: (Lift::Bench, 0.85),
-        second_sets: SECOND,
-        fifth: false,
+        parts: &[
+            part("Bench press", Lift::Bench, 1.0, HEAVY_BENCH),
+            part("Close-grip bench press", Lift::Bench, 0.85, SECOND),
+        ],
+        extras: &[],
     },
 ];
+
+/// Four sessions, and the deadlift last, so that it is the one that slides in a busy week.
+static CUT_WORKOUTS: [Workout; 4] = [
+    Workout {
+        id: "volume",
+        parts: &[part("Incline bench press", Lift::Bench, 0.8, CUT_INCLINE)],
+        extras: &[
+            extra("Chest-supported row", 4, "8-10"),
+            extra("Lat pulldown", 3, "10-12"),
+            extra("Lateral raise", 4, "12-20"),
+            extra("Triceps pushdown", 3, "10-15"),
+        ],
+    },
+    Workout {
+        id: "squat",
+        parts: &[
+            part("Squat", Lift::Squat, 1.0, CUT_HEAVY),
+            part("Romanian deadlift", Lift::Deadlift, 1.0, CUT_ROMANIAN),
+        ],
+        extras: &[
+            extra("Lateral raise", 3, "12-20"),
+            extra("Calf raise", 3, "10-15"),
+            extra("Cable crunch", 3, "10-15"),
+        ],
+    },
+    Workout {
+        id: "bench",
+        parts: &[part("Bench press", Lift::Bench, 1.0, CUT_HEAVY)],
+        extras: &[
+            extra("Pull-up or pulldown", 4, "6-10"),
+            extra("Seated cable row", 3, "10-12"),
+            extra("Lateral raise", 4, "12-20"),
+            extra("Biceps curl", 3, "8-12"),
+        ],
+    },
+    Workout {
+        id: "deadlift",
+        parts: &[part("Deadlift", Lift::Deadlift, 1.0, CUT_DEADLIFT)],
+        extras: &[
+            extra("Leg press", 3, "10-12"),
+            extra("Lateral raise", 4, "12-20"),
+            extra("Incline curl", 3, "10-12"),
+            extra("Overhead triceps extension", 3, "10-15"),
+            extra("Hanging knee raise", 3, "8-15"),
+        ],
+    },
+];
+
+/// What the setting for the number of days says in a cut. Older versions take it for four days.
+const CUT: u32 = 0;
 
 impl Workout {
     /// The bench is trained twice a week, and only the heavy day has a set that decides.
@@ -188,13 +262,38 @@ impl Workout {
         self.id != "volume"
     }
 
+    fn main(&self) -> Lift {
+        self.parts[0].of.0
+    }
+
+    /// How much the training max goes up after this many repeats in the set that decides, in kg.
+    fn raise(&self, reps: u32, days: u32) -> f32 {
+        let lift = self.main();
+        if !self.decides() {
+            0.0
+        } else if days != CUT {
+            lift.raise(reps)
+        } else {
+            match reps {
+                0..=5 => 0.0,
+                8.. if matches!(lift, Lift::Squat | Lift::Deadlift) => 5.0,
+                _ => 2.5,
+            }
+        }
+    }
+
     fn after(id: Option<String>, days: u32) -> &'static Workout {
-        let last = id.and_then(|id| WORKOUTS.iter().position(|w| w.id == id));
+        let all: &'static [Workout] = if days == CUT {
+            &CUT_WORKOUTS
+        } else {
+            &WORKOUTS
+        };
+        let last = id.and_then(|id| all.iter().position(|w| w.id == id));
         let from = last.map_or(0, |n| n + 1);
-        (0..WORKOUTS.len())
-            .map(|n| &WORKOUTS[(from + n) % WORKOUTS.len()])
-            .find(|w| days >= 5 || !w.fifth)
-            .unwrap_or(&WORKOUTS[0])
+        (0..all.len())
+            .map(|n| &all[(from + n) % all.len()])
+            .find(|w| days == CUT || days >= 5 || w.id != "press")
+            .unwrap_or(&all[0])
     }
 }
 
@@ -223,37 +322,35 @@ pub struct Plan {
     pub days: u32,
     /// Training maxes in kg, in the order of `LIFTS`.
     pub maxes: [f32; 4],
-    pub exercises: [Exercise; 2],
+    pub exercises: Vec<Exercise>,
+    pub extras: &'static [Extra],
     /// The weight of the set whose repeats decide, if this workout has one.
     pub top: Option<f32>,
 }
 
-fn plan(workout: &Workout, days: u32, maxes: [f32; 4]) -> Plan {
-    let max = |lift: Lift| maxes[lift as usize];
-    let sets = |sets: Sets, max: f32, main: bool| -> Vec<Set> {
+fn plan(workout: &'static Workout, days: u32, maxes: [f32; 4]) -> Plan {
+    let exercise = |(p, part): (usize, &Part)| {
+        let (lift, share) = part.of;
+        let max = maxes[lift as usize] * share;
         let set = |(n, (percent, reps)): (usize, &(u32, u32))| Set {
             kg: on_the_bar(max * *percent as f32 / 100.0),
             reps: *reps,
-            or_more: main && (n + 1 == sets.len() || (n == TOP && workout.decides())),
+            // In a cut only the set that decides is open-ended.
+            or_more: p == 0
+                && ((days != CUT && n + 1 == part.sets.len()) || (n == TOP && workout.decides())),
         };
-        sets.iter().enumerate().map(set).collect()
+        Exercise {
+            name: part.name,
+            sets: part.sets.iter().enumerate().map(set).collect(),
+        }
     };
-    let main = sets(workout.sets, max(workout.main), true);
-    let (from, share) = workout.from;
+    let exercises: Vec<Exercise> = workout.parts.iter().enumerate().map(exercise).collect();
     Plan {
         days,
         maxes,
-        top: workout.decides().then(|| main[TOP].kg),
-        exercises: [
-            Exercise {
-                name: workout.main.name(),
-                sets: main,
-            },
-            Exercise {
-                name: workout.second,
-                sets: sets(workout.second_sets, max(from) * share, false),
-            },
-        ],
+        top: workout.decides().then(|| exercises[0].sets[TOP].kg),
+        exercises,
+        extras: workout.extras,
     }
 }
 
@@ -330,6 +427,12 @@ impl History {
         Ok(())
     }
 
+    /// Switches between the lighter version for a cut and the four full days. The weights stay.
+    pub fn set_cut(&self, cut: bool) -> Result<(), String> {
+        self.plan()?.ok_or("the programme has not begun")?;
+        self.set("gym_days", if cut { CUT } else { 4 })
+    }
+
     fn next_workout(&self, days: u32) -> Result<&'static Workout, String> {
         let sql = "SELECT workout FROM gym WHERE workout IS NOT NULL ORDER BY at DESC LIMIT 1";
         Ok(Workout::after(self.db.run(sql, &[])?, days))
@@ -379,12 +482,13 @@ impl History {
         let workout = self.next_workout(plan.days)?;
         let at = now();
         self.write_session(at, "plan", Some((workout.id, reps)))?;
-        let raise = workout.main.raise(reps);
-        if !workout.decides() || raise == 0.0 {
+        let raise = workout.raise(reps, plan.days);
+        if raise == 0.0 {
             return Ok(None);
         }
-        self.write_max(at, workout.main, plan.maxes[workout.main as usize] + raise)?;
-        Ok(Some((workout.main, raise)))
+        let lift = workout.main();
+        self.write_max(at, lift, plan.maxes[lift as usize] + raise)?;
+        Ok(Some((lift, raise)))
     }
 
     /// A session of your own.
@@ -474,7 +578,7 @@ mod tests {
         assert_eq!(kg(&p.exercises[1])[..3], [62.5, 75.0, 87.5]);
         assert!(p.exercises[1].sets.iter().all(|s| !s.or_more));
         for w in &WORKOUTS {
-            assert_eq!((w.sets.len(), w.second_sets.len()), (9, 8));
+            assert_eq!((w.parts[0].sets.len(), w.parts[1].sets.len()), (9, 8));
         }
         let light = plan(&WORKOUTS[0], 4, [20.0; 4]);
         assert!(kg(&light.exercises[0]).iter().all(|k| *k == 20.0));
@@ -486,7 +590,7 @@ mod tests {
     #[test]
     fn the_app_in_the_browser_agrees() {
         let mut cases = Vec::new();
-        for days in [4, 5] {
+        for days in [4, 5, CUT] {
             for last in [None]
                 .into_iter()
                 .chain(WORKOUTS.iter().map(|w| Some(w.id)))
@@ -504,28 +608,36 @@ mod tests {
                         let set = |s: &Set| format!("[{},{},{}]", s.kg, s.reps, s.or_more);
                         e.sets.iter().map(set).collect::<Vec<_>>().join(",")
                     };
-                    let [a, b] = &p.exercises;
+                    let names: Vec<&str> = p.exercises.iter().map(|e| e.name).collect();
+                    let all: Vec<String> = p
+                        .exercises
+                        .iter()
+                        .map(|e| format!("[{}]", sets(e)))
+                        .collect();
+                    let extra = |e: &Extra| format!("[{:?},{},{:?}]", e.name, e.sets, e.reps);
+                    let extras: Vec<String> = p.extras.iter().map(extra).collect();
                     cases.push(format!(
-                        "{{\"last\":{},\"days\":{days},\"maxes\":{m:?},\"workout\":{:?},\"top\":{},\"names\":[{:?},{:?}],\"sets\":[[{}],[{}]]}}",
+                        "{{\"last\":{},\"days\":{days},\"maxes\":{m:?},\"workout\":{:?},\"top\":{},\"names\":{names:?},\"sets\":[{}],\"extras\":[{}]}}",
                         last.map_or("null".into(), |l| format!("{l:?}")),
                         workout.id,
                         p.top.map_or("null".into(), |t| t.to_string()),
-                        a.name,
-                        b.name,
-                        sets(a),
-                        sets(b),
+                        all.join(","),
+                        extras.join(","),
                     ));
                 }
             }
         }
-        let raise = |w: &Workout| {
-            let up = |r| if w.decides() { w.main.raise(r) } else { 0.0 };
-            format!("{:?}:{:?}", w.id, (0..9).map(up).collect::<Vec<_>>())
+        let raises = |all: &[Workout], days| {
+            let raise = |w: &Workout| {
+                let up = |r| w.raise(r, days);
+                format!("{:?}:{:?}", w.id, (0..9).map(up).collect::<Vec<_>>())
+            };
+            all.iter().map(raise).collect::<Vec<_>>().join(",")
         };
-        let raises: Vec<String> = WORKOUTS.iter().map(raise).collect();
         let said = format!(
-            "{{\"raises\":{{{}}},\"plans\":[\n{}\n]}}\n",
-            raises.join(","),
+            "{{\"raises\":{{{}}},\"cutRaises\":{{{}}},\"plans\":[\n{}\n]}}\n",
+            raises(&WORKOUTS, 4),
+            raises(&CUT_WORKOUTS, CUT),
             cases.join(",\n")
         );
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../sync/test/nsuns.json");
@@ -540,9 +652,9 @@ mod tests {
 
     #[test]
     fn days_follow_each_other() {
-        let round = |days, first: &str| {
+        let round = |days: u32, first: &str| {
             let mut ids = vec![first.to_string()];
-            for _ in 0..days {
+            for _ in 0..days.max(4) {
                 ids.push(Workout::after(ids.last().cloned(), days).id.into());
             }
             ids.join(" ")
@@ -553,6 +665,38 @@ mod tests {
             "volume squat press deadlift bench volume"
         );
         assert_eq!(Workout::after(None, 4).id, "volume");
+        assert_eq!(round(CUT, "volume"), "volume squat bench deadlift volume");
+        // Whoever comes from the five-day version begins anew.
+        assert_eq!(Workout::after(Some("press".into()), CUT).id, "volume");
+    }
+
+    #[test]
+    fn a_cut_keeps_the_weights_and_raises_them_later() {
+        let h = scratch();
+        assert!(h.set_cut(true).is_err());
+        h.start_plan(4, [100.0, 120.0, 150.0, 60.0]).unwrap();
+        h.set_cut(true).unwrap();
+        let p = h.plan().unwrap().unwrap();
+        assert_eq!(p.maxes, [90.0, 107.5, 135.0, 55.0]);
+        assert_eq!(p.exercises[0].name, "Incline bench press");
+        assert!(p.exercises[0].sets.iter().all(|s| !s.or_more));
+        assert_eq!(h.finish_workout(0).unwrap(), None);
+        for (reps, up) in [(5, None), (7, Some((Lift::Bench, 2.5)))] {
+            std::thread::sleep(std::time::Duration::from_millis(3));
+            assert_eq!(h.finish_workout(reps).unwrap(), up);
+        }
+        h.set_cut(false).unwrap();
+        let p = h.plan().unwrap().unwrap();
+        assert_eq!((p.days, p.maxes[0]), (4, 92.5));
+    }
+
+    #[test]
+    fn a_cut_has_enough_for_what_it_is_about() {
+        let sets = |name: &str| -> u32 {
+            let extras = CUT_WORKOUTS.iter().flat_map(|w| w.extras);
+            extras.filter(|e| e.name == name).map(|e| e.sets).sum()
+        };
+        assert!((12..=16).contains(&sets("Lateral raise")));
     }
 
     #[test]

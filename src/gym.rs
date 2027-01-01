@@ -13,10 +13,11 @@ Usage:
   headrise gym list                print your next session, to take along
   headrise gym start DAYS BENCH SQUAT DEADLIFT PRESS
                                    begin nSuns with 4 or 5 days, and what you could lift once in kg
-  headrise gym done REPS           the session is done, with REPS in the 95% set
+  headrise gym done REPS           the session is done, with REPS in the set that decides
   headrise gym own                 you went, but did something else
   headrise gym undo                take back the last one
   headrise gym max LIFT KG         change a training max: bench, squat, deadlift or press
+  headrise gym cut on|off          the lighter version while you eat less, or the full four days
   headrise gym goal N              sessions a week to aim for
   headrise gym calendar            read a calendar file from standard input";
 
@@ -36,6 +37,9 @@ fn list(plan: &Plan) -> String {
             let more = if s.or_more { "+" } else { "" };
             text += &format!("  {:>5} kg x {}{more}\n", s.kg, s.reps);
         }
+    }
+    for e in plan.extras {
+        text += &format!("{}\n  {} x {}\n", e.name, e.sets, e.reps);
     }
     text + "\n+ means as many as you can do well."
 }
@@ -85,6 +89,11 @@ pub fn run(words: &[String]) -> Result<(), String> {
             let lift = words.get(1).and_then(|w| Lift::from_id(w));
             history.set_training_max(lift.ok_or(HELP)?, number(words.get(2))?)?;
         }
+        "cut" => match words.get(1).map(String::as_str) {
+            Some("on") => history.set_cut(true)?,
+            Some("off") => history.set_cut(false)?,
+            _ => return Err(HELP.into()),
+        },
         "goal" => history.set_gym_goal(number(words.get(1))?)?,
         "calendar" => {
             let mut bytes = Vec::new();

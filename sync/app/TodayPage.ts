@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Gym, type Water, type WaterAction } from "../src/api.ts"
-import { Drink, LookAgain, NewId, ReadFood, ReadGerman, ReadHealth, ReadPeople, ReadReading, ReadWater } from "./client.ts"
+import { Drink, LookAgain, MarkMorning, NewId, ReadFood, ReadGerman, ReadHealth, ReadMorning, ReadPeople, ReadReading, ReadWater } from "./client.ts"
 import { TARGET } from "./meals.ts"
 import { dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
@@ -13,6 +13,9 @@ import { AIM, behind, type Day, litres, number } from "./today.ts"
 /** A glass, a can, a small bottle and a large one, in ml. */
 const SIZES = [250, 330, 500, 750] as const
 
+/** Easy on purpose: it must not cost the heavy lifts anything. */
+const MORNING = ["Push-ups, 10 to 15", "Squats, 15", "Dead bugs, 8 each side", "Side plank, 20 to 30 seconds each side"] as const
+
 /** The larger count, since a drink that is in both should not count twice. */
 export const drunk = ({ drinks, watch }: Water): number =>
   Math.max(drinks.reduce((sum, { ml }) => sum + ml, 0), watch ?? 0)
@@ -21,6 +24,7 @@ export const TodayMessage = UiSchema.TaggedEnum({
   ClickedDrink: { ml: Schema.Int },
   GotId: { id: Schema.String, day: Schema.String, ml: Schema.Int },
   ClickedRemove: { id: Schema.String, ml: Schema.Int },
+  MarkedMorning: { done: Schema.Boolean },
   Saved: { said: Schema.String },
   Failed: { behind: Schema.Boolean },
   Ticked: {}
@@ -46,6 +50,7 @@ export const TodayPage = Html.component({
   queries: {
     food: { query: ReadFood, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     water: { query: ReadWater, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
+    morning: { query: ReadMorning, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     health: { query: ReadHealth, args: () => ({}) },
     german: { query: ReadGerman, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     lastNight: { query: ReadReading, args: ({ props }) => ({ query: { day: dayName(props.now, 1) } }) },
@@ -61,6 +66,11 @@ export const TodayPage = Html.component({
       ClickedDrink: ({ ml }) => quiet.run(NewId.make().pipe(Command.map((id) => TodayMessage.GotId({ id, day, ml })))),
       GotId: ({ id, day, ml }) => $.run(save({ _tag: "Drink", id, day, ml }, `${ml} ml added.`)),
       ClickedRemove: ({ id, ml }) => quiet.run(save({ _tag: "Remove", id }, `${ml} ml taken back.`)),
+      MarkedMorning: ({ done }) =>
+        quiet.run(MarkMorning.make({ payload: { day, done } }).pipe(Command.match({
+          onSuccess: () => TodayMessage.Saved({ said: done ? "Morning routine done." : "Taken back." }),
+          onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
+        }))),
       Saved: ({ said }) => $.evolve({ said }),
       Failed: ({ behind }) => {
         const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
@@ -73,14 +83,15 @@ export const TodayPage = Html.component({
     const { now, gym } = h.props
     const busy = h.isRunning(Drink) || h.isRunning(NewId)
     const today = dayName(now)
-    const { food, water, health, german, lastNight, people } = h.queries
-    const all = [food, water, health, german, lastNight, people]
+    const { food, water, morning, health, german, lastNight, people } = h.queries
+    const all = [food, water, morning, health, german, lastNight, people]
     const known = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | null =>
       AsyncResult.match(result, { onInitial: () => null, onFailure: () => null, onSuccess: ({ value }) => value as A | null })
 
     const page = () => {
       const [eaten, drinks, days, learning, night] = [known(food), known(water), known(health), known(german), known(lastNight)]
       const everyone = known(people)
+      const routine = known(morning)
       const watch = days?.find(({ day }) => day === today)
       const week = daysThisWeek(gym.sessions, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, -1))
       const went = gym.sessions.some(({ at }) => dayName(new Date(at)) === today)
@@ -131,6 +142,16 @@ export const TodayPage = Html.component({
                 )
               })
             )
+        ),
+        routine !== null && h.section(
+          h.h2("Morning routine"),
+          !routine.done && h.ul.class("moves").children(MORNING.map((move) => h.li.key(move).children(move))),
+          !routine.done && h.p.class("soft").children(
+            "Two easy rounds after you weigh yourself. One counts too. No push-ups on a day with bench press."
+          ),
+          h.button.attrs({ type: "button", "aria-pressed": routine.done ? "true" : "false" }).disabled(h.isRunning(MarkMorning))
+            .on("click", TodayMessage.MarkedMorning({ done: !routine.done }))
+            .children(routine.done ? "Done today. Take it back" : "I did it")
         ),
         drinks !== null && h.section.attr("id", "water").children(
           h.h2("Add water"),

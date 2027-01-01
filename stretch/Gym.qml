@@ -102,7 +102,13 @@ Rectangle {
         }
       }
       Exercise { visible: root.plan !== null; what: root.plan ? root.plan.exercises[0] : ({ name: "", sets: [] }) }
-      Exercise { visible: root.plan !== null; what: root.plan ? root.plan.exercises[1] : ({ name: "", sets: [] }) }
+      Exercise { visible: root.plan !== null && root.plan.exercises.length > 1; what: root.plan && root.plan.exercises.length > 1 ? root.plan.exercises[1] : ({ name: "", sets: [] }) }
+      Words {
+        width: parent.width
+        visible: root.plan !== null && root.plan.extras.length > 0
+        color: root.ink
+        text: root.plan ? root.plan.extras.map(([name, sets, reps]) => `${name}: ${sets} × ${reps.replace("-", "–")}`).join("\n") : ""
+      }
       Stepper {
         id: reps
         width: parent.width

@@ -192,6 +192,8 @@ export const Action = Schema.TaggedUnion({
   Undo: { last: At },
   Start: { days: Days, once: Weights },
   SetMaxes: { maxes: Weights },
+  /** Switches between the lighter version for a cut and the four full days. The weights stay. */
+  SetCut: { cut: Schema.Boolean },
   SetGoal: { sessions: Goal }
 })
 export type Action = typeof Action.Type
@@ -265,6 +267,14 @@ export type WaterAction = typeof WaterAction.Type
 
 const readWater = HttpApiEndpoint.get("readWater", "/api/water", { query: { day: DayName }, success: Water })
 const drink = HttpApiEndpoint.post("drink", "/api/water", { payload: WaterAction, success: Schema.Void })
+
+/** The short routine after getting up. */
+export const Morning = Schema.Struct({ done: Schema.Boolean })
+const readMorning = HttpApiEndpoint.get("readMorning", "/api/morning", { query: { day: DayName }, success: Morning })
+const markMorning = HttpApiEndpoint.post("markMorning", "/api/morning", {
+  payload: Schema.Struct({ day: DayName, done: Schema.Boolean }),
+  success: Schema.Void
+})
 
 export const HOURS = [8, 21] as const
 
@@ -456,7 +466,7 @@ const readNudges = HttpApiEndpoint.get("readNudges", "/api/nudges", { success: N
 const setNudges = HttpApiEndpoint.post("setNudges", "/api/nudges", { payload: NudgeAction, success: Schema.Void })
 const tryNudge = HttpApiEndpoint.post("tryNudge", "/api/nudges/try", { success: Tried })
 
-export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readPeople, readPerson, notePeople, readChat, ask, tidyChat, readNudges, setNudges, tryNudge, addDevice, signOut).middleware(SignedIn) {}
+export class AppGroup extends HttpApiGroup.make("app").add(read, act, readFood, eat, readHealth, readGerman, learn, readReading, noteReading, readWater, drink, readMorning, markMorning, readPeople, readPerson, notePeople, readChat, ask, tidyChat, readNudges, setNudges, tryNudge, addDevice, signOut).middleware(SignedIn) {}
 
 /** What the app in the browser uses. */
 export class BrowserApi extends HttpApi.make("HeadriseApp").add(DoorGroup, AppGroup) {}

@@ -75,12 +75,18 @@ pub fn gym(plan: Option<&Plan>, p: &Progress, said: &str) -> String {
                 format!("{{\"name\":{:?},\"sets\":[{}]}}", e.name, sets.join(","))
             })
             .collect();
+        let extras: Vec<String> = plan
+            .extras
+            .iter()
+            .map(|e| format!("[{:?},{},{:?}]", e.name, e.sets, e.reps))
+            .collect();
         format!(
-            "{{\"days\":{},\"top\":{},\"maxes\":[{}],\"exercises\":[{}]}}",
+            "{{\"days\":{},\"top\":{},\"maxes\":[{}],\"exercises\":[{}],\"extras\":[{}]}}",
             plan.days,
             plan.top.map_or("null".into(), |kg| kg.to_string()),
             maxes.join(","),
-            exercises.join(",")
+            exercises.join(","),
+            extras.join(",")
         )
     });
     format!("{{\"plan\":{plan},\"said\":{said:?},{}}}", game(&p.game))
