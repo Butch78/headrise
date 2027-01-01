@@ -23,6 +23,7 @@ export const COMMON: ReadonlyArray<Portion> = [
 export const COFFEE: ReadonlyArray<Portion> = [
   // An estimate with 200 ml of whole milk and no sugar.
   portion("Iced coffee with milk", 6.6, 130),
-  // From the label, with its photo among Coop's food.
+  // From the labels, with their photos among Coop's food.
+  portion("Emmi Caffè Latte High Protein, Big, 370 ml", 28.5, 204),
   portion("Emmi Caffè Latte Cappuccino, large, 370 ml", 11.1, 222)
 ]

@@ -42,6 +42,7 @@ export const SHOPS: Record<"Coop" | "Aldi" | "Lidl", ReadonlyArray<ShopFood>> = 
     food("Coop High Protein Cottage Cheese, 200 g", 30, 160, null, null),
     food("Emmi High Protein Double Zero Choco, 330 ml", 26.4, 205, 3.15, `${COOP}7420361_001.jpg`),
     food("Emmi High Protein Chocolate, 330 ml", 26.4, 211, 2.9, `${COOP}5876778_001.jpg`),
+    food("Emmi Caffè Latte High Protein, Big, 370 ml", 28.5, 204, 3.6, `${COOP}6548560_001.jpg`),
     food("Emmi Caffè Latte Cappuccino, large, 370 ml", 11.1, 222, 3.2, `${COOP}4411961_001.jpg`),
     food("Betty Bossi Mischsalat, 150 g", 2.3, 24, 1.95, `${COOP}6715958_001.jpg`),
     food("Coop Bio Vollkornbrot, 2 slices, 100 g", 9.3, 226, 0.88, `${COOP}6866534_200.jpg`)

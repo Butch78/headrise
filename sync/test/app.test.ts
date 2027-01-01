@@ -149,8 +149,8 @@ it("offers food from the shops that can be saved, with photos that the app may l
   expect(new Set(foods.map(({ portion }) => portion.name)).size).toBe(foods.length)
   expect(shopFood("betty bossi mischsalat, 150 g")?.price).toBe(1.95)
   expect(shopFood("Egg")).toBeUndefined()
-  // The same coffee is offered twice, and must be the same.
-  expect(shopFood(COFFEE[1]!.name)?.portion).toEqual(COFFEE[1])
+  // The same coffees are offered twice, and must be the same.
+  for (const coffee of COFFEE.slice(1)) expect(shopFood(coffee.name)?.portion).toEqual(coffee)
 })
 
 it("plans days that fit, whichever meals you swap", () => {
