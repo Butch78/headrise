@@ -73,6 +73,7 @@ export const everyoneLeaves = Effect.gen(function* () {
   yield* sql`DELETE FROM visitors`
   yield* sql`DELETE FROM codes`
   yield* sql`DELETE FROM claude_keys`
+  yield* sql`DELETE FROM phone_keys`
 })
 
 export * as Door from "./door.ts"

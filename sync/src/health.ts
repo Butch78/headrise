@@ -17,7 +17,7 @@ export const keep = Effect.fnUntraced(function* (days: ReadonlyArray<HealthDay>)
 export const read = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   return yield* sql<HealthDay>`
-    SELECT day, steps, goal, walks, active, resting, stress, battery, charged FROM health ORDER BY day DESC LIMIT 28
+    SELECT day, steps, goal, walks, active, resting, stress, battery, charged FROM health_days ORDER BY day DESC LIMIT 28
   `
 })
 

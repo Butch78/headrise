@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Route } from "effect/ui"
 
-import { DayName, PersonId } from "../src/api.ts"
+import { DayName, PersonId, PhoneChallenge } from "../src/api.ts"
 
 /** A day that is over, to note something you forgot. Without it a page is about today. */
 const search = { day: Schema.optional(DayName) }
@@ -22,6 +22,8 @@ export const AppRoute = Route.union({
   Reminders: Route.make("/reminders"),
   /** Claude sends you here to ask whether it may read. Not among the pages at the top. */
   Connect: Route.make("/connect"),
+  /** The Android app sends you here to ask whether it may send. Not among the pages at the top. */
+  Phone: Route.make("/phone", { search: { challenge: Schema.optional(PhoneChallenge) } }),
   NotFound: Route.make("/*")
 })
 export type AppRoute = typeof AppRoute.Type

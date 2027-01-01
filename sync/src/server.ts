@@ -16,6 +16,7 @@ import { HealthStore } from "./health.ts"
 import { MorningStore } from "./morning.ts"
 import { NudgeStore } from "./nudges.ts"
 import { PeopleStore } from "./people.ts"
+import { Phone } from "./phone.ts"
 import { post } from "./push.ts"
 import type { Post } from "./push.ts"
 import { ReadingStore } from "./reading.ts"
@@ -258,6 +259,13 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
         .handle("stopClaude", () =>
           Claude.disconnect.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
         )
+        .handle("readScreen", ({ query }) =>
+          Phone.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("allowPhone", ({ payload }) =>
+          Phone.allow(payload.challenge).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("stopPhone", () => Phone.disconnect.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
         .handle("addDevice", () => code(sql))
         .handle("signOut", () =>
           Effect.gen(function* () {
@@ -273,7 +281,8 @@ const NOBODY: Assistant = { key: null }
 
 export const layer = (token: Redacted.Redacted, assistant: Assistant = NOBODY, send: Post = post) =>
   HttpApiBuilder.layer(HeadriseApi).pipe(
-    Layer.provide([history, door, app(token, assistant, send)]),
+    Layer.provide([history, door, app(token, assistant, send), Phone.groups]),
     Layer.provide([authorized(token), signedIn]),
-    Layer.merge(Claude.layer)
+    Layer.merge(Claude.layer),
+    Layer.merge(Phone.links)
   )

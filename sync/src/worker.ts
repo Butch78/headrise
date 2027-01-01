@@ -57,6 +57,7 @@ export default Cloudflare.Worker(
         "/sign-out-all",
         "/mcp",
         "/oauth/*",
+        "/from-phone/*",
         "/.well-known/*"
       ],
       headers: [

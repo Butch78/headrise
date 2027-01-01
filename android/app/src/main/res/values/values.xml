@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Headrise</string>
+    <string name="setup">Headrise on this phone</string>
+    <string name="setup_short">Phone settings</string>
+    <string name="widget">Today: protein and water</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://headrise.fruit.cards\"}}]</string>
+    <color name="wall">#e4ebe8</color>
+    <color name="card">#d3dfda</color>
+    <color name="ink">#12302c</color>
+    <color name="soft">#48625d</color>
+    <color name="chair">#a9beb8</color>
+    <style name="Headrise" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/wall</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/soft</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Opening" parent="Headrise">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>
