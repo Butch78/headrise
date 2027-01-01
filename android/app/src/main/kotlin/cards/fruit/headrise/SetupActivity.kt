@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.location.Geocoder
-import android.location.Location
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -252,60 +251,26 @@ class SetupActivity : ComponentActivity() {
     }
 
     private fun bus(always: Boolean) {
-        val (home, stops, to) = Triple(store.home, store.stops, store.to)
-        val done = always && home != null && stops.isNotEmpty() && to != null
+        val (home, from, to) = Triple(store.home, store.from, store.to)
+        val done = always && home != null && from != null && to != null
         step(
             "Bus when you leave",
             listOfNotNull(
                     if (done) "When the phone leaves $home, it says which stop to walk to, and what to take to ${to?.name}."
-                    else "Says which stop to walk to, and what to take, when the phone leaves your Wi-Fi at home. Add every stop that you would walk to.",
-                    "The Swiss timetable at transport.opendata.ch learns the stops, and nothing else.",
+                    else "Says which stop to walk to, and what to take, when the phone leaves your Wi-Fi at home.",
+                    "The Swiss timetable at transport.opendata.ch learns your address and where you go, to choose the stop. Nobody else does.",
                 )
                 .joinToString(" "),
             done,
             (if (home == null) "Use the Wi-Fi I am on now" else "Wi-Fi: $home") to ::chooseWifi,
-            *stops.map { near -> "From ${near.stop.short}: ${near.walk} min on foot" to { change(near) } }.toTypedArray(),
-            (if (stops.isEmpty()) "Add a stop near home" else "Add another stop near home") to ::addStop,
-            (to?.let { "To: ${it.name}" } ?: "Choose where to") to {
-                chooseStop("Where you go") {
-                    store.to = it
-                    placesChanged()
-                }
-            },
-            if (stops.isNotEmpty() && to != null) "Try it now" to { lifecycleScope.launch(Dispatchers.IO) { Bus.show(applicationContext) } } else null,
+            (from?.let { "From: ${it.name}" } ?: "Set your home address") to { choosePlace("Your home address", "Street and number, town") { store.from = it } },
+            (to?.let { "To: ${it.name}" } ?: "Choose where to") to { choosePlace("Where you go", "A stop, or street and number, town") { store.to = it } },
+            if (from != null && to != null) "Try it now" to { lifecycleScope.launch(Dispatchers.IO) { Bus.show(applicationContext) } } else null,
             if (home != null) "Switch off" to {
                 store.home = null
                 placesChanged()
             } else null,
         )
-    }
-
-    /** Works out the walk from where you are, if that is at home. The place is forgotten again at once. */
-    private fun addStop() =
-        chooseStop("A stop near home") { stop ->
-            lifecycleScope.launch {
-                val here = if (store.home != null && Wifi.now(this@SetupActivity) == store.home) Places.now(this@SetupActivity) else null
-                val walk =
-                    if (here == null || stop.latitude == null || stop.longitude == null) null
-                    else {
-                        val metres = FloatArray(1)
-                        Location.distanceBetween(here.latitude, here.longitude, stop.latitude, stop.longitude, metres)
-                        Near.minutes(metres[0])
-                    }
-                val near = Near(stop, walk ?: 5)
-                store.stops = store.stops.filter { it.stop.id != stop.id } + near
-                placesChanged()
-                if (walk == null) change(near)
-            }
-        }
-
-    private fun change(near: Near) {
-        val times = (1..20).toList()
-        pick("On foot to ${near.stop.short}", times.map { if (it == near.walk) "$it min ✓" else "$it min" } + "Remove this stop") { n ->
-            store.stops =
-                if (n == times.size) store.stops - near else store.stops.map { if (it == near) it.copy(walk = times[n]) else it }
-            placesChanged()
-        }
     }
 
     private fun chooseWifi() {
@@ -318,11 +283,12 @@ class SetupActivity : ComponentActivity() {
         placesChanged()
     }
 
-    private fun chooseStop(title: String, chosen: (Stop) -> Unit) =
-        askFor(title, "Such as Basel, Messeplatz") { words ->
+    private fun choosePlace(title: String, hint: String, chosen: (Stop) -> Unit) =
+        askFor(title, hint) { words ->
             val stops = withContext(Dispatchers.IO) { Timetable.search(store.timetable, words) }
             pick("Which one?", stops.map { it.name }) {
                 chosen(stops[it])
+                placesChanged()
             }
         }
 

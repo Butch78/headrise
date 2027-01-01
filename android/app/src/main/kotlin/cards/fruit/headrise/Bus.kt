@@ -18,17 +18,11 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.concurrent.thread
-import kotlin.math.ceil
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** A stop as the timetable knows it. Where it is may be unknown. */
-data class Stop(val id: String, val name: String, val latitude: Double? = null, val longitude: Double? = null) {
-    /** Without the town, such as Messeplatz. */
-    val short
-        get() = name.substringAfter(", ")
-
+/** A stop or an address as the timetable knows it. An address has no number there, and its words are its `id`. */
+data class Stop(val id: String, val name: String) {
     fun write(): String = JSONObject().put("id", id).put("name", name).toString()
 
     companion object {
@@ -36,56 +30,39 @@ data class Stop(val id: String, val name: String, val latitude: Double? = null, 
     }
 }
 
-/** A stop that you can walk to from home, and the minutes that it takes. */
-data class Near(val stop: Stop, val walk: Int) {
-    companion object {
-        fun write(all: List<Near>): String =
-            JSONArray(all.map { JSONObject().put("id", it.stop.id).put("name", it.stop.name).put("walk", it.walk) }).toString()
-
-        fun parse(text: String): List<Near> {
-            val all = JSONArray(text)
-            return (0 until all.length()).map { all.getJSONObject(it) }.map { Near(Stop.parse(it.toString()), it.getInt("walk")) }
-        }
-
-        /** Streets are seldom straight: a third longer than the bird flies, at 80 metres a minute. Null if that is no walk. */
-        fun minutes(metres: Float): Int? = ceil(metres * 1.3 / 80).toInt().coerceAtLeast(1).takeIf { it <= 30 }
-    }
-}
-
 /**
- * One way to get there. `line` is what you get on first, such as Bus 12. It leaves from there at `leaves`, and for that
- * you have to be at the stop that was asked about at `start`.
+ * One way to get there. `line` is what you get on first, such as Bus 12, at the stop `from` after `walk`. From an
+ * address the timetable chooses the stop and knows the way on foot.
  */
 data class Ride(
     val line: String,
     val from: String,
     val towards: String,
-    val start: Instant,
+    val walk: Duration,
     val leaves: Instant,
     val arrives: Instant,
     val then: List<String>,
-)
+) {
+    val go: Instant
+        get() = leaves - walk
+}
 
-/** The Swiss timetable with its delays, from transport.opendata.ch. It learns only the two stops. */
+/** The Swiss timetable with its delays, from transport.opendata.ch. It learns only the two places. */
 object Timetable {
     // Comes as +0100, and is written in its manual as +01:00.
     private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss[XXX][XX]")
 
     fun search(address: String, words: String): List<Stop> {
-        val stations = read("$address/v1/locations?type=station&query=${coded(words)}").getJSONArray("stations")
+        val stations = read("$address/v1/locations?query=${coded(words)}").getJSONArray("stations")
         return (0 until stations.length())
             .map { stations.getJSONObject(it) }
-            .filter { !it.isNull("id") && !it.isNull("name") }
-            .map {
-                // Here x is the latitude.
-                val at = it.optJSONObject("coordinate")
-                val (x, y) = (at?.optDouble("x") ?: Double.NaN) to (at?.optDouble("y") ?: Double.NaN)
-                Stop(it.getString("id"), it.getString("name"), x.takeUnless(Double::isNaN), y.takeUnless(Double::isNaN))
-            }
+            .filter { !it.isNull("name") }
+            .map { Stop(if (it.isNull("id")) it.getString("name") else it.getString("id"), it.getString("name")) }
+            .distinct()
     }
 
     fun rides(address: String, from: Stop, to: Stop): List<Ride> =
-        parse(read("$address/v1/connections?from=${coded(from.id)}&to=${coded(to.id)}&limit=6"))
+        parse(read("$address/v1/connections?from=${coded(from.id)}&to=${coded(to.id)}&limit=10"))
 
     fun parse(answer: JSONObject): List<Ride> {
         val all = answer.getJSONArray("connections")
@@ -98,14 +75,13 @@ object Timetable {
         val rides = (0 until sections.length()).map { sections.getJSONObject(it) }.filter { !it.isNull("journey") }
         val first = rides.firstOrNull() ?: return null
         val start = first.getJSONObject("departure")
-        val leaves = time(start, "departure") ?: return null
+        val before = sections.getJSONObject(0).takeIf { it.isNull("journey") }?.optJSONObject("walk")?.optLong("duration") ?: 0
         return Ride(
             line(first.getJSONObject("journey")),
             start.getJSONObject("station").getString("name"),
             first.getJSONObject("journey").optString("to"),
-            // Earlier, if it begins on foot to another stop.
-            if (sections.getJSONObject(0).isNull("journey")) time(connection.getJSONObject("from"), "departure") ?: leaves else leaves,
-            leaves,
+            Duration.ofSeconds(before),
+            time(start, "departure") ?: return null,
             time(connection.getJSONObject("to"), "arrival") ?: return null,
             rides.drop(1).map { line(it.getJSONObject("journey")) },
         )
@@ -120,13 +96,15 @@ object Timetable {
 
     private fun line(journey: JSONObject): String {
         val kind = if (journey.isNull("category")) "" else journey.getString("category")
-        val number = if (journey.isNull("number")) "" else journey.getString("number")
+        val number = if (journey.isNull("number")) "" else journey.getString("number").trimStart('0')
         return when (kind) {
             "B", "BUS", "NFB" -> "Bus $number"
             "T", "NFT" -> "Tram $number"
-            "S" -> "S$number"
+            "S", "SN" -> "$kind$number"
+            // It sometimes leaves out the kind for the city of Zürich, where 2 to 17 are trams.
+            "" -> if (journey.optString("operator").startsWith("VBZ") && number.toIntOrNull() in 2..17) "Tram $number" else "Bus $number"
             else -> "$kind $number"
-        }.trim().ifEmpty { "Connection" }
+        }.trim()
     }
 
     private fun coded(words: String) = URLEncoder.encode(words, "UTF-8")
@@ -149,31 +127,27 @@ object Timetable {
 /** What the notification says: a line, and more about it. */
 data class Words(val title: String, val text: String)
 
-/**
- * Which stop to walk to: the one that gets you there first, of all that you still reach on foot. Of two that arrive
- * together it is the one that you can leave later for. Then the next best.
- */
-fun say(ways: Map<Near, List<Ride>>, now: Instant, zone: ZoneId): Words? {
+/** Without the town, such as Messeplatz. */
+private fun short(name: String) = name.substringAfter(", ")
+
+/** The one that gets you there first, of those that you still reach on foot, and the next best. */
+fun say(rides: List<Ride>, now: Instant, zone: ZoneId): Words? {
     fun clock(at: Instant) = at.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
-    val reached =
-        ways
-            .flatMap { (near, rides) -> rides.map { near to it } }
-            .map { (near, ride) -> Triple(near, ride, ride.start - Duration.ofMinutes(near.walk.toLong())) }
-            .filter { (_, _, go) -> go >= now }
-            .sortedWith(compareBy<Triple<Near, Ride, Instant>> { it.second.arrives }.thenByDescending { it.third })
-    val (near, ride, go) = reached.firstOrNull() ?: return null
-    val wait = Duration.between(now, go).toMinutes()
+    // You are on your way already, so half a minute late is not too late. Of two that arrive together, the one that
+    // leaves you more time.
+    val reached = rides.filter { it.go >= now.minusSeconds(30) }.sortedWith(compareBy<Ride> { it.arrives }.thenByDescending { it.go })
+    val ride = reached.firstOrNull() ?: return null
+    val wait = Duration.between(now, ride.go).toMinutes()
+    val walk = (ride.walk.seconds + 59) / 60
     val change = if (ride.then.isEmpty()) "" else " Then ${ride.then.joinToString(", ")}."
     val next =
         reached
-            .firstOrNull { it.second.arrives > ride.arrives }
-            ?.let { (other, later, _) ->
-                "\nOr ${other.stop.short}: ${later.line} at ${clock(later.leaves)}, there at ${clock(later.arrives)}."
-            }
+            .firstOrNull { it.arrives > ride.arrives }
+            ?.let { "\nOr ${short(it.from)}: ${it.line} at ${clock(it.leaves)}, there at ${clock(it.arrives)}." }
             .orEmpty()
     return Words(
-        "${near.stop.short}: ${ride.line} at ${clock(ride.leaves)}",
-        "${if (wait < 1) "Go now" else "Go in $wait min"}, ${near.walk} min on foot. Towards ${ride.towards}.$change There at ${clock(ride.arrives)}.$next",
+        "${short(ride.from)}: ${ride.line} at ${clock(ride.leaves)}",
+        "${if (wait < 1) "Go now" else "Go in $wait min"}, $walk min on foot. Towards ${short(ride.towards)}.$change There at ${clock(ride.arrives)}.$next",
     )
 }
 
@@ -190,14 +164,12 @@ object Bus {
     /** Looks up the next ones and shows them. Not for the main thread. `tries` is for when the connection just changed. */
     fun show(context: Context, tries: Int = 1) {
         val store = Store(context)
-        val (stops, to) = store.stops.ifEmpty { return } to (store.to ?: return)
+        val (from, to) = (store.from ?: return) to (store.to ?: return)
         var words: Words? = null
         for (attempt in 1..tries) {
             try {
-                // One that does not answer must not hide the other.
-                val answers = stops.map { near -> near to runCatching { Timetable.rides(store.timetable, near.stop, to) } }
-                if (answers.all { it.second.isFailure }) throw answers.first().second.exceptionOrNull()!!
-                words = say(answers.associate { (near, rides) -> near to rides.getOrDefault(emptyList()) }, Instant.now(), ZoneId.systemDefault())
+                val rides = Timetable.rides(store.timetable, from, to)
+                words = say(rides, Instant.now(), ZoneId.systemDefault())
                     ?: Words("Nothing leaves soon", "No connection to ${to.name} was found. Tap to look again.")
                 break
             } catch (error: Exception) {

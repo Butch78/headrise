@@ -202,7 +202,7 @@ class HomeWatch : Service() {
 
         fun wanted(context: Context): Boolean {
             val store = Store(context)
-            return store.home != null && store.stops.isNotEmpty() && store.to != null && Places.allowed(context)
+            return store.home != null && store.from != null && store.to != null && Places.allowed(context)
         }
 
         /** Begins, begins again with other settings, or ends. */

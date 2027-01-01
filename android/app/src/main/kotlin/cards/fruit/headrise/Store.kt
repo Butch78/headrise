@@ -60,12 +60,10 @@ class Store(context: Context) {
         get() = kept.getString("home", null)
         set(value) = kept.edit(commit = true) { putString("home", value) }
 
-    /** The stops that you can walk to from home. The first version knew only one. */
-    var stops: List<Near>
-        get() =
-            kept.getString("stops", null)?.let(Near::parse)
-                ?: listOfNotNull(kept.getString("from", null)?.let { Near(Stop.parse(it), kept.getInt("walk", 3)) })
-        set(value) = kept.edit(commit = true) { putString("stops", Near.write(value)) }
+    /** Your address. In the first version it was a stop, which still works, without the way to it. */
+    var from: Stop?
+        get() = kept.getString("from", null)?.let(Stop::parse)
+        set(value) = kept.edit(commit = true) { putString("from", value?.write()) }
 
     var to: Stop?
         get() = kept.getString("to", null)?.let(Stop::parse)
