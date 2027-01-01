@@ -4,6 +4,7 @@ import { Meter } from "effect/ui/kit"
 import type { Session } from "../src/api.ts"
 import type { WorkoutId } from "../src/nsuns.ts"
 import { dayName } from "./day.ts"
+import { AppRoute } from "./routes.ts"
 
 export { dayName } from "./day.ts"
 
@@ -33,6 +34,10 @@ export const withoutEchoes = (sessions: ReadonlyArray<Session>): ReadonlyArray<S
 
 /** Beside what Claude added from a chat, so that you can tell it from your own. */
 export const byClaude = <M>(h: Html.H<M>) => h.span.class("by").children(" by Claude")
+
+/** Back from a page that Settings leads to. */
+export const toSettings = <M>(h: Html.H<M>) =>
+  h.a.class("back").attr("href", AppRoute.Settings.href()).children("Back to Settings")
 
 /** A number with a button on either side, large enough for a thumb. */
 export const Stepper = <M>(

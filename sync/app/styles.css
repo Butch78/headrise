@@ -614,20 +614,6 @@ input::placeholder {
   background: none;
 }
 
-/* More pages than fit beside each other on a phone. */
-nav {
-  gap: 0.1rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-nav a {
-  flex: 1 0 auto;
-  padding-inline: 0.3rem;
-  font-size: 0.92rem;
-}
-nav a:focus-visible {
-  outline-offset: -3px;
-}
 .behind {
   list-style: none;
   padding: 0;
@@ -688,15 +674,31 @@ nav a:focus-visible {
   font-size: 1.3rem;
 }
 
-/* On a phone the pages take two rows, so that none hides past the edge. */
-@media (max-width: 34rem) {
-  nav {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-  }
-  nav a {
-    padding-block: 0.45rem;
-  }
+/* Pages and settings to choose from, one below the other. */
+.rows {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.rows a {
+  display: grid;
+  min-height: 3rem;
+  align-content: center;
+  padding: 0.7rem 1rem;
+  line-height: 1.35;
+  border-radius: 12px;
+  background: var(--card);
+  text-decoration: none;
+}
+.part {
+  display: grid;
+  gap: 1rem;
+}
+.back {
+  justify-self: start;
+  padding-block: 0.4rem;
+  font-weight: 600;
 }
 textarea,
 select {

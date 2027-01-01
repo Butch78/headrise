@@ -80,7 +80,7 @@ up. How the second lift of a day follows from your main lifts is our own careful
 published versions differ. `headrise gym list` prints the session to take along. It is a lot of work, and
 not meant for someone new to lifting.
 
-While you eat less, *Use the version for a cut* in the app, or `headrise gym cut on`, switches to our own lighter
+While you eat less, *Use the version for a cut* in the app's *Settings*, or `headrise gym cut on`, switches to our own lighter
 version. It has four sessions with about a third of the barbell sets, none close to your limit, and smaller work for
 the back, side shoulders, arms and abs. Your training maxes stay. On the bench, 6 or more repeats with 90% raise the
 weight. The squat and the deadlift stay as they are until you change them. Miss a session, and it is simply the next one.
@@ -132,9 +132,9 @@ synced. Only their times and whether you knew the card are read, while Anki is c
 its files. That is every review, whatever the deck is about. The German square
 fills with each answer, up to twenty in a day.
 
-For your course itself there is a daily prompt. On the *German* page of
-[the app](#in-the-browser-and-on-several-devices), choose *Remind me every day* and an hour, and write down your
-homework. Once a day, when you are at the desk, a notification asks for your German and names homework due by
+For your course itself there is a daily prompt. In the *Settings* of
+[the app](#in-the-browser-and-on-several-devices), choose *Remind me of German at my computer* and an hour, and write down
+your homework on the *German* page. Once a day, when you are at the desk, a notification asks for your German and names homework due by
 tomorrow. *I did German today* keeps it quiet, unless homework is due.
 
 ## Reading
@@ -151,6 +151,9 @@ and what is behind for the time of day, so an empty morning is not a failure. On
 and another notes how long you slept.
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
+
+The pages that you need less often are under *More*, and so are the *Settings*: goals, training maxes, reminders, sounds,
+connections and devices, all in one place.
 
 ## People
 
@@ -184,7 +187,7 @@ allow it, with or without adding. The browser has to be signed in to Headrise.
 - If you allow it, it can add food, water, weight, sleep and pages (`sync/src/added.ts`), such as "I had two eggs and a
   coffee". The app marks each as Claude's. It can take back only those, and never changes what you noted yourself.
 - What it looks up goes to Anthropic, as part of your chat.
-- *Claude in your chats* on *Today* shows whether it is connected and what it added, and *Disconnect* ends it at once. So does `sync/app.sh out`.
+- *Claude in your chats* in *Settings* shows whether it is connected and what it added, and *Disconnect* ends it at once. So does `sync/app.sh out`.
 
 ## On an Android phone
 
@@ -206,7 +209,7 @@ To install it, open the [newest release](https://github.com/Butch78/headrise/rel
 icon and choose *Phone settings* to come back to it. New versions install by themselves while the phone lies still.
 
 Its key for the Worker can send these days and visits, read today's protein, calories and water, and add water, and nothing else.
-*Disconnect the phone* on the *Health* page ends it, and so does `sync/app.sh out`.
+*Disconnect the phone* in *Settings* ends it, and so does `sync/app.sh out`.
 
 `.github/workflows/android.yml` tests each change in `android/` on an emulated phone, signs it and releases it. For your
 own copy, change the address in `Store.kt` and the manifest, run `android/make-key.sh you/headrise` once, and put the
@@ -215,8 +218,8 @@ fingerprint that it shows into `sync/src/phone.ts`.
 ## Reminders on your phone
 
 [The app](#in-the-browser-and-on-several-devices) can send notifications to your phone, also while it is closed. In Chrome
-on Android, choose *Add to home screen* and *Install*, open Headrise from there, and on *Today* follow *Reminders on this
-phone*. *Send a test* shows whether they arrive.
+on Android, choose *Add to home screen* and *Install*, open Headrise from there, and in *Settings* choose
+*Notifications*. *Send a test* shows whether they arrive.
 
 - At most three a day, around 8:00, 14:00 and 18:00 Swiss time (`ZONE` and `TIMES` in `sync/src/nudges.ts`), and none
   when there is nothing to do: last night's pages, your weight, water and protein when you are behind, German and
@@ -259,8 +262,8 @@ The monitor itself still has no internet access. Then:
 - `sync/app.sh` opens your gym in the browser and shows a QR code for your phone. There is no password:
   each code works once, within 10 minutes, and a browser stays signed in for 90 days after you last used
   it. `sync/app.sh out` signs out every browser. The app needs a connection to save a session.
-- Noting something plays a soft note, and reaching a goal a longer one. Phones also buzz. Turn either off at the
-  bottom of the Today page.
+- Noting something plays a soft note, and reaching a goal a longer one. Phones also buzz. Turn either off in
+  *Settings*.
 - `sync/garmin.sh` connects a Garmin watch with a personal key that you make in Garmin Connect. Every hour
   this computer reads the last four weeks and shares each day's steps, recorded walks, active minutes,
   resting heart rate, stress, Body Battery and logged water with your database. A workout with weights counts as a gym

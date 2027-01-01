@@ -2,13 +2,13 @@ import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { Gym, MINUTES, Raise } from "../src/api.ts"
+import { Gym, Raise } from "../src/api.ts"
 import type { Action } from "../src/api.ts"
-import { LIFT_NAMES, LIFTS, Maxes } from "../src/nsuns.ts"
-import { Act, AddDevice, LookAgain, SignOut } from "./client.ts"
+import { LIFT_NAMES, Maxes } from "../src/nsuns.ts"
+import { Act, LookAgain } from "./client.ts"
 import { Draft } from "./draft.ts"
 import { back, cheer, oops } from "./feel.ts"
-import { dayName, daysThisWeek, shown, Stepper, withoutEchoes, WORKOUT_NAMES } from "./parts.ts"
+import { dayName, daysThisWeek, shown, withoutEchoes, WORKOUT_NAMES } from "./parts.ts"
 import { AppRoute } from "./routes.ts"
 import { Weights, WeightsEvents } from "./Weights.ts"
 import { Workout, WorkoutEvents } from "./Workout.ts"
@@ -19,14 +19,8 @@ export const GymMessage = UiSchema.TaggedEnum({
   ClickedTakeBack: { at: Schema.Int },
   ClickedUndo: { last: Schema.Int },
   ChoseWeights: { maxes: Maxes, days: Schema.Int },
-  ChoseCut: { cut: Schema.Boolean },
-  ChangedGoal: { sessions: Schema.Int },
-  ClickedAddDevice: {},
-  ClickedSignOut: {},
   SucceededSession: { raise: Raise },
   SucceededChange: { said: Schema.String },
-  SucceededAddDevice: { code: Schema.String },
-  SucceededSignOut: {},
   Failed: { reason: Schema.String, behind: Schema.Boolean }
 })
 
@@ -79,19 +73,17 @@ export const GymPage = Html.component({
     now: Schema.Date,
     ago: Schema.Int,
     gym: Gym,
-    address: Schema.String,
     initialDraft: Schema.NullOr(Draft)
   }),
   model: Schema.Struct({
     said: Schema.NullOr(Schema.String),
     /** Offers to take back the session that was just saved. */
     fresh: Schema.Boolean,
-    trouble: Schema.NullOr(Schema.String),
-    code: Schema.NullOr(Schema.String)
+    trouble: Schema.NullOr(Schema.String)
   }),
   message: GymMessage
 }).make({
-  init: () => ({ said: null, fresh: false, trouble: null, code: null }),
+  init: () => ({ said: null, fresh: false, trouble: null }),
   update: ($, message) => {
     const { gym } = $.props
     const quiet = $.evolve({ said: null, fresh: false, trouble: null })
@@ -113,30 +105,7 @@ export const GymPage = Html.component({
       },
       ClickedTakeBack: ({ at }) => quiet.run(change({ _tag: "TakeBack", at }, "Taken back.")).run(cheer(back)),
       ClickedUndo: ({ last }) => quiet.run(change({ _tag: "Undo", last }, "Taken back.")).run(cheer(back)),
-      ChoseWeights: ({ maxes, days }) =>
-        quiet.run(
-          gym.programme === null
-            ? change({ _tag: "Start", days, once: maxes }, "nSuns has begun.")
-            : change({ _tag: "SetMaxes", maxes }, "Weights saved.")
-        ),
-      ChoseCut: ({ cut }) =>
-        quiet.run(
-          change({ _tag: "SetCut", cut }, cut ? "This is the lighter version now." : "Back to the full version.")
-        ),
-      ChangedGoal: ({ sessions }) => quiet.run(change({ _tag: "SetGoal", sessions }, "Goal saved.")),
-      ClickedAddDevice: () =>
-        quiet.run(
-          AddDevice.make({}).pipe(
-            Command.match({
-              onSuccess: ({ code }) => GymMessage.SucceededAddDevice({ code }),
-              onFailure: failed
-            })
-          )
-        ),
-      ClickedSignOut: () =>
-        quiet.run(
-          SignOut.make({}).pipe(Command.match({ onSuccess: () => GymMessage.SucceededSignOut(), onFailure: failed }))
-        ),
+      ChoseWeights: ({ maxes, days }) => quiet.run(change({ _tag: "Start", days, once: maxes }, "nSuns has begun.")),
       SucceededSession: ({ raise }) =>
         $.evolve({
           said: raise === null ? "Saved." : `Saved. ${LIFT_NAMES[raise.lift]} goes up ${raise.kg} kg.`,
@@ -155,8 +124,6 @@ export const GymPage = Html.component({
           })
         ),
       SucceededChange: ({ said }) => $.evolve({ said, fresh: false }),
-      SucceededAddDevice: ({ code }) => $.evolve({ code }),
-      SucceededSignOut: () => $.model,
       Failed: ({ reason, behind }) => {
         const told = $.evolve({ trouble: reason, said: null }).run(oops)
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
@@ -164,7 +131,7 @@ export const GymPage = Html.component({
     })
   },
   view: (h, model) => {
-    const { gym, address, initialDraft } = h.props
+    const { gym, initialDraft } = h.props
     const { programme, last } = gym
     const busy = h.isRunning(Act)
     const week = daysThisWeek(gym.sessions, new Date())
@@ -298,65 +265,7 @@ export const GymPage = Html.component({
               )
             )
         ),
-      h.details(
-        h.summary("Weights and goal"),
-        Stepper(h, {
-          label: "Sessions a week",
-          value: gym.goal,
-          min: 1,
-          max: 7,
-          change: (sessions) => GymMessage.ChangedGoal({ sessions })
-        }),
-        programme !== null &&
-          h.p
-            .class("soft")
-            .children(
-              programme.next.cut
-                ? "You are on the version for a cut: fewer heavy sets, and more for shoulders, back and arms."
-                : "Eating less for a while? The version for a cut has fewer heavy sets, and more for shoulders, back and arms. Your weights stay."
-            ),
-        programme !== null &&
-          h.button
-            .attr("type", "button")
-            .disabled(busy)
-            .on("click", GymMessage.ChoseCut({ cut: !programme.next.cut }))
-            .children(programme.next.cut ? "Go back to full nSuns" : "Use the version for a cut"),
-        programme !== null &&
-          h.p
-            .class("soft")
-            .children(
-              programme.next.cut
-                ? "These are your training maxes, about 90% of what you can lift once. In this version only the bench goes up by itself. If a lift stalls, take a tenth off."
-                : "These are your training maxes, about 90% of what you can lift once. They go up by themselves after a good set. If a lift stalls, take a tenth off."
-            ),
-        programme !== null &&
-          Weights(h, {
-            key: LIFTS.map((lift) => programme.maxes[lift]).join(" "),
-            props: { initial: programme.maxes, beginning: false, busy },
-            onEmit: WeightsEvents.match({ Chosen: (chosen) => GymMessage.ChoseWeights(chosen) })
-          })
-      ),
-      h.details(
-        h.summary("Devices"),
-        h.p
-          .class("soft")
-          .children("To use this on your phone or another computer, get a code here and type it in there."),
-        model.code === null
-          ? h.button
-              .attr("type", "button")
-              .disabled(h.isRunning(AddDevice))
-              .on("click", GymMessage.ClickedAddDevice())
-              .children("Get a code")
-          : h.div
-              .class("code")
-              .attr("role", "status")
-              .children(
-                h.p("Open ", h.strong(address)),
-                h.p.class("big").children(model.code),
-                h.p.class("soft").children(`It works once, within ${MINUTES} minutes.`)
-              ),
-        h.button.attr("type", "button").on("click", GymMessage.ClickedSignOut()).children("Sign out here")
-      )
+      h.p(h.a.attr("href", AppRoute.Settings.href()).children("Change weights and goal"))
     )
   }
 })

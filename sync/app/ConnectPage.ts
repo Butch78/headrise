@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import { Allow } from "../src/api.ts"
 import { AllowClaude, LookAgain, ReadClaude, StopClaude, UndoClaude } from "./client.ts"
 import { Leave } from "./leave.ts"
-import { shown } from "./parts.ts"
+import { shown, toSettings } from "./parts.ts"
 import { AppRoute } from "./routes.ts"
 
 export const ConnectMessage = UiSchema.TaggedEnum({
@@ -80,6 +80,7 @@ export const ConnectPage = Html.component({
         .children(words)
     return h.main(
       h.header(
+        asked === null && toSettings(h),
         h.h1(
           asked === null
             ? "Claude in your chats"

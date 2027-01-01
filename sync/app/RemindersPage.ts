@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import { Device, Nudge, NUDGES, Tried } from "../src/api.ts"
 import type { NudgeAction, Nudges } from "../src/api.ts"
 import { LookAgain, ReadNudges, SetNudges, TryNudge } from "./client.ts"
+import { toSettings } from "./parts.ts"
 import { readStanding, Standing, Subscribe } from "./push.ts"
 
 const ABOUT: Record<Nudge, { readonly name: string; readonly when: string }> = {
@@ -204,7 +205,7 @@ export const RemindersPage = Html.component({
     }
 
     return h.main(
-      h.header(h.h1("Reminders")),
+      h.header(toSettings(h), h.h1("Reminders")),
       h.div
         .class("news")
         .attr("role", "status")

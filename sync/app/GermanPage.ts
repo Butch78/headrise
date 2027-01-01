@@ -3,15 +3,11 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { HOURS } from "../src/api.ts"
 import type { German, GermanAction } from "../src/api.ts"
 import { Learn, LookAgain, NewId, ReadGerman } from "./client.ts"
 import { back, cheer, logged, oops } from "./feel.ts"
-import { dayName, shown, Stepper } from "./parts.ts"
+import { dayName, shown } from "./parts.ts"
 import { AppRoute } from "./routes.ts"
-
-/** The hour to begin with. */
-const EVENING = 17
 
 const Field = Schema.Literals(["what", "due"])
 
@@ -21,7 +17,6 @@ export const GermanMessage = UiSchema.TaggedEnum({
   SubmittedHomework: {},
   ToggledHomework: { id: Schema.String, done: Schema.Boolean },
   ClickedRemoveHomework: { id: Schema.String },
-  ChangedHour: { hour: Schema.NullOr(Schema.Int) },
   GotHomeworkId: { id: Schema.String, what: Schema.String, due: Schema.String },
   Saved: { said: Schema.NullOr(Schema.String), clear: Schema.Array(Field) },
   Failed: { behind: Schema.Boolean }
@@ -73,7 +68,6 @@ export const GermanPage = Html.component({
           .run(save({ _tag: "MarkHomework", id, done, day }, done ? "Well done." : null))
           .run(cheer(done ? logged("Done!") : back)),
       ClickedRemoveHomework: ({ id }) => quiet.run(save({ _tag: "RemoveHomework", id }, "Removed.")),
-      ChangedHour: ({ hour }) => quiet.run(save({ _tag: "SetHour", hour }, null)),
       Saved: ({ said, clear }) => $.evolve({ said, ...Object.fromEntries(clear.map((field) => [field, ""])) }),
       Failed: ({ behind }) => {
         const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." }).run(oops)
@@ -109,32 +103,11 @@ export const GermanPage = Html.component({
     const prompt = ({ done, hour }: German) =>
       h.section(
         ...did(done),
-        hour === null
-          ? h.button
-              .attr("type", "button")
-              .disabled(busy)
-              .on("click", GermanMessage.ChangedHour({ hour: EVENING }))
-              .children("Remind me every day")
-          : Stepper(h, {
-              label: "Remind me at (hour)",
-              value: hour,
-              min: HOURS[0],
-              max: HOURS[1],
-              change: (hour) => GermanMessage.ChangedHour({ hour })
-            }),
-        h.p
-          .class("soft")
-          .children(
-            hour === null
-              ? "Reminders are off."
-              : "Your computer reminds you once a day, when you are at the desk, of German and of homework due by tomorrow."
-          ),
-        hour !== null &&
-          h.button
-            .attr("type", "button")
-            .disabled(busy)
-            .on("click", GermanMessage.ChangedHour({ hour: null }))
-            .children("Stop reminding me")
+        h.p(
+          h.a
+            .attr("href", AppRoute.Settings.href())
+            .children(hour === null ? "Reminders are off" : `Your computer reminds you at ${hour}:00`)
+        )
       )
 
     const homework = (german: German) =>

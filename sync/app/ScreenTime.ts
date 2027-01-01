@@ -1,10 +1,9 @@
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
 import type { Screen } from "../src/api.ts"
-import { LookAgain, ReadScreen, StopPhone } from "./client.ts"
+import { ReadScreen } from "./client.ts"
 import { dayName, shown } from "./parts.ts"
 
 /** The apps that are worth a line. */
@@ -22,38 +21,17 @@ export const usually = (days: Screen["days"], today: string): number | null => {
   return over.length === 0 ? null : Math.round(over.reduce((sum, { minutes }) => sum + minutes, 0) / over.length)
 }
 
-export const ScreenMessage = UiSchema.TaggedEnum({
-  ClickedStop: {},
-  Stopped: {},
-  Failed: { behind: Schema.Boolean }
-})
-
 /** Time on your phone. Nothing at all until the Android app was connected once. */
 export const ScreenTime = Html.component({
   name: "ScreenTime",
   props: Schema.Struct({ now: Schema.Date }),
-  model: Schema.Struct({ said: Schema.NullOr(Schema.String) }),
-  message: ScreenMessage,
+  model: Schema.Struct({}),
+  message: Schema.Never,
   queries: { screen: { query: ReadScreen, args: ({ props }) => ({ query: { day: dayName(props.now) } }) } }
 }).make({
-  init: () => ({ said: null }),
-  update: {
-    ClickedStop: ($) =>
-      $.evolve({ said: null }).run(
-        StopPhone.make().pipe(
-          Command.match({
-            onSuccess: () => ScreenMessage.Stopped(),
-            onFailure: (error) => ScreenMessage.Failed({ behind: error._tag === "Unauthorized" })
-          })
-        )
-      ),
-    Stopped: ($) => $.evolve({ said: "Disconnected. Your phone sends nothing more, and its widgets stop." }),
-    Failed: ($, { behind }) => {
-      const told = $.evolve({ said: "That did not work. Check your connection and try again." })
-      return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
-    }
-  },
-  view: (h, model) => {
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => {
     const today = dayName(h.props.now)
     const list = ({ connected, days, apps }: Screen) => {
       const now = days.find(({ day }) => day === today)
@@ -81,14 +59,8 @@ export const ScreenTime = Html.component({
                   .map(({ day, minutes }) => h.li.key(day).children(h.span(shown(day)), h.span(spent(minutes))))
               )
           ),
-        h.p.attr("role", "status").children(model.said ?? ""),
-        connected
-          ? h.button
-              .attr("type", "button")
-              .disabled(h.isRunning(StopPhone))
-              .on("click", ScreenMessage.ClickedStop())
-              .children("Disconnect the phone")
-          : h.p.class("soft").children("No phone is connected. Open the Headrise app on it and choose Connect.")
+        !connected &&
+          h.p.class("soft").children("No phone is connected. Open the Headrise app on it and choose Connect.")
       )
     }
     return AsyncResult.match(h.queries.screen, {

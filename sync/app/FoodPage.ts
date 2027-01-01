@@ -11,17 +11,11 @@ import { back, cheer, logged, oops, towards } from "./feel.ts"
 import { ingredients, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, Swaps, swapsOf, TARGET } from "./meals.ts"
 import type { Meal, Slot } from "./meals.ts"
 import { amount, byClaude, dayName, short, shown, Wheel } from "./parts.ts"
+import { AppRoute } from "./routes.ts"
 import { shopFood, SHOPS } from "./shops.ts"
 import { SaveSwaps } from "./swaps.ts"
 
-/** Grams of protein per kg you weigh. Studies of people who lift found little gain beyond it. */
-const PER_KG = 1.6
-const [LEAST, MOST] = FOOD_LIMITS.goal
-
-/** A goal that fits a weight, in steps of five grams. */
-export const goalFor = (kg: number) => Math.min(Math.max(Math.round((kg * PER_KG) / 5) * 5, LEAST), MOST)
-
-const Field = Schema.Literals(["name", "protein", "kcal", "weight", "goal"])
+const Field = Schema.Literals(["name", "protein", "kcal", "weight"])
 
 export const FoodMessage = UiSchema.TaggedEnum({
   Typed: { field: Field, value: Schema.String },
@@ -29,7 +23,6 @@ export const FoodMessage = UiSchema.TaggedEnum({
   ChosePortion: { portion: Portion },
   GotId: { id: Schema.String, day: Schema.String, portion: Portion },
   ClickedRemove: { id: Schema.String },
-  SubmittedGoal: {},
   ChoseGoal: { grams: Schema.Int },
   SubmittedWeight: {},
   LostPhoto: { photo: Schema.String },
@@ -75,7 +68,6 @@ export const FoodPage = Html.component({
     protein: Schema.String,
     kcal: Schema.String,
     weight: Schema.String,
-    goal: Schema.String,
     /** Photos that a shop did not send. */
     lost: Schema.Array(Schema.String),
     swaps: Swaps,
@@ -96,7 +88,6 @@ export const FoodPage = Html.component({
     ago: $.props.ago,
     ...EMPTY,
     weight: "",
-    goal: "",
     lost: [],
     swaps: swapsOf($.props.initialSwaps, dayName($.props.now)),
     said: null,
@@ -124,10 +115,6 @@ export const FoodPage = Html.component({
         )
       },
       ClickedRemove: ({ id }) => quiet.run(save({ _tag: "Remove", id }, "Removed.")).run(cheer(back)),
-      SubmittedGoal: () => {
-        const grams = amount($.model.goal, LEAST, MOST)
-        return grams === null ? $.model : aim(Math.round(grams))
-      },
       ChoseGoal: ({ grams }) => aim(grams),
       SubmittedWeight: () => {
         const kg = amount($.model.weight, ...FOOD_LIMITS.kg)
@@ -149,8 +136,7 @@ export const FoodPage = Html.component({
         return $.evolve({
           said,
           ...(mine ? EMPTY : {}),
-          ...(said === "Weight saved." ? { weight: "" } : {}),
-          ...(said === "Goal saved." ? { goal: "" } : {})
+          ...(said === "Weight saved." ? { weight: "" } : {})
         })
       },
       Failed: ({ behind }) => {
@@ -309,7 +295,6 @@ export const FoodPage = Html.component({
       const protein = eaten.reduce((sum, food) => sum + food.protein, 0)
       const counted = eaten.filter((food) => food.kcal !== null)
       const kcal = counted.reduce((sum, food) => sum + (food.kcal ?? 0), 0)
-      const newest = weights[0]
       const aim = goal ?? TARGET.protein
       const day = ago === 0 ? planned(eaten) : null
       const news = day === null ? null : outlook({ protein, goal: aim, end: day.end, left: day.rest.length })
@@ -382,30 +367,25 @@ export const FoodPage = Html.component({
                 .children("Add")
             )
         ),
-        h.details
-          .attr("open", "")
-          .children(
-            h.summary("Cooked at home"),
-            h.p
-              .class("soft")
-              .children("Estimates. The steak is 147 g, the potatoes 300 g together, with 2 teaspoons of oil."),
-            portions(HOME)
-          ),
-        h.details
-          .attr("open", "")
-          .children(
-            h.summary("Coffee"),
-            h.p
-              .class("soft")
-              .children(
-                "The iced coffee is an estimate with a glass of whole milk and no sugar. Each teaspoon of sugar adds about 15 kcal."
-              ),
-            portions(COFFEE)
-          ),
+        h.details(
+          h.summary("Cooked at home"),
+          h.p
+            .class("soft")
+            .children("Estimates. The steak is 147 g, the potatoes 300 g together, with 2 teaspoons of oil."),
+          portions(HOME)
+        ),
+        h.details(
+          h.summary("Coffee"),
+          h.p
+            .class("soft")
+            .children(
+              "The iced coffee is an estimate with a glass of whole milk and no sugar. Each teaspoon of sugar adds about 15 kcal."
+            ),
+          portions(COFFEE)
+        ),
         ...Object.entries(SHOPS).map(([shop, foods]) =>
           h.details
             .key(shop)
-            .attr("open", "")
             .children(
               h.summary(`From ${shop}`),
               h.p
@@ -425,8 +405,8 @@ export const FoodPage = Html.component({
             h.p.class("soft").children("Usual amounts for one portion. The label on the pack knows better."),
             portions(COMMON)
           ),
-        h.details.attr("open", goal === null ? "" : undefined).children(
-          h.summary("Weight and protein goal"),
+        h.details(
+          h.summary("Weight"),
           h.form
             .class("inline")
             .attr("novalidate", "")
@@ -446,38 +426,7 @@ export const FoodPage = Html.component({
                   h.li.key(day).children(h.span(shown(day)), h.span(`${short(kg)} kg`, claude === true && byClaude(h)))
                 )
               ),
-          // A day that is over keeps the goal it had.
-          ago === 0 &&
-            h.form
-              .class("inline")
-              .attr("novalidate", "")
-              .on("submit", FoodMessage.SubmittedGoal())
-              .children(
-                input("goal", goal === null ? "Protein a day, g" : `Protein a day, g (now ${goal})`, {
-                  inputmode: "decimal"
-                }),
-                h.button
-                  .attr("type", "submit")
-                  .disabled(busy || amount(model.goal, LEAST, MOST) === null)
-                  .children("Save")
-              ),
-          ago === 0 &&
-            newest !== undefined &&
-            goal !== goalFor(newest.kg) &&
-            h.button
-              .attr("type", "button")
-              .disabled(busy)
-              .on("click", FoodMessage.ChoseGoal({ grams: goalFor(newest.kg) }))
-              .children(`Use ${goalFor(newest.kg)} g, for your weight`),
-          h.p
-            .class("soft")
-            .children(
-              "For people who lift, ",
-              h.a
-                .attrs({ href: "https://doi.org/10.1136/bjsports-2017-097608", rel: "noreferrer" })
-                .children("a review of 49 studies"),
-              " found little extra gain above 1.6 g for each kg you weigh. With kidney disease, ask your doctor first."
-            )
+          h.p(h.a.attr("href", AppRoute.Settings.href()).children("Change your protein goal"))
         )
       ]
     }

@@ -20,8 +20,7 @@ import {
   MarkMorning,
   ReadMorning
 } from "./client.ts"
-import { back, canBuzz, cheer, oops, readChoice, towards } from "./feel.ts"
-import { FeelSwitches } from "./FeelSwitches.ts"
+import { back, cheer, oops, towards } from "./feel.ts"
 import { TARGET } from "./meals.ts"
 import { byClaude, dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
@@ -288,26 +287,28 @@ export const TodayPage = Html.component({
         routine !== null &&
           h.section(
             h.h2("Morning routine"),
-            !routine.done &&
-              h.ul
-                .class("moves")
-                .children(
-                  MORNING.map(([name, much]) =>
-                    h.li.key(name).children(Pictures(h, name), h.strong(name), h.span(much))
-                  )
-                ),
-            !routine.done &&
-              h.p
-                .class("soft")
-                .children(
-                  "After you weigh yourself. For the first three, hold for about 10 seconds: 3 times on each side, a short rest, then 2, then 1. Then one round of the rest. Only the first three count too."
-                ),
             h.button
               .attrs({ type: "button", "aria-pressed": routine.done ? "true" : "false" })
               .disabled(h.isRunning(MarkMorning))
               .on("click", TodayMessage.MarkedMorning({ done: !routine.done }))
               .children(routine.done ? "Done today. Take it back" : "I did it"),
-            !routine.done && credit(h)
+            !routine.done &&
+              h.details(
+                h.summary("Show the exercises"),
+                h.ul
+                  .class("moves")
+                  .children(
+                    MORNING.map(([name, much]) =>
+                      h.li.key(name).children(Pictures(h, name), h.strong(name), h.span(much))
+                    )
+                  ),
+                h.p
+                  .class("soft")
+                  .children(
+                    "After you weigh yourself. For the first three, hold for about 10 seconds: 3 times on each side, a short rest, then 2, then 1. Then one round of the rest. Only the first three count too."
+                  ),
+                credit(h)
+              )
           ),
         drinks !== null &&
           h.section.attr("id", "water").children(
@@ -391,12 +392,6 @@ export const TodayPage = Html.component({
                   weight === undefined ? null : weight.day === today ? "this morning" : shown(weight.day)
                 )
             )
-        ),
-        h.section(
-          h.h2("On this device"),
-          FeelSwitches(h, { key: "feel", props: { initial: readChoice(), canBuzz: canBuzz() } }),
-          h.p(h.a.attr("href", AppRoute.Reminders.href()).children("Reminders")),
-          h.p(h.a.attr("href", AppRoute.Connect.href()).children("Claude in your chats"))
         )
       )
     }

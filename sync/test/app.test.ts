@@ -7,13 +7,26 @@ import { TestClock } from "effect/testing"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 
 import { question } from "../app/ChatPage.ts"
-import { Act, AllowClaude, AllowPhone, LookAgain, SetNudges, SignIn, StopClaude, UndoClaude } from "../app/client.ts"
+import {
+  Act,
+  AddDevice,
+  AllowClaude,
+  AllowPhone,
+  Eat,
+  Learn,
+  LookAgain,
+  SetNudges,
+  SignIn,
+  SignOut,
+  StopClaude,
+  StopPhone,
+  UndoClaude
+} from "../app/client.ts"
 import { COFFEE, COMMON } from "../app/common.ts"
 import { ConnectPage } from "../app/ConnectPage.ts"
 import { detailsOf, EMPTY, typedOf } from "../app/details.ts"
 import { SaveDraft } from "../app/draft.ts"
 import { back, Cheer, logged, towards } from "../app/feel.ts"
-import { goalFor } from "../app/FoodPage.ts"
 import { GymPage } from "../app/GymPage.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { Leave, readAsked } from "../app/leave.ts"
@@ -26,6 +39,7 @@ import { Subscribe } from "../app/push.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
 import { minuteOf, RemindersPage, timeOf } from "../app/RemindersPage.ts"
 import { spent, usually } from "../app/ScreenTime.ts"
+import { goalFor, PHONE_SETTINGS, SettingsPage } from "../app/SettingsPage.ts"
 import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { behind, drunk, litres, pace as pacing } from "../app/today.ts"
@@ -49,7 +63,7 @@ const gym: Gym = {
   visits: []
 }
 const page = (gym: Gym, ago = 0) =>
-  HtmlScene.make(GymPage, { now: new Date(2026, 11, 31), ago, gym, address: "example.com", initialDraft: null })
+  HtmlScene.make(GymPage, { now: new Date(2026, 11, 31), ago, gym, initialDraft: null })
 const button = (name: string) => HtmlLocator.role("button", { name })
 const top = button("Set 3: 102.5 kg, 1 or more repeats")
 
@@ -628,6 +642,54 @@ it.effect("turns reminders on for this phone, and keeps the quiet hours", () =>
       .resolve(SetNudges, undefined)
       .expect(HtmlLocator.role("status"))
       .toHaveText(/Reminders are on/u)
+  })
+)
+
+it.effect("has every setting on one page", () =>
+  Effect.gen(function* () {
+    const now = new Date(2026, 11, 31)
+    const props = { now, gym, address: "example.com", initialFeel: { sound: true, buzz: true }, canBuzz: true }
+    const settings = Effect.fn(function* (android: boolean) {
+      const s = yield* HtmlScene.make(SettingsPage, { ...props, android })
+      return s
+        .loaded("food", { eaten: [], goal: null, usual: [], weights: [{ day: "2026-12-31", kg: 105 }] })
+        .loaded("german", { done: false, homework: [], hour: 17 })
+        .loaded("nudges", { here: true, key: "key", on: [], quiet: { from: 1260, to: 450 } })
+        .loaded("claude", { connected: true, adds: true, added: [] })
+        .loaded("screen", { connected: true, days: [], apps: [] })
+    })
+    const s = yield* settings(true)
+    s.click(button("More: Gym sessions a week"))
+      .expectExact(Act.make({ payload: { _tag: "SetGoal", sessions: 4 } }))
+      .resolve(Act, null)
+      .expect(HtmlLocator.role("main"))
+      .toHaveText(/Goal saved\./u)
+      .click(button("Use 170 g, for your weight"))
+      .expectExact(Eat.make({ payload: { _tag: "SetGoal", day: "2026-12-31", grams: 170 } }))
+      .resolve(Eat, undefined)
+      .click(button("Use the version for a cut"))
+      .expectExact(Act.make({ payload: { _tag: "SetCut", cut: true } }))
+      .resolve(Act, null)
+      .click(button("Stop reminding me at my computer"))
+      .expectExact(Learn.make({ payload: { _tag: "SetHour", hour: null } }))
+      .resolve(Learn, undefined)
+      .click(button("Open phone settings"))
+      .expectExact(Leave.make({ to: PHONE_SETTINGS }))
+      .resolve(Leave, undefined)
+      .click(button("Disconnect the phone"))
+      .expectExact(StopPhone.make())
+      .resolve(StopPhone, undefined)
+      .click(button("Get a code"))
+      .expectExact(AddDevice.make({}))
+      .resolve(AddDevice, { code: "ABCD-EFGH" })
+      .click(button("Sign out here"))
+      .expectExact(SignOut.make({}))
+      .fail(SignOut, HttpApiError.Unauthorized.make({}))
+      .expectExact(LookAgain.make())
+      .resolve(LookAgain, undefined)
+    // There is no such screen on a computer.
+    const computer = yield* settings(false)
+    computer.expect(button("Open phone settings")).toBeAbsent()
   })
 )
 

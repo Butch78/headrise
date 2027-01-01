@@ -18,9 +18,12 @@ export const AppRoute = Route.union({
   /** With an id, the page of that one person. */
   People: Route.make("/people", { search: { who: Schema.optional(PersonId) } }),
   Chat: Route.make("/chat"),
-  /** Not among the pages at the top: Today leads to it, and a test notification. */
+  /** Leads to the pages that are not at the top. */
+  More: Route.make("/more"),
+  Settings: Route.make("/settings"),
+  /** Settings leads to it, and so do a test notification and the Android app. */
   Reminders: Route.make("/reminders"),
-  /** Claude sends you here to ask whether it may read. Not among the pages at the top. */
+  /** Claude sends you here to ask whether it may read. Settings leads to it too. */
   Connect: Route.make("/connect"),
   /** The Android app sends you here to ask whether it may send. Not among the pages at the top. */
   Phone: Route.make("/phone", { search: { challenge: Schema.optional(PhoneChallenge) } }),
