@@ -67,7 +67,8 @@ const server = (name: string, assistant?: Assistant, post?: Post) =>
         "../migrations/0015_claude_adds.sql",
         "../migrations/0016_phone.sql",
         "../migrations/0017_visits.sql",
-        "../migrations/0018_links.sql"
+        "../migrations/0018_links.sql",
+        "../migrations/0019_money.sql"
       )
     ),
     Layer.provideMerge(NodeHttpServer.layerTest)
@@ -1689,4 +1690,33 @@ it.effect("lets the phone in once, to send its days and nothing else", () =>
     const [link] = (yield* phone("GET", "/.well-known/assetlinks.json")).body
     expect(link.target.package_name).toBe("cards.fruit.headrise")
   }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("phone")]))
+)
+
+it.effect("keeps your bills until they are paid, and tells devices nothing about them", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    expect((yield* app("GET", "/api/money")).status).toBe(401)
+    expect((yield* app("POST", "/api/money", { _tag: "MarkBill", id: id(1), paid: null })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const act = (body: unknown) => app("POST", "/api/money", body).pipe(Effect.map((r) => r.status))
+    const names = app("GET", "/api/money").pipe(Effect.map((r) => r.body.map((bill: { name: string }) => bill.name)))
+    expect(yield* names).toStrictEqual([])
+
+    const later = { _tag: "AddBill", id: id(1), name: "Later", amount: 20.5, due: "2027-02-01" }
+    expect(yield* act({ ...later, amount: -1 })).toBe(400)
+    yield* act(later)
+    yield* act(later)
+    yield* act({ _tag: "AddBill", id: id(2), name: "Sooner", amount: 10, due: "2027-01-01" })
+    expect(yield* names).toStrictEqual(["Sooner", "Later"])
+    const answer = yield* (yield* client("")).history.gym({
+      payload: { gym: [], lifts: [], settings: [], undone: [] }
+    })
+    expect(JSON.stringify(answer)).not.toMatch(/Sooner|Later/u)
+
+    yield* act({ _tag: "MarkBill", id: id(2), paid: "2026-12-23" })
+    expect(yield* names).toStrictEqual(["Later"])
+    yield* act({ _tag: "MarkBill", id: id(2), paid: null })
+    expect(yield* names).toStrictEqual(["Sooner", "Later"])
+  }).pipe(Effect.scoped, Effect.provide([authorize(Effect.succeed(token)), server("m")]))
 )

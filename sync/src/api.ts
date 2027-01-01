@@ -647,6 +647,25 @@ export class PhoneGroup extends HttpApiGroup.make("phone")
   )
   .middleware(PhoneKey) {}
 
+export const MONEY_LIMITS = { amount: 1_000_000 } as const
+/** One that you still have to pay. */
+export const Bill = Schema.Struct({ id: Schema.String, name: Schema.String, amount: Schema.Finite, due: DayName })
+export type Bill = typeof Bill.Type
+export const MoneyAction = Schema.TaggedUnion({
+  AddBill: {
+    id: Id,
+    name: Name,
+    amount: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: MONEY_LIMITS.amount })),
+    due: DayName
+  },
+  /** Null takes it back. */
+  MarkBill: { id: Id, paid: Schema.NullOr(DayName) }
+})
+export type MoneyAction = typeof MoneyAction.Type
+
+const readMoney = HttpApiEndpoint.get("readMoney", "/api/money", { success: Schema.Array(Bill) })
+const manageMoney = HttpApiEndpoint.post("manageMoney", "/api/money", { payload: MoneyAction, success: Schema.Void })
+
 export class AppGroup extends HttpApiGroup.make("app")
   .add(
     read,
@@ -667,6 +686,8 @@ export class AppGroup extends HttpApiGroup.make("app")
     readPeople,
     readPerson,
     notePeople,
+    readMoney,
+    manageMoney,
     readChat,
     ask,
     tidyChat,

@@ -15,6 +15,7 @@ import { GymPage } from "./GymPage.ts"
 import { HealthPage } from "./HealthPage.ts"
 import { Icon } from "./icons.ts"
 import { Leave } from "./leave.ts"
+import { MoneyPage } from "./MoneyPage.ts"
 import { daysAgo } from "./parts.ts"
 import { PeoplePage } from "./PeoplePage.ts"
 import { PersonPage } from "./PersonPage.ts"
@@ -42,7 +43,7 @@ const MENU = [
   { name: "Food", pages: ["Food"] },
   { name: "Fitness", pages: ["Gym", "Health"] },
   { name: "Learning", pages: ["German", "Reading"] },
-  { name: "People", pages: ["People"] }
+  { name: "Life", pages: ["People", "Money"] }
 ] as const
 const SETTINGS: ReadonlyArray<string> = ["Reminders", "Connect"]
 /** Marks the way to the page that you are on, or to one behind it. */
@@ -132,43 +133,45 @@ export const AppNoDeps = Html.component({
                     ? ReadingPage(h, { key: `reading ${ago}`, props: { now: today, ago } })
                     : route._tag === "Chat"
                       ? ChatPage(h, { key: "chat", props: {} })
-                      : route._tag === "Settings"
-                        ? SettingsPage(h, {
-                            key: "settings",
-                            props: {
-                              now: today,
-                              gym: value,
-                              address: h.props.address,
-                              initialFeel: readChoice(),
-                              canBuzz: canBuzz(),
-                              android: navigator.userAgent.includes("Android")
-                            }
-                          })
-                        : route._tag === "Reminders"
-                          ? RemindersPage(h, { key: "reminders", props: { initialStanding: readStanding() } })
-                          : route._tag === "Connect"
-                            ? ConnectPage(h, {
-                                key: "connect",
-                                props: { asked: h.props.asked, address: h.props.address }
-                              })
-                            : route._tag === "Phone"
-                              ? PhonePage(h, { key: "phone", props: { challenge: route.search.challenge ?? null } })
-                              : route._tag === "People"
-                                ? route.search.who === undefined
-                                  ? PeoplePage(h, { key: "people", props: { now: today } })
-                                  : PersonPage(h, {
-                                      key: `person ${route.search.who}`,
-                                      props: { now: today, id: route.search.who }
+                      : route._tag === "Money"
+                        ? MoneyPage(h, { key: "money", props: { now: today } })
+                        : route._tag === "Settings"
+                          ? SettingsPage(h, {
+                              key: "settings",
+                              props: {
+                                now: today,
+                                gym: value,
+                                address: h.props.address,
+                                initialFeel: readChoice(),
+                                canBuzz: canBuzz(),
+                                android: navigator.userAgent.includes("Android")
+                              }
+                            })
+                          : route._tag === "Reminders"
+                            ? RemindersPage(h, { key: "reminders", props: { initialStanding: readStanding() } })
+                            : route._tag === "Connect"
+                              ? ConnectPage(h, {
+                                  key: "connect",
+                                  props: { asked: h.props.asked, address: h.props.address }
+                                })
+                              : route._tag === "Phone"
+                                ? PhonePage(h, { key: "phone", props: { challenge: route.search.challenge ?? null } })
+                                : route._tag === "People"
+                                  ? route.search.who === undefined
+                                    ? PeoplePage(h, { key: "people", props: { now: today } })
+                                    : PersonPage(h, {
+                                        key: `person ${route.search.who}`,
+                                        props: { now: today, id: route.search.who }
+                                      })
+                                  : GymPage(h, {
+                                      key: `gym ${ago}`,
+                                      props: {
+                                        now: today,
+                                        ago,
+                                        gym: value,
+                                        initialDraft: h.props.initialDraft
+                                      }
                                     })
-                                : GymPage(h, {
-                                    key: `gym ${ago}`,
-                                    props: {
-                                      now: today,
-                                      ago,
-                                      gym: value,
-                                      initialDraft: h.props.initialDraft
-                                    }
-                                  })
         ),
       onError: (error) =>
         error._tag === "Unauthorized"

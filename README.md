@@ -152,8 +152,8 @@ and another notes how long you slept.
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
 
-The gym and *Health* are together under *Fitness*, German and *Reading* under *Learning*. At the top right of every page
-are the chat and a cog. The cog opens the *Settings*: goals, training maxes, reminders, sounds, connections and devices,
+The gym and *Health* are together under *Fitness*, German and *Reading* under *Learning*, and *People* and *Money* under
+*Life*. At the top right of every page are the chat and a cog. The cog opens the *Settings*: goals, training maxes, reminders, sounds, connections and devices,
 all in one place.
 
 ## People
@@ -162,6 +162,11 @@ The *People* page of [the app](#in-the-browser-and-on-several-devices) helps you
 you want to remember, their birthday and how often you want to be in touch. It shows who it is time for and whose
 birthday is near, and so does *Today*. One tap notes that you were in touch, and on a person's own page you can add
 what you talked about. Removing a person removes every note about them.
+
+## Money
+
+The *Money* page of [the app](#in-the-browser-and-on-several-devices) lists the bills you still have to pay, the next one
+first, and what they come to. Tick one when you have paid it.
 
 ## Chat
 

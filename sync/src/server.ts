@@ -14,6 +14,7 @@ import { GermanStore } from "./german.ts"
 import { GymStore } from "./gym.ts"
 import { HealthStore } from "./health.ts"
 import { LinkStore } from "./links.ts"
+import { MoneyStore } from "./money.ts"
 import { MorningStore } from "./morning.ts"
 import { NudgeStore } from "./nudges.ts"
 import { PeopleStore } from "./people.ts"
@@ -217,6 +218,10 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
         )
         .handle("notePeople", ({ payload }) =>
           PeopleStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readMoney", () => MoneyStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
+        .handle("manageMoney", ({ payload }) =>
+          MoneyStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
         )
         .handle("readChat", () =>
           ChatStore.read(assistant).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)

@@ -145,6 +145,22 @@ export class NotePeople extends UiHttpApi.CommandService<NotePeople>()("app/Note
   invalidates: () => [ReadPeople, ReadPerson]
 }) {}
 
+export class ReadMoney extends UiHttpApi.QueryService<ReadMoney>()("app/ReadMoney", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readMoney",
+  staleTime: "10 seconds"
+}) {}
+
+export class ManageMoney extends UiHttpApi.CommandService<ManageMoney>()("app/ManageMoney", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "manageMoney",
+  invalidates: () => [ReadMoney]
+}) {}
+
 export class ReadChat extends UiHttpApi.QueryService<ReadChat>()("app/ReadChat", {
   api: BrowserApi,
   client: Client,
@@ -315,6 +331,7 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
     ReadSleep,
     ReadPeople,
     ReadPerson,
+    ReadMoney,
     ReadChat,
     ReadNudges,
     ReadClaude,
@@ -339,6 +356,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
     ReadSleep,
     ReadPeople,
     ReadPerson,
+    ReadMoney,
     ReadChat,
     ReadNudges,
     ReadClaude,
@@ -383,6 +401,7 @@ export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
     ReadSleep,
     ReadPeople,
     ReadPerson,
+    ReadMoney,
     ReadChat,
     ReadNudges,
     ReadClaude,
@@ -409,6 +428,8 @@ export const live = Layer.mergeAll(
   ReadPeople.layer,
   ReadPerson.layer,
   NotePeople.layer,
+  ReadMoney.layer,
+  ManageMoney.layer,
   ReadChat.layer,
   Ask.layer,
   TidyChat.layer,

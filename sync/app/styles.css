@@ -876,6 +876,15 @@ textarea {
 .facts.about strong {
   font-size: 1.2rem;
 }
+.bills small {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+.bills .late {
+  color: #8f2f00;
+  font-weight: 600;
+}
 .chat {
   list-style: none;
   padding: 0;

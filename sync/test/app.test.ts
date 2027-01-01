@@ -17,6 +17,7 @@ import {
   KeepChatLink,
   Learn,
   LookAgain,
+  ManageMoney,
   SetNudges,
   SignIn,
   SignOut,
@@ -33,6 +34,7 @@ import { GymPage } from "../app/GymPage.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { Leave, readAsked } from "../app/leave.ts"
 import { fat, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
+import { francs, MoneyPage } from "../app/MoneyPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { ago, ahead, birthdays, dueIn, dueNow, nextBirthday } from "../app/people.ts"
 import { backToApp, PhonePage } from "../app/PhonePage.ts"
@@ -809,3 +811,24 @@ it("says how long you were on your phone", () => {
   expect(usually(days, "2027-01-01")).toBe(151)
   expect(usually([], "2027-01-01")).toBeNull()
 })
+
+it("writes amounts as on a Swiss bill", () => {
+  expect([francs(1_234_567), francs(20.5), francs(0)]).toStrictEqual(["CHF 1’234’567", "CHF 20.50", "CHF 0"])
+})
+
+it.effect("notes that a bill is paid, and takes it back", () =>
+  Effect.gen(function* () {
+    const bill = { id: "a", name: "Example", amount: 95, due: "2026-12-20" }
+    const s = yield* HtmlScene.make(MoneyPage, { now: new Date(2026, 11, 31) })
+    s.loaded("bills", [bill])
+      .click(HtmlLocator.role("checkbox"))
+      .expectExact(ManageMoney.make({ payload: { _tag: "MarkBill", id: "a", paid: "2026-12-31" } }))
+      .resolve(ManageMoney, undefined)
+      .loaded("bills", [])
+      .expect(HtmlLocator.role("status"))
+      .toHaveText(/Example is paid/u)
+    s.click(button("Undo"))
+      .expectExact(ManageMoney.make({ payload: { _tag: "MarkBill", id: "a", paid: null } }))
+      .resolve(ManageMoney, undefined)
+  })
+)
