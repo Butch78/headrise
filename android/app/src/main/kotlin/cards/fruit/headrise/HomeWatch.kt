@@ -44,6 +44,8 @@ object Wifi {
 class HomeWatch : Service() {
     private val later = Executors.newSingleThreadScheduledExecutor()
     private val networks by lazy { getSystemService(ConnectivityManager::class.java) }
+    /** The Wi-Fi that the phone is on, and the same once it is known to be the one at home. */
+    private var current: Network? = null
     private var home: Network? = null
     private var leaving: ScheduledFuture<*>? = null
     private var callback: ConnectivityManager.NetworkCallback? = null
@@ -77,15 +79,10 @@ class HomeWatch : Service() {
         constructor(flags: Int) : super(flags)
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            val name = Wifi.of(capabilities) ?: return
+            val name = Wifi.of(capabilities)
             later.execute {
-                if (name == Store(this@HomeWatch).home) {
-                    home = network
-                    leaving?.cancel(false)
-                    leaving = null
-                } else if (network == home) {
-                    home = null
-                }
+                current = network
+                recognise(network, name, 0)
             }
         }
 
@@ -94,12 +91,31 @@ class HomeWatch : Service() {
             val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headrise:bus")
             awake.acquire(TimeUnit.SECONDS.toMillis(90))
             later.execute {
+                if (network == current) current = null
+                Log.i("Headrise", if (network == home) "Left the Wi-Fi at home" else "Left another Wi-Fi")
                 if (network != home) return@execute awake.release()
                 home = null
                 leaving?.cancel(false)
                 // It may only be out of reach for a moment.
                 leaving = later.schedule({ left(awake) }, WAIT, TimeUnit.SECONDS)
             }
+        }
+    }
+
+    /** Android sometimes leaves the name out at first, and may say nothing more until you leave. So this asks again. */
+    private fun recognise(network: Network, told: String?, tries: Int) {
+        if (network != current) return
+        val name = told ?: Wifi.now(this)
+        if (name == null) {
+            Log.i("Headrise", "A Wi-Fi without a name, asked $tries times")
+            if (network != home && tries < 10) later.schedule({ recognise(network, null, tries + 1) }, 2L shl tries, TimeUnit.SECONDS)
+        } else if (name == Store(this).home) {
+            if (network != home) Log.i("Headrise", "On the Wi-Fi at home")
+            home = network
+            leaving?.cancel(false)
+            leaving = null
+        } else if (network == home) {
+            home = null
         }
     }
 

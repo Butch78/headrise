@@ -1,11 +1,16 @@
 package cards.fruit.headrise
 
 import android.app.NotificationManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.util.Log
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -56,6 +61,7 @@ class PhoneTest {
         store.seen = true
         store.key = null
         store.today = null
+        context.getSystemService(NotificationManager::class.java).cancelAll()
         shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         thread {
             runCatching {
@@ -122,8 +128,17 @@ class PhoneTest {
         assertTrue(ScreenTime(context).allowed())
         store.key = "k1"
         shell("input keyevent KEYCODE_WAKEUP")
-        shell("am start -a android.settings.SETTINGS")
-        Thread.sleep(40_000)
+        shell("svc power stayon true")
+        // A phone that just started may put something else in front.
+        val opened = (1..4).any {
+            shell("am start -W -a android.settings.SETTINGS")
+            Thread.sleep(3_000)
+            device.currentPackageName == "com.android.settings"
+        }
+        assertTrue("In front is ${device.currentPackageName}", opened)
+        // Less than half a minute does not count.
+        Thread.sleep(45_000)
+        assertEquals("com.android.settings", device.currentPackageName)
         device.pressHome()
         Thread.sleep(2_000)
         val worker = TestListenableWorkerBuilder<SendWorker>(context).build()
@@ -135,8 +150,20 @@ class PhoneTest {
         assertTrue(today.toString(), today.getInt("screen") >= 1)
         val apps = today.getJSONArray("apps")
         val named = (0 until apps.length()).map { apps.getJSONObject(it) }.associate { it.getString("app") to it.getInt("minutes") }
-        assertTrue(named.toString(), (named["Settings"] ?: 0) >= 1)
+        assertTrue("$named from ${happened()}", (named["Settings"] ?: 0) >= 1)
         assertEquals(80, store.today?.protein)
+    }
+
+    /** What Android says about the last minutes, to see why a count is wrong. */
+    private fun happened(): String {
+        val now = System.currentTimeMillis()
+        val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(now - 180_000, now)
+        val one = UsageEvents.Event()
+        val lines = mutableListOf<String>()
+        while (events.getNextEvent(one)) {
+            if (one.eventType in listOf(1, 2, 15, 16, 23, 26, 27)) lines += "${(one.timeStamp - now) / 100 / 10.0} ${one.eventType} ${one.packageName} ${one.className}"
+        }
+        return lines.joinToString("; ")
     }
 
     @Test
@@ -170,6 +197,29 @@ class PhoneTest {
     private fun shown(tag: String) =
         context.getSystemService(NotificationManager::class.java).activeNotifications.find { it.tag == tag }?.notification?.extras?.getString("android.title")
 
+    /** The system's own view, so that a phone that stays on its Wi-Fi does not look like a fault of this app. */
+    private fun onWifi(): Boolean {
+        val networks = context.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        return networks.allNetworks.any { networks.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+    }
+
+    /** Just after it started, an emulated phone may not listen the first time. */
+    private fun leaveTheWifi() {
+        for (attempt in 1..4) {
+            shell("svc wifi disable")
+            repeat(30) {
+                if (!onWifi()) {
+                    Log.i("Headrise", "Test: the Wi-Fi is gone after $attempt attempts")
+                    return
+                }
+                Thread.sleep(500)
+            }
+            Log.i("Headrise", "Test: still on the Wi-Fi. ${shell("cmd wifi status").lines().take(2)}")
+        }
+        error("The phone stays on its Wi-Fi")
+    }
+
     private fun waitFor(what: String, seconds: Int = 60, seen: () -> Boolean) {
         repeat(seconds * 2) { if (seen()) return else Thread.sleep(500) }
         error("Never happened: $what")
@@ -197,7 +247,7 @@ class PhoneTest {
         Thread.sleep(3_000)
         assertNull(shown("bus"))
         try {
-            shell("svc wifi disable")
+            leaveTheWifi()
             waitFor("the bus") { shown("bus") != null }
             assertTrue(shown("bus"), shown("bus")!!.startsWith("Bus 30 at "))
             device.openNotification()

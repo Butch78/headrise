@@ -18,10 +18,31 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tested: ${{ steps.before.outputs.tested }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A pull request that was just merged had its tests. They count only if they passed on exactly these files.
+      - id: before
+        if: github.event_name == 'push'
+        run: |
+          parts=(android .github/workflows/android.yml)
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq "[.[] | select(.merge_commit_sha == \"$GITHUB_SHA\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\")][0].head.sha // empty")
+          [ -n "$head" ] || exit 0
+          git fetch --quiet --depth 1 origin "$head"
+          cd "$GITHUB_WORKSPACE"
+          git diff --quiet "$head" "$GITHUB_SHA" -- "${parts[@]}" || exit 0
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count)
+          if [ "$passed" -gt 0 ]; then echo "tested=true" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: |
           export JAVA_HOME=$JAVA_HOME_21_X64
           ./gradlew testDebugUnitTest lintDebug assembleRelease assembleDebug assembleDebugAndroidTest -Pnumber="$GITHUB_RUN_NUMBER"
@@ -36,6 +57,7 @@ jobs:
           path: apk
   phone:
     needs: build
+    if: needs.build.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,8 +76,12 @@ jobs:
 
   # Every change that the phone took well goes out at once, and the app on your phone installs it by itself.
   release:
-    needs: phone
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'Butch78/headrise'
+    needs: [build, phone]
+    if: >-
+      !cancelled() && needs.build.result == 'success'
+      && (needs.phone.result == 'success' || (needs.phone.result == 'skipped' && needs.build.outputs.tested == 'true'))
+      && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && github.repository == 'Butch78/headrise'
     runs-on: ubuntu-latest
     permissions:
       contents: write
