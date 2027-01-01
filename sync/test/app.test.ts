@@ -51,7 +51,7 @@ import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { behind, drunk, litres, pace as pacing, thisPastWeek } from "../app/today.ts"
 import type { Day } from "../app/today.ts"
-import { MORNING, TodayPage } from "../app/TodayPage.ts"
+import { MORNING, SHOW_BUS, TodayPage } from "../app/TodayPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { Portion } from "../src/api.ts"
 import type { Gym, Person } from "../src/api.ts"
@@ -718,8 +718,8 @@ it.effect("has every setting on one page", () =>
 it.effect("goes through the morning, and folds it once you are ready", () =>
   Effect.gen(function* () {
     const day = "2027-01-04"
-    const at = Effect.fnUntraced(function* (hour: number, steps: ReadonlyArray<"shower" | "ready">) {
-      const s = yield* HtmlScene.make(TodayPage, { now: new Date(2027, 0, 4), gym, hour })
+    const at = Effect.fnUntraced(function* (hour: number, steps: ReadonlyArray<"shower" | "ready" | "phone">) {
+      const s = yield* HtmlScene.make(TodayPage, { now: new Date(2027, 0, 4), gym, android: true, hour })
       return s
         .loaded("food", { eaten: [], goal: null, usual: [], weights: [] })
         .loaded("water", { drinks: [], food: [], watch: null })
@@ -764,9 +764,31 @@ it.effect("goes through the morning, and folds it once you are ready", () =>
       .resolve(Cheer, undefined)
     const heading = HtmlLocator.role("heading", { name: /Your morning/u })
     const gone = yield* at(8, ["ready"])
-    gone.expect(heading).toBeAbsent()
+    gone
+      .expect(heading)
+      .toBeAbsent()
+      .click(button("Show my bus"))
+      .expectExact(Leave.make({ to: SHOW_BUS }))
+    gone.resolve(Leave, undefined)
     const later = yield* at(14, [])
-    later.expect(heading).toBeAbsent()
+    later.expect(heading).toBeAbsent().expect(button("Show my bus")).toBeAbsent()
+    const night = HtmlLocator.role("heading", { name: "Your night, 0 of 3" })
+    later.expect(night).toBeAbsent()
+    const late = yield* at(21.5, [])
+    late
+      .expect(night)
+      .toExist()
+      .expect(step(/22:00.*Put your phone away/u))
+      .toExist()
+      .click(step(/phone away/u))
+      .expectExact(
+        MarkMorning.make({ payload: { day, done: true, step: "phone" } }),
+        Cheer.make({ feel: { kind: "goal", words: "Good night!" } })
+      )
+      .resolve(MarkMorning, undefined)
+      .resolve(Cheer, undefined)
+    const away = yield* at(22.5, ["phone"])
+    away.expect(HtmlLocator.role("heading", { name: /Your night/u })).toBeAbsent()
   })
 )
 

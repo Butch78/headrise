@@ -22,8 +22,9 @@ import {
   ReadMorning
 } from "./client.ts"
 import { back, cheer, logged, oops, towards } from "./feel.ts"
+import { Leave } from "./leave.ts"
 import { TARGET } from "./meals.ts"
-import { GLASS, isOpen, STEPS, timeOf } from "./morning.ts"
+import { GLASS, isOpen, NIGHT, NIGHT_FROM, nightTime, STEPS, timeOf } from "./morning.ts"
 import type { Step } from "./morning.ts"
 import { byClaude, dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
@@ -31,6 +32,12 @@ import { credit, Pictures } from "./pictures.ts"
 import { AppRoute } from "./routes.ts"
 import { AIM, behind, drunk, hours, litres, noted, SLEEP, thisPastWeek } from "./today.ts"
 import type { Day } from "./today.ts"
+
+/** The Android app answers with a notification: which stop to walk to, and when. It alone knows where you live. */
+export const SHOW_BUS = "intent://bus#Intent;scheme=headrise;package=cards.fruit.headrise;end"
+
+/** The last step of a list, and what it says then. */
+const LAST: Partial<Record<MorningStep, string>> = { ready: "Ready to go!", phone: "Good night!" }
 
 /** A glass, a can, a small bottle and a large one, in ml. */
 const SIZES = [250, 330, 500, 750] as const
@@ -54,6 +61,7 @@ export const TodayMessage = UiSchema.TaggedEnum({
   ClickedChangeSleep: {},
   /** Null is the exercises. */
   MarkedMorning: { step: Schema.NullOr(MorningSteps), done: Schema.Boolean },
+  ClickedBus: {},
   MarkedGerman: { done: Schema.Boolean },
   Saved: { said: Schema.NullOr(Schema.String) },
   Failed: { behind: Schema.Boolean },
@@ -68,11 +76,21 @@ const save = (action: WaterAction, said: string) =>
     })
   )
 
+const praise = (step: MorningStep | null) => {
+  const words = step === null ? undefined : LAST[step]
+  return words === undefined ? logged() : { kind: "goal" as const, words }
+}
+
 const hourOf = (time: Date) => time.getHours() + time.getMinutes() / 60
 
 export const TodayPage = Html.component({
   name: "TodayPage",
-  props: Schema.Struct({ now: Schema.Date, gym: Gym, /** For the tests. */ hour: Schema.optionalKey(Schema.Finite) }),
+  props: Schema.Struct({
+    now: Schema.Date,
+    gym: Gym,
+    /** Whether this is an Android phone, where the app can show the bus. */ android: Schema.Boolean,
+    /** For the tests. */ hour: Schema.optionalKey(Schema.Finite)
+  }),
   model: Schema.Struct({
     hour: Schema.Finite,
     /** Shows the hours to choose from again. */
@@ -137,7 +155,8 @@ export const TodayPage = Html.component({
               })
             )
           )
-          .run(cheer(done ? (step === "ready" ? { kind: "goal", words: "Ready to go!" } : logged()) : back)),
+          .run(cheer(done ? praise(step) : back)),
+      ClickedBus: () => $.run(Leave.make({ to: SHOW_BUS }).pipe(Command.asNoop)),
       MarkedGerman: ({ done }) =>
         quiet
           .run(
@@ -158,7 +177,7 @@ export const TodayPage = Html.component({
     })
   },
   view: (h, model) => {
-    const { now, gym } = h.props
+    const { now, gym, android } = h.props
     const busy = h.isRunning(Drink) || h.isRunning(NewId)
     const today = dayName(now)
     const { food, water, morning, sleep, health, german, lastNight, people } = h.queries
@@ -245,15 +264,16 @@ export const TodayPage = Html.component({
           ? TodayMessage.MarkedGerman({ done })
           : TodayMessage.MarkedMorning({ step: step === "exercises" ? null : step, done })
       }
+      const wordsOf = (time: string, what: string, how: string | null, done: boolean) => [
+        h.span.class("time").children(time),
+        h.span.class("what").children(h.strong(what), how !== null && !done && h.span(how)),
+        h.span
+          .class("tick")
+          .attr("aria-hidden", "true")
+          .children(done ? "✓" : "")
+      ]
       const row = ({ step, after, what, how }: (typeof STEPS)[number]) => {
-        const words = [
-          h.span.class("time").children(timeOf(after)),
-          h.span.class("what").children(h.strong(what), how !== null && !did[step] && h.span(how)),
-          h.span
-            .class("tick")
-            .attr("aria-hidden", "true")
-            .children(did[step] ? "✓" : "")
-        ]
+        const words = wordsOf(timeOf(after), what, how, did[step])
         const button = h.button.attr("type", "button")
         // Water is taken back where it is noted.
         if (step === "water") {
@@ -300,6 +320,33 @@ export const TodayPage = Html.component({
               ? [h.h2(`Your morning, ${count}`), ...steps]
               : [h.details.key("folded").children(h.summary(`Your morning, ${count}`), ...steps)]
           )
+      const asleep = ticked("phone")
+      const nightCount = `Your night, ${NIGHT.filter(({ step }) => ticked(step)).length} of ${NIGHT.length}`
+      const nightSteps = [
+        h.ul.class("steps").children(
+          NIGHT.map(({ step, before, what, how }) =>
+            h.li.key(step).children(
+              h.button
+                .attrs({ type: "button", "aria-pressed": ticked(step) ? "true" : "false" })
+                .class(ticked(step) ? "step done" : "step")
+                .disabled(h.isRunning(MarkMorning))
+                .on("click", TodayMessage.MarkedMorning({ step, done: !ticked(step) }))
+                .children(...wordsOf(nightTime(before), what, how, ticked(step)))
+            )
+          )
+        ),
+        h.p.class("soft").children(`Lights out at ${nightTime(0)}, for 8 hours until ${timeOf(0)}.`)
+      ]
+      const nightList =
+        routine !== null &&
+        model.hour >= NIGHT_FROM &&
+        h.section
+          .key("night")
+          .children(
+            asleep
+              ? [h.details.key("folded").children(h.summary(nightCount), ...nightSteps)]
+              : [h.h2(nightCount), ...nightSteps]
+          )
       const wheel = (label: string, value: number, target: number, unit: string) =>
         Wheel(h, { label, value, planned: 0, target, unit })
       const fact = (page: Exclude<AppRoute["_tag"], "NotFound">, label: string, value: string, about: string | null) =>
@@ -317,7 +364,17 @@ export const TodayPage = Html.component({
             .class("trouble")
             .attr("role", "alert")
             .children("Some of this could not be loaded. Check your connection and load the page again."),
+        first &&
+          ready &&
+          android &&
+          h.button
+            .key("bus")
+            .class("main")
+            .attr("type", "button")
+            .on("click", TodayMessage.ClickedBus())
+            .children("Show my bus"),
         first && morningList,
+        nightList,
         h.section(
           h.h2(list.length === 0 ? "Nothing is behind" : "Behind right now"),
           list.length === 0

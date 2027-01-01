@@ -310,8 +310,8 @@ const noteSleep = HttpApiEndpoint.post("noteSleep", "/api/sleep", {
   success: Schema.Void
 })
 
-/** What is ticked off in the morning and noted nowhere else. */
-export const MorningStep = Schema.Literals(["shower", "breakfast", "ready"])
+/** What is ticked off in the morning and at night, and noted nowhere else. */
+export const MorningStep = Schema.Literals(["shower", "breakfast", "ready", "clothes", "wash", "phone"])
 export type MorningStep = typeof MorningStep.Type
 /** `done` is the exercises. */
 export const Morning = Schema.Struct({ done: Schema.Boolean, steps: Schema.Array(MorningStep) })

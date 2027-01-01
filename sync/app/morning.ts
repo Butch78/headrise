@@ -1,4 +1,4 @@
-// The morning, one step after the other, from getting up to going out.
+// The morning, one step after the other, from getting up to going out. And the night, until the phone is away.
 
 /** Minutes after midnight. The steps count from here. */
 export const UP = 7 * 60
@@ -17,8 +17,21 @@ export const STEPS = [
 ] as const
 export type Step = (typeof STEPS)[number]["step"]
 
+/** Eight hours before you get up. */
+const LIGHTS_OUT = UP + 16 * 60
+/** The hour from which the night is there. */
+export const NIGHT_FROM = 21
+/** The phone goes last, since without it there is nothing to tick off. */
+export const NIGHT = [
+  { step: "clothes", before: 75, what: "Lay out tomorrow's clothes", how: "And pack your bag" },
+  { step: "wash", before: 70, what: "Floss, brush, wash your face", how: null },
+  { step: "phone", before: 60, what: "Put your phone away", how: "Then read your book" }
+] as const
+
 /** Such as 7:05. */
 export const timeOf = (after: number, up: number = UP) =>
   `${Math.floor((up + after) / 60)}:${String((up + after) % 60).padStart(2, "0")}`
+
+export const nightTime = (before: number) => timeOf(-before, LIGHTS_OUT)
 
 export const isOpen = (hour: number) => hour >= OPEN[0] && hour < OPEN[1]

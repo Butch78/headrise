@@ -122,7 +122,10 @@ export const AppNoDeps = Html.component({
                 )
           ),
           pageOf(route) === "Today"
-            ? TodayPage(h, { key: "today", props: { now: today, gym: value } })
+            ? TodayPage(h, {
+                key: "today",
+                props: { now: today, gym: value, android: navigator.userAgent.includes("Android") }
+              })
             : route._tag === "Food"
               ? FoodPage(h, { key: `food ${ago}`, props: { now: today, ago, initialSwaps: readSwaps() } })
               : route._tag === "Health"

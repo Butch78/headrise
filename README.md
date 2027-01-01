@@ -151,6 +151,8 @@ and what is behind for the time of day, so an empty morning is not a failure. On
 and another notes how long you slept.
 Until noon it begins with your morning, step by step from getting up to going out: water, exercises, shower,
 breakfast, German. What you noted elsewhere is ticked already, and a tick for water or German counts there too.
+On an Android phone with the app, one more button then shows your bus. From nine in the evening it begins with your
+night: clothes for tomorrow, teeth, and the phone away, with a book until the light goes out.
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
 
@@ -192,7 +194,7 @@ icon then opens that. The link is kept in your database.
 with the address of your app and `/mcp` behind it, such as `https://example.com/mcp`. Claude then opens the app, where you
 allow it, with or without adding. The browser has to be signed in to Headrise.
 
-- It can read food, weight, water, the watch's days, gym, sleep, the morning routine, German, reading, posture, and
+- It can read food, weight, water, the watch's days, gym, sleep, the morning and night routine, German, reading, posture, and
   the apps you used on your phone with their minutes (`SHARED` in `sync/src/lookup.ts`). *People* and anything about
   money are not among them.
 - If you allow it, it can add food, water, weight, sleep and pages (`sync/src/added.ts`), such as "I had two eggs and a
