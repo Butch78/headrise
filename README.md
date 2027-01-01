@@ -178,8 +178,9 @@ second one.
 with the address of your app and `/mcp` behind it, such as `https://example.com/mcp`. Claude then opens the app, where you
 allow it, with or without adding. The browser has to be signed in to Headrise.
 
-- It can read food, weight, water, the watch's days, gym, sleep, the morning routine, German, reading and posture
-  (`SHARED` in `sync/src/lookup.ts`). *People* and anything about money are not among them.
+- It can read food, weight, water, the watch's days, gym, sleep, the morning routine, German, reading, posture, and
+  the apps you used on your phone with their minutes (`SHARED` in `sync/src/lookup.ts`). *People* and anything about
+  money are not among them.
 - If you allow it, it can add food, water, weight, sleep and pages (`sync/src/added.ts`), such as "I had two eggs and a
   coffee". The app marks each as Claude's. It can take back only those, and never changes what you noted yourself.
 - What it looks up goes to Anthropic, as part of your chat.

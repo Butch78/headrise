@@ -1614,6 +1614,22 @@ it.effect("lets the phone in once, to send its days and nothing else", () =>
       ],
       apps: [{ app: "Chrome", minutes: 70 }]
     })
+    // What Claude sees of it: each day's apps for a week, and only their sums for longer.
+    const look = (from: string) =>
+      Lookup.look({ areas: ["screen"], from, to: "2027-01-01" }, 60).pipe(
+        Effect.map(({ text }) => JSON.parse(text)),
+        Effect.provide(SqliteClient.layer({ filename: path.join(folder, "phone") }))
+      )
+    expect(yield* look("2026-12-31")).toStrictEqual({
+      screen: {
+        days: [
+          { day: "2026-12-31", minutes: 150 },
+          { day: "2027-01-01", minutes: 70 }
+        ],
+        apps: [{ day: "2027-01-01", app: "Chrome", minutes: 70 }]
+      }
+    })
+    expect((yield* look("2026-12-01")).screen.apps).toStrictEqual([{ app: "Chrome", minutes: 70 }])
     const health = (yield* mine("GET", "/api/health")).body
     expect(health.map(({ day, steps, resting }: Record<string, unknown>) => [day, steps, resting])).toStrictEqual([
       ["2027-01-01", 3000, null],

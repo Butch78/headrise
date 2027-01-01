@@ -61,7 +61,7 @@ export const ConnectPage = Html.component({
     const may = h.section(
       h.h2("What it can read"),
       h.p(
-        "Food, weight, water, your watch's days, gym, sleep, morning routine, German, reading and posture. What it looks up goes to Anthropic, as part of your chat."
+        "Food, weight, water, your watch's days, gym, sleep, morning routine, German, reading, posture, and the apps you used on your phone with their minutes. What it looks up goes to Anthropic, as part of your chat."
       ),
       h.p("It cannot see People or anything about money.")
     )

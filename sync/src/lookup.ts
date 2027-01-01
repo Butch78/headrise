@@ -21,6 +21,7 @@ export const SHARED = [
   "german",
   "reading",
   "posture",
+  "screen",
   "added_by_claude"
 ] as const
 type Area = (typeof AREAS)[number] | (typeof SHARED)[number]
@@ -133,6 +134,21 @@ const area = Effect.fnUntraced(function* (name: Area, from: string, to: string, 
         SELECT ${day} AS day, count(*) AS checks, round(100.0 * sum(state = 'good') / count(*)) AS good_percent FROM checks
         WHERE state IN ('good', 'checking', 'slipped') AND ${day} BETWEEN ${from} AND ${to} GROUP BY 1 ORDER BY 1
       `
+    }
+    case "screen": {
+      return {
+        days: yield* sql`
+          SELECT day, screen AS minutes FROM phone_days WHERE screen IS NOT NULL AND day BETWEEN ${from} AND ${to} ORDER BY day
+        `,
+        // Each day's apps only for a week, as with food. For longer, the ones that took the most.
+        apps:
+          between(from, to) < 7
+            ? yield* sql`SELECT day, app, minutes FROM app_use WHERE day BETWEEN ${from} AND ${to} ORDER BY day, minutes DESC, app`
+            : yield* sql`
+                SELECT app, sum(minutes) AS minutes FROM app_use WHERE day BETWEEN ${from} AND ${to}
+                GROUP BY app ORDER BY 2 DESC, app LIMIT 20
+              `
+      }
     }
     case "added_by_claude": {
       // With the ids, which taking something back needs.
