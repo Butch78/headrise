@@ -149,6 +149,8 @@ a month. A night you read is worth 10 points, and a finished book 100.
 [The app](#in-the-browser-and-on-several-devices) opens on *Today*: protein, calories, water and steps, your habits,
 and what is behind for the time of day, so an empty morning is not a failure. One tap adds a glass or a bottle of water,
 and another notes how long you slept.
+Until noon it begins with your morning, step by step from getting up to going out: water, exercises, shower,
+breakfast, German. What you noted elsewhere is ticked already, and a tick for water or German counts there too.
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
 
@@ -211,8 +213,8 @@ what a page cannot do:
 - Which stop to walk to, and the bus, tram or train to take there, when the phone leaves your Wi-Fi at home. You give
   your address and where you go in the app. They stay on the phone, except that the timetable at
   [transport.opendata.ch](https://transport.opendata.ch/) learns both, as it does for
-  [sbb-commute](https://github.com/Butch78/sbb-commute), which this idea is from. The address
-  `headrise://bus` shows the same at any time.
+  [sbb-commute](https://github.com/Butch78/sbb-commute), which this idea is from. The link `headrise://bus` shows the same
+  at any time.
 - When you were at the gym, on the *Gym* page. You give the address in the app, and only the times leave the phone.
 
 To install it, open the [newest release](https://github.com/Butch78/headrise/releases/latest) on the phone and choose

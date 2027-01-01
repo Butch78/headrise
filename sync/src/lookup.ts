@@ -112,7 +112,9 @@ const area = Effect.fnUntraced(function* (name: Area, from: string, to: string, 
       return {
         days_done: (yield* sql<{
           day: string
-        }>`SELECT day FROM mornings WHERE day BETWEEN ${from} AND ${to} ORDER BY day`).map((row) => row.day)
+        }>`SELECT day FROM mornings WHERE day BETWEEN ${from} AND ${to} ORDER BY day`).map((row) => row.day),
+        other_steps_done:
+          yield* sql`SELECT day, step FROM morning_steps WHERE day BETWEEN ${from} AND ${to} ORDER BY day, rowid`
       }
     }
     case "german": {

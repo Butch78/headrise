@@ -108,8 +108,14 @@ export class MarkMorning extends UiHttpApi.CommandService<MarkMorning>()("app/Ma
   group: "app",
   endpoint: "markMorning",
   invalidates: () => [ReadMorning],
-  optimistic: ({ payload: { day, done } }) => [
-    ReadMorning.patch({ query: { day } }, (morning) => ({ ...morning, done }))
+  optimistic: ({ payload: { day, done, step } }) => [
+    ReadMorning.patch({ query: { day } }, (morning) => {
+      if (step === undefined) {
+        return { ...morning, done }
+      }
+      const others = morning.steps.filter((one) => one !== step)
+      return { ...morning, steps: done ? [...others, step] : others }
+    })
   ]
 }) {}
 

@@ -310,11 +310,21 @@ const noteSleep = HttpApiEndpoint.post("noteSleep", "/api/sleep", {
   success: Schema.Void
 })
 
-/** The short routine after getting up. */
-export const Morning = Schema.Struct({ done: Schema.Boolean })
+/** What is ticked off in the morning and noted nowhere else. */
+export const MorningStep = Schema.Literals(["shower", "breakfast", "ready"])
+export type MorningStep = typeof MorningStep.Type
+/** `done` is the exercises. */
+export const Morning = Schema.Struct({ done: Schema.Boolean, steps: Schema.Array(MorningStep) })
+/** Without a step it is the exercises. */
+export const MorningMark = Schema.Struct({
+  day: DayName,
+  done: Schema.Boolean,
+  step: Schema.optionalKey(MorningStep)
+})
+export type MorningMark = typeof MorningMark.Type
 const readMorning = HttpApiEndpoint.get("readMorning", "/api/morning", { query: { day: DayName }, success: Morning })
 const markMorning = HttpApiEndpoint.post("markMorning", "/api/morning", {
-  payload: Schema.Struct({ day: DayName, done: Schema.Boolean }),
+  payload: MorningMark,
   success: Schema.Void
 })
 

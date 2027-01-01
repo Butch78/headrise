@@ -3,10 +3,11 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { Gym } from "../src/api.ts"
-import type { WaterAction } from "../src/api.ts"
+import { Gym, MorningStep as MorningSteps } from "../src/api.ts"
+import type { MorningStep, WaterAction } from "../src/api.ts"
 import {
   Drink,
+  Learn,
   LookAgain,
   NewId,
   NoteSleep,
@@ -20,13 +21,15 @@ import {
   MarkMorning,
   ReadMorning
 } from "./client.ts"
-import { back, cheer, oops, towards } from "./feel.ts"
+import { back, cheer, logged, oops, towards } from "./feel.ts"
 import { TARGET } from "./meals.ts"
+import { GLASS, isOpen, STEPS, timeOf } from "./morning.ts"
+import type { Step } from "./morning.ts"
 import { byClaude, dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
 import { credit, Pictures } from "./pictures.ts"
 import { AppRoute } from "./routes.ts"
-import { AIM, behind, drunk, hours, litres, noted, SLEEP } from "./today.ts"
+import { AIM, behind, drunk, hours, litres, noted, SLEEP, thisPastWeek } from "./today.ts"
 import type { Day } from "./today.ts"
 
 /** A glass, a can, a small bottle and a large one, in ml. */
@@ -49,8 +52,10 @@ export const TodayMessage = UiSchema.TaggedEnum({
   ClickedRemove: { id: Schema.String, ml: Schema.Int },
   ChoseSleep: { minutes: Schema.Int },
   ClickedChangeSleep: {},
-  MarkedMorning: { done: Schema.Boolean },
-  Saved: { said: Schema.String },
+  /** Null is the exercises. */
+  MarkedMorning: { step: Schema.NullOr(MorningSteps), done: Schema.Boolean },
+  MarkedGerman: { done: Schema.Boolean },
+  Saved: { said: Schema.NullOr(Schema.String) },
   Failed: { behind: Schema.Boolean },
   Ticked: {}
 })
@@ -122,17 +127,28 @@ export const TodayPage = Html.component({
             )
           ),
       ClickedChangeSleep: () => $.evolve({ changing: !$.model.changing }),
-      MarkedMorning: ({ done }) =>
+      MarkedMorning: ({ step, done }) =>
         quiet
           .run(
-            MarkMorning.make({ payload: { day, done } }).pipe(
+            MarkMorning.make({ payload: { day, done, ...(step === null ? {} : { step }) } }).pipe(
               Command.match({
-                onSuccess: () => TodayMessage.Saved({ said: done ? "Morning routine done." : "Taken back." }),
+                onSuccess: () => TodayMessage.Saved({ said: done ? null : "Taken back." }),
                 onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
               })
             )
           )
-          .run(cheer(done ? { kind: "goal", words: "Morning routine done!" } : back)),
+          .run(cheer(done ? (step === "ready" ? { kind: "goal", words: "Ready to go!" } : logged()) : back)),
+      MarkedGerman: ({ done }) =>
+        quiet
+          .run(
+            Learn.make({ payload: { _tag: "MarkDay", day, done } }).pipe(
+              Command.match({
+                onSuccess: () => TodayMessage.Saved({ said: done ? null : "Taken back." }),
+                onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
+              })
+            )
+          )
+          .run(cheer(done ? logged("German done!") : back)),
       Saved: ({ said }) => $.evolve({ said }),
       Failed: ({ behind }) => {
         const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." }).run(oops)
@@ -199,7 +215,7 @@ export const TodayPage = Html.component({
               },
         read: night === null || (night.current === null && night.noted.length === 0) ? null : night.noted.length > 0,
         gym: { week, goal: gym.goal, left: 7 - ((now.getDay() + 6) % 7) - (went ? 1 : 0) },
-        weighed: eaten === null ? null : weight?.day === today,
+        weighed: eaten === null ? null : thisPastWeek(weight?.day, today),
         people:
           everyone === null
             ? null
@@ -210,7 +226,80 @@ export const TodayPage = Html.component({
                 due: dueNow(everyone, today).map(({ name }) => name)
               }
       }
+      const ready = routine?.steps.includes("ready") === true
+      // In the morning it comes first, and stays there once you are ready. Later it is folded further down.
+      const first = routine !== null && isOpen(model.hour)
       const list = behind(day)
+      const ticked = (step: MorningStep) => routine?.steps.includes(step) === true
+      const did: Record<Step, boolean> = {
+        water: (day.water ?? 0) > 0,
+        exercises: routine?.done === true,
+        shower: ticked("shower"),
+        breakfast: ticked("breakfast"),
+        german: learning?.done === true,
+        ready
+      }
+      const tap = (step: Exclude<Step, "water">) => {
+        const done = !did[step]
+        return step === "german"
+          ? TodayMessage.MarkedGerman({ done })
+          : TodayMessage.MarkedMorning({ step: step === "exercises" ? null : step, done })
+      }
+      const row = ({ step, after, what, how }: (typeof STEPS)[number]) => {
+        const words = [
+          h.span.class("time").children(timeOf(after)),
+          h.span.class("what").children(h.strong(what), how !== null && !did[step] && h.span(how)),
+          h.span
+            .class("tick")
+            .attr("aria-hidden", "true")
+            .children(did[step] ? "✓" : "")
+        ]
+        const button = h.button.attr("type", "button")
+        // Water is taken back where it is noted.
+        if (step === "water") {
+          return did.water
+            ? h.div.class("step done").children(...words, h.span.class("hidden").children("Done"))
+            : button
+                .class("step")
+                .disabled(busy)
+                .on("click", TodayMessage.ClickedDrink({ ml: GLASS }))
+                .children(...words)
+        }
+        return button
+          .class(did[step] ? "step done" : "step")
+          .attr("aria-pressed", did[step] ? "true" : "false")
+          .disabled(step === "german" ? h.isRunning(Learn) : h.isRunning(MarkMorning))
+          .on("click", tap(step))
+          .children(...words)
+      }
+      const count = `${STEPS.filter(({ step }) => did[step]).length} of ${STEPS.length}`
+      const steps = [
+        h.ul.class("steps").children(STEPS.map((one) => h.li.key(one.step).children(row(one)))),
+        h.p.class("soft").children(`For getting up at ${timeOf(0)}. On a later day, just keep the order.`),
+        h.details(
+          h.summary("Show the exercises"),
+          h.ul
+            .class("moves")
+            .children(
+              MORNING.map(([name, much]) => h.li.key(name).children(Pictures(h, name), h.strong(name), h.span(much)))
+            ),
+          h.p
+            .class("soft")
+            .children(
+              "For the first three, hold for about 10 seconds: 3 times on each side, a short rest, then 2, then 1. Then one round of the rest. Only the first three count too."
+            ),
+          credit(h)
+        )
+      ]
+      const morningList =
+        routine !== null &&
+        h.section
+          .key("morning")
+          .children(
+            first && !ready
+              ? [h.h2(`Your morning, ${count}`), ...steps]
+              : [h.details.key("folded").children(h.summary(`Your morning, ${count}`), ...steps)]
+          )
       const wheel = (label: string, value: number, target: number, unit: string) =>
         Wheel(h, { label, value, planned: 0, target, unit })
       const fact = (page: Exclude<AppRoute["_tag"], "NotFound">, label: string, value: string, about: string | null) =>
@@ -228,6 +317,7 @@ export const TodayPage = Html.component({
             .class("trouble")
             .attr("role", "alert")
             .children("Some of this could not be loaded. Check your connection and load the page again."),
+        first && morningList,
         h.section(
           h.h2(list.length === 0 ? "Nothing is behind" : "Behind right now"),
           list.length === 0
@@ -284,32 +374,7 @@ export const TodayPage = Html.component({
                 .on("click", TodayMessage.ClickedChangeSleep())
                 .children(model.changing ? "Keep it" : "Change it")
           ),
-        routine !== null &&
-          h.section(
-            h.h2("Morning routine"),
-            h.button
-              .attrs({ type: "button", "aria-pressed": routine.done ? "true" : "false" })
-              .disabled(h.isRunning(MarkMorning))
-              .on("click", TodayMessage.MarkedMorning({ done: !routine.done }))
-              .children(routine.done ? "Done today. Take it back" : "I did it"),
-            !routine.done &&
-              h.details(
-                h.summary("Show the exercises"),
-                h.ul
-                  .class("moves")
-                  .children(
-                    MORNING.map(([name, much]) =>
-                      h.li.key(name).children(Pictures(h, name), h.strong(name), h.span(much))
-                    )
-                  ),
-                h.p
-                  .class("soft")
-                  .children(
-                    "After you weigh yourself. For the first three, hold for about 10 seconds: 3 times on each side, a short rest, then 2, then 1. Then one round of the rest. Only the first three count too."
-                  ),
-                credit(h)
-              )
-          ),
+        !first && morningList,
         drinks !== null &&
           h.section.attr("id", "water").children(
             h.h2("Add water"),
