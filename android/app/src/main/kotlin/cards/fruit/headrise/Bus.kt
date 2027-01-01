@@ -14,7 +14,6 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -111,7 +110,7 @@ data class Words(val title: String, val text: String)
 
 /** The next one that you still reach on foot, and the one after it. */
 fun say(rides: List<Ride>, now: Instant, walk: Duration, zone: ZoneId): Words? {
-    fun clock(at: Instant) = LocalTime.ofInstant(at, zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+    fun clock(at: Instant) = at.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
     val reached = rides.filter { it.leaves >= now + walk }
     val ride = reached.firstOrNull() ?: return null
     val change = if (ride.then.isEmpty()) "" else " Then ${ride.then.joinToString(", ")}."
