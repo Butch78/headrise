@@ -6,6 +6,7 @@ import { HttpApiError } from "effect/http-api"
 import { TestClock } from "effect/testing"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 
+import { addUp, kindOf } from "../app/bank.ts"
 import { Body } from "../app/Body.ts"
 import { question } from "../app/ChatPage.ts"
 import {
@@ -33,6 +34,7 @@ import { GymPage } from "../app/GymPage.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { Leave, readAsked } from "../app/leave.ts"
 import { fat, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
+import { francs, free, heading, later, spentFrom } from "../app/MoneyPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { ago, ahead, birthdays, dueIn, dueNow, nextBirthday } from "../app/people.ts"
 import { backToApp, PhonePage } from "../app/PhonePage.ts"
@@ -808,4 +810,76 @@ it("says how long you were on your phone", () => {
   // Today is not over.
   expect(usually(days, "2027-01-01")).toBe(151)
   expect(usually([], "2027-01-01")).toBeNull()
+})
+
+it("says where saving leads", () => {
+  const pot = {
+    id: "a",
+    name: "Buffer",
+    kind: "saving" as const,
+    monthly: 500,
+    target: 3000,
+    until: "2027-06",
+    saved: 0
+  }
+  expect(later("2026-12", 1)).toBe("2027-01")
+  expect(heading(pot, "2027-01", false)).toStrictEqual({ text: "At this pace you are there in June 2027.", good: true })
+  // This month is done, so five are left for the rest.
+  expect(heading({ ...pot, saved: 500 }, "2027-01", true)?.text).toBe("At this pace you are there in June 2027.")
+  expect(heading({ ...pot, monthly: 400 }, "2027-01", false)).toStrictEqual({
+    text: "It takes CHF 500 a month to get there by June 2027.",
+    good: false
+  })
+  expect(heading(pot, "2027-07", false)?.good).toBe(false)
+  expect(heading({ ...pot, saved: 3000 }, "2027-07", false)?.text).toBe("You are there.")
+  expect(heading({ ...pot, target: null }, "2027-01", false)).toBeNull()
+  expect(free(1000, [pot, { ...pot, monthly: 600 }])).toBe(-100)
+  expect([francs(1_234_567), francs(20.5), francs(-3)]).toStrictEqual(["CHF 1’234’567", "CHF 20.50", "−CHF 3"])
+})
+
+it("adds up bank files, and keeps no payments", () => {
+  const revolut = addUp(
+    [
+      "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance",
+      "Deposit,Current,2026-11-01 10:00:00,2026-11-01 10:00:00,Top-up,1000.00,0.00,CHF,COMPLETED,1000.00",
+      'Card Payment,Current,2026-11-02 10:00:00,2026-11-03 10:00:00,"Coop, City",-10.40,0.20,CHF,COMPLETED,989.40',
+      "Card Payment,Current,2026-11-02 10:00:00,,Coop,-99.00,0.00,CHF,REVERTED,",
+      "Card Payment,Current,2026-11-04 10:00:00,2026-11-04 10:00:00,Unknown Shop,-7.00,0.00,CHF,COMPLETED,982.40"
+    ].join("\n")
+  )
+  expect(revolut).toStrictEqual({
+    bank: "Revolut",
+    first: "2026-11-03",
+    last: "2026-11-04",
+    payments: 2,
+    unsorted: ["Unknown Shop"],
+    totals: [
+      { month: "2026-11", kind: "Groceries", amount: 11 },
+      { month: "2026-11", kind: "Other", amount: 7 }
+    ]
+  })
+  // One order may pay several people. Money that goes to Revolut is in that file.
+  const zkb = addUp(
+    [
+      '"Date";"Booking text";"Curr";"Amount details";"ZKB reference";"Reference number";"Debit CHF";"Credit CHF";"Value date";"Balance CHF"',
+      '"30.11.2026";"Debit (2) standing order";"";"";"Z1";"";"1\'500.00";"";"30.11.2026";"1000.00"',
+      '"";"Interactive Brokers LLC";"CHF";"500.00";"";"";"";"";"";""',
+      '"";"Revolut Bank UAB";"CHF";"1000.00";"";"";"";"";"";""',
+      '"26.11.2026";"Credit: Some Company";"";"";"Z2";"";"";"5000.00";"26.11.2026";"2500.00"',
+      '"25.11.2026";"Purchase Lidl";"";"";"Z3";"";"20.00";"";"25.11.2026";"0.00"'
+    ].join("\r\n")
+  )
+  expect(zkb?.totals).toStrictEqual([
+    { month: "2026-11", kind: "Money in", amount: 5000 },
+    { month: "2026-11", kind: "Put aside", amount: 500 },
+    { month: "2026-11", kind: "Groceries", amount: 20 }
+  ])
+  expect(spentFrom("living", zkb!.totals, "2026-11")).toBe(20)
+  expect(spentFrom("travel", zkb!.totals, "2026-10")).toBeNull()
+  expect(addUp("a,b\n1,2")).toBeNull()
+  expect([kindOf("SBB CFF FFS Mobile"), kindOf("Coop Restaurant"), kindOf("TWINT: SOMEONE")]).toStrictEqual([
+    "Transport",
+    "Eating out",
+    "People"
+  ])
 })

@@ -647,6 +647,96 @@ export class PhoneGroup extends HttpApiGroup.make("phone")
   )
   .middleware(PhoneKey) {}
 
+export const MONEY_LIMITS = { amount: 1_000_000 } as const
+const Francs = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MONEY_LIMITS.amount }))
+/** A month, such as 2027-01. */
+export const MonthName = Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/u))
+/** Everyday spending and travel are measured against your bank's totals. Saving is what you put aside. */
+export const PotKind = Schema.Literals(["living", "travel", "saving"])
+export type PotKind = typeof PotKind.Type
+export const SPENDING = [
+  "Groceries",
+  "Eating out",
+  "Travel",
+  "Transport",
+  "Home and bills",
+  "Health",
+  "Software",
+  "Shopping",
+  "Fun",
+  "Cash",
+  "People",
+  "Tax",
+  "Other",
+  "Put aside",
+  "Money in"
+] as const
+export const SpendingKind = Schema.Literals(SPENDING)
+export type SpendingKind = typeof SpendingKind.Type
+export const Bank = Schema.Literals(["ZKB", "Revolut"])
+export type Bank = typeof Bank.Type
+/** What one kind came to in one month. Below zero if more came back than went out. */
+export const Total = Schema.Struct({
+  month: MonthName,
+  kind: SpendingKind,
+  amount: Schema.Int.check(Schema.isBetween({ minimum: -MONEY_LIMITS.amount, maximum: MONEY_LIMITS.amount }))
+})
+export type Total = typeof Total.Type
+
+export const Pot = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  kind: PotKind,
+  monthly: Schema.Int,
+  target: Schema.NullOr(Schema.Int),
+  until: Schema.NullOr(MonthName),
+  /** All that is in it now. */
+  saved: Schema.Int
+})
+export type Pot = typeof Pot.Type
+export const Bill = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  amount: Schema.Finite,
+  due: DayName,
+  paid: Schema.NullOr(DayName)
+})
+export type Bill = typeof Bill.Type
+
+export const Money = Schema.Struct({
+  /** What you usually get in a month. */
+  pay: Schema.NullOr(Schema.Int),
+  pots: Schema.Array(Pot),
+  putAside: Schema.Array(Schema.Struct({ pot: Schema.String, month: MonthName, amount: Schema.Int })),
+  /** The unpaid ones first, by when they are due. Then the last ones you paid. */
+  bills: Schema.Array(Bill),
+  spending: Schema.Array(Total)
+})
+export type Money = typeof Money.Type
+
+const plan = { name: Name, monthly: Francs, target: Schema.NullOr(Francs), until: Schema.NullOr(MonthName) }
+export const MoneyAction = Schema.TaggedUnion({
+  SetPay: { amount: Francs },
+  AddPot: { id: Id, kind: PotKind, before: Francs, ...plan },
+  ChangePot: { id: Id, ...plan },
+  RemovePot: { id: Id },
+  /** What you put aside in one month. None takes it back. */
+  PutAside: { pot: Id, month: MonthName, amount: Francs },
+  AddBill: {
+    id: Id,
+    name: Name,
+    amount: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: MONEY_LIMITS.amount })),
+    due: DayName
+  },
+  MarkBill: { id: Id, paid: Schema.NullOr(DayName) },
+  RemoveBill: { id: Id },
+  KeepSpending: { bank: Bank, totals: Schema.Array(Total).check(Schema.isMaxLength(1000)) }
+})
+export type MoneyAction = typeof MoneyAction.Type
+
+const readMoney = HttpApiEndpoint.get("readMoney", "/api/money", { success: Money })
+const manageMoney = HttpApiEndpoint.post("manageMoney", "/api/money", { payload: MoneyAction, success: Schema.Void })
+
 export class AppGroup extends HttpApiGroup.make("app")
   .add(
     read,
@@ -667,6 +757,8 @@ export class AppGroup extends HttpApiGroup.make("app")
     readPeople,
     readPerson,
     notePeople,
+    readMoney,
+    manageMoney,
     readChat,
     ask,
     tidyChat,

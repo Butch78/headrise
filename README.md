@@ -152,8 +152,8 @@ and another notes how long you slept.
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
 
-The gym and *Health* are together under *Fitness*, German and *Reading* under *Learning*. At the top right of every page
-are the chat and a cog. The cog opens the *Settings*: goals, training maxes, reminders, sounds, connections and devices,
+The gym and *Health* are together under *Fitness*, German and *Reading* under *Learning*, and *People* and *Money* under
+*Life*. At the top right of every page are the chat and a cog. The cog opens the *Settings*: goals, training maxes, reminders, sounds, connections and devices,
 all in one place.
 
 ## People
@@ -162,6 +162,16 @@ The *People* page of [the app](#in-the-browser-and-on-several-devices) helps you
 you want to remember, their birthday and how often you want to be in touch. It shows who it is time for and whose
 birthday is near, and so does *Today*. One tap notes that you were in touch, and on a person's own page you can add
 what you talked about. Removing a person removes every note about them.
+
+## Money
+
+On the *Money* page of [the app](#in-the-browser-and-on-several-devices), write down bills with the day they are due, and
+a plan for your pay: what you put aside for a goal, and what you want to spend on everyday things and travel. It
+shows how much of your pay has no purpose yet, and when you reach each goal at this pace.
+
+You can load the CSV file that Revolut or ZKB gives you. Your browser adds it up by kind and month, and sends only
+those totals: no payments, shops or account numbers. The sorting goes by well-known names, so it is an estimate. Money
+moved to Revolut is left out of ZKB's totals, since Revolut's file says what became of it.
 
 ## Chat
 
