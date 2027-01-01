@@ -67,7 +67,7 @@ const WORDS: Record<
   { readonly nudge: Nudge; readonly page: string; readonly says: (behind: Behind) => string }
 > = {
   Reading: { nudge: "reading", page: "/reading", says: () => "Note last night's pages." },
-  Weight: { nudge: "weight", page: "/food", says: () => "Weigh yourself before breakfast." },
+  Weight: { nudge: "weight", page: "/health", says: () => "Weigh yourself before breakfast." },
   Water: { nudge: "food", page: "/", says: ({ says }) => `Water: ${says}` },
   Protein: { nudge: "food", page: "/food", says: ({ says }) => `Protein: ${says}` },
   Homework: { nudge: "german", page: "/german", says: () => "Homework is due." },

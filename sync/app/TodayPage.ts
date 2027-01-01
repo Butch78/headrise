@@ -386,7 +386,7 @@ export const TodayPage = Html.component({
                 ),
               eaten !== null &&
                 fact(
-                  "Food",
+                  "Health",
                   "Weight",
                   weight === undefined ? "None yet" : `${short(weight.kg)} kg`,
                   weight === undefined ? null : weight.day === today ? "this morning" : shown(weight.day)

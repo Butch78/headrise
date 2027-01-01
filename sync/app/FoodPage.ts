@@ -7,7 +7,7 @@ import { FOOD_LIMITS, Portion } from "../src/api.ts"
 import type { Food, FoodAction } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
 import { COFFEE, COMMON, HOME } from "./common.ts"
-import { back, cheer, logged, oops, towards } from "./feel.ts"
+import { back, cheer, oops, towards } from "./feel.ts"
 import { ingredients, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, Swaps, swapsOf, TARGET } from "./meals.ts"
 import type { Meal, Slot } from "./meals.ts"
 import { amount, byClaude, dayName, short, shown, Wheel } from "./parts.ts"
@@ -15,7 +15,7 @@ import { AppRoute } from "./routes.ts"
 import { shopFood, SHOPS } from "./shops.ts"
 import { SaveSwaps } from "./swaps.ts"
 
-const Field = Schema.Literals(["name", "protein", "kcal", "weight"])
+const Field = Schema.Literals(["name", "protein", "kcal"])
 
 export const FoodMessage = UiSchema.TaggedEnum({
   Typed: { field: Field, value: Schema.String },
@@ -24,7 +24,6 @@ export const FoodMessage = UiSchema.TaggedEnum({
   GotId: { id: Schema.String, day: Schema.String, portion: Portion },
   ClickedRemove: { id: Schema.String },
   ChoseGoal: { grams: Schema.Int },
-  SubmittedWeight: {},
   LostPhoto: { photo: Schema.String },
   /** To the next meal, or null to skip it. */
   MovedMeal: { slot: Schema.Literals(SLOTS), by: Schema.NullOr(Schema.Int) },
@@ -67,7 +66,6 @@ export const FoodPage = Html.component({
     name: Schema.String,
     protein: Schema.String,
     kcal: Schema.String,
-    weight: Schema.String,
     /** Photos that a shop did not send. */
     lost: Schema.Array(Schema.String),
     swaps: Swaps,
@@ -87,7 +85,6 @@ export const FoodPage = Html.component({
   init: ($) => ({
     ago: $.props.ago,
     ...EMPTY,
-    weight: "",
     lost: [],
     swaps: swapsOf($.props.initialSwaps, dayName($.props.now)),
     said: null,
@@ -116,12 +113,6 @@ export const FoodPage = Html.component({
       },
       ClickedRemove: ({ id }) => quiet.run(save({ _tag: "Remove", id }, "Removed.")).run(cheer(back)),
       ChoseGoal: ({ grams }) => aim(grams),
-      SubmittedWeight: () => {
-        const kg = amount($.model.weight, ...FOOD_LIMITS.kg)
-        return kg === null
-          ? $.model
-          : quiet.run(save({ _tag: "Weigh", day, kg }, "Weight saved.")).run(cheer(logged(`${short(kg)} kg`)))
-      },
       LostPhoto: ({ photo }) => $.evolve({ lost: [...$.model.lost, photo] }),
       MovedMeal: ({ slot, by }) => {
         const { day, moved } = $.model.swaps
@@ -135,8 +126,7 @@ export const FoodPage = Html.component({
         const mine = typed !== null && said === `${typed.name} added.`
         return $.evolve({
           said,
-          ...(mine ? EMPTY : {}),
-          ...(said === "Weight saved." ? { weight: "" } : {})
+          ...(mine ? EMPTY : {})
         })
       },
       Failed: ({ behind }) => {
@@ -291,7 +281,7 @@ export const FoodPage = Html.component({
       ]
     }
 
-    const page = ({ eaten, goal, usual, weights }: Food) => {
+    const page = ({ eaten, goal, usual }: Food) => {
       const protein = eaten.reduce((sum, food) => sum + food.protein, 0)
       const counted = eaten.filter((food) => food.kcal !== null)
       const kcal = counted.reduce((sum, food) => sum + (food.kcal ?? 0), 0)
@@ -405,29 +395,7 @@ export const FoodPage = Html.component({
             h.p.class("soft").children("Usual amounts for one portion. The label on the pack knows better."),
             portions(COMMON)
           ),
-        h.details(
-          h.summary("Weight"),
-          h.form
-            .class("inline")
-            .attr("novalidate", "")
-            .on("submit", FoodMessage.SubmittedWeight())
-            .children(
-              input("weight", "Your weight, kg", { inputmode: "decimal" }),
-              h.button
-                .attr("type", "submit")
-                .disabled(busy || amount(model.weight, ...FOOD_LIMITS.kg) === null)
-                .children("Save")
-            ),
-          weights.length > 0 &&
-            h.ul
-              .class("sessions")
-              .children(
-                weights.map(({ day, kg, claude }) =>
-                  h.li.key(day).children(h.span(shown(day)), h.span(`${short(kg)} kg`, claude === true && byClaude(h)))
-                )
-              ),
-          h.p(h.a.attr("href", AppRoute.Settings.href()).children("Change your protein goal"))
-        )
+        h.p(h.a.attr("href", AppRoute.Settings.href()).children("Change your protein goal"))
       ]
     }
 

@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 
 import type { HealthDay } from "../src/api.ts"
+import { Body } from "./Body.ts"
 import { ReadHealth } from "./client.ts"
 import { dayName, shown } from "./parts.ts"
 import { ScreenTime } from "./ScreenTime.ts"
@@ -64,6 +65,7 @@ export const HealthPage = Html.component({
             .class("news")
             .children(`The newest day from your watch is ${shown(newest.day)}. Wear it and let it sync to see today.`),
         h.section(
+          h.h2(newest.day === today ? "Your watch today" : "Your watch"),
           h.p
             .class("total")
             .children(
@@ -131,6 +133,7 @@ export const HealthPage = Html.component({
 
     return h.main(
       h.header(h.h1("Health")),
+      Body(h, { key: "body", props: { now: h.props.now } }),
       AsyncResult.match(h.queries.health, {
         onInitial: () => h.p.class("soft").children("Loading…"),
         onFailure: () =>

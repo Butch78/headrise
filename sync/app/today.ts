@@ -129,7 +129,7 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
     add("Reading", "Note last night's pages.", "Reading")
   }
   if (day.weighed === false && hour < MORNING) {
-    add("Weight", "Weigh yourself before breakfast.", "Food")
+    add("Weight", "Weigh yourself before breakfast.", "Health")
   }
   if (day.people !== null && day.people.due.length > 0) {
     const [first, ...more] = day.people.due

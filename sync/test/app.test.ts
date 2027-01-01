@@ -6,6 +6,7 @@ import { HttpApiError } from "effect/http-api"
 import { TestClock } from "effect/testing"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 
+import { Body } from "../app/Body.ts"
 import { question } from "../app/ChatPage.ts"
 import {
   Act,
@@ -690,6 +691,25 @@ it.effect("has every setting on one page", () =>
     // There is no such screen on a computer.
     const computer = yield* settings(false)
     computer.expect(button("Open phone settings")).toBeAbsent()
+  })
+)
+
+it.effect("notes a weight, also for a morning that you forgot", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(Body, { now: new Date(2026, 11, 31) })
+    s.loaded("food", { eaten: [], goal: null, usual: [], weights: [] })
+      .loaded("sleep", { minutes: null, week: null })
+      .type(HtmlLocator.label("Your weight, kg"), "104,6")
+      .type(HtmlLocator.label("Day"), "2026-12-30")
+      .click(button("Save"))
+      .expectExact(
+        Eat.make({ payload: { _tag: "Weigh", day: "2026-12-30", kg: 104.6 } }),
+        Cheer.make({ feel: logged("104.6 kg") })
+      )
+      .resolve(Eat, undefined)
+      .resolve(Cheer, undefined)
+      .expect(HtmlLocator.role("status"))
+      .toHaveText("Weight saved.")
   })
 )
 

@@ -18,8 +18,6 @@ export const AppRoute = Route.union({
   /** With an id, the page of that one person. */
   People: Route.make("/people", { search: { who: Schema.optional(PersonId) } }),
   Chat: Route.make("/chat"),
-  /** Leads to the pages that are not in the menu. */
-  More: Route.make("/more"),
   /** The cog on every page leads to it. */
   Settings: Route.make("/settings"),
   /** Settings leads to it, and so do a test notification and the Android app. */

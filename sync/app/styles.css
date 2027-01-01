@@ -274,7 +274,11 @@ summary {
 .icon {
   width: 1.5rem;
   height: 1.5rem;
-  fill: currentColor;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 nav {
   position: fixed;
@@ -314,10 +318,13 @@ nav a[aria-current] {
 nav a[aria-current] .icon {
   background: var(--chair);
 }
-.cog {
+.tools {
   position: absolute;
   top: max(1.25rem, env(safe-area-inset-top));
   right: calc(50% - min(17rem, 50% - 1rem) - 0.5rem);
+  display: flex;
+}
+.tools a {
   display: grid;
   place-items: center;
   width: 3rem;
@@ -325,15 +332,40 @@ nav a[aria-current] .icon {
   border-radius: 50%;
   color: var(--soft);
 }
-.cog[aria-current] {
+.tools a[aria-current] {
   background: var(--card);
   color: var(--ink);
 }
-.cog + main {
+nav ~ main {
   padding-bottom: calc(var(--bar) + var(--below) + 2rem);
 }
-.cog + main > header {
-  padding-right: 3rem;
+nav ~ main > header {
+  padding-right: 6rem;
+}
+/* The pages that share a name in the menu, beside the chat and the cog. */
+.tabs {
+  width: min(34rem, 100% - 2rem);
+  margin-inline: auto;
+  padding: max(1.25rem, env(safe-area-inset-top)) 6.25rem 0 0;
+  display: flex;
+  gap: 0.25rem;
+}
+.tabs a {
+  display: grid;
+  place-items: center;
+  min-height: 3rem;
+  padding-inline: 1.1rem;
+  border-radius: 12px;
+  font-weight: 650;
+  color: var(--soft);
+  text-decoration: none;
+}
+.tabs a[aria-current] {
+  background: var(--card);
+  color: var(--ink);
+}
+.tabs + main {
+  padding-top: 1.25rem;
 }
 /* With more room it is above the page. */
 @media (min-width: 40rem) {
@@ -345,31 +377,20 @@ nav a[aria-current] .icon {
     height: auto;
     width: 34rem;
     margin-inline: auto;
-    padding: 1.25rem 3.25rem 0 0;
+    padding: 1.25rem 6.25rem 0 0;
     gap: 0.25rem;
     border: 0;
   }
   nav a {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    min-height: 3rem;
-    border-radius: 12px;
-    font-size: 1rem;
+    flex: 0 0 4.75rem;
   }
-  nav .icon,
-  nav a[aria-current] .icon {
-    padding: 0;
-    background: none;
-  }
-  nav a[aria-current] {
-    background: var(--card);
-  }
-  .cog + main {
+  nav ~ main {
     padding-block: 1.5rem 3rem;
   }
-  .cog + main > header {
+  .tabs {
+    padding-top: 0.75rem;
+  }
+  nav ~ main > header {
     padding-right: 0;
   }
 }
@@ -753,7 +774,7 @@ input::placeholder {
   font-size: 1.3rem;
 }
 
-/* Pages and settings to choose from, one below the other. */
+/* Settings with a page of their own, one below the other. */
 .rows {
   list-style: none;
   padding: 0;
