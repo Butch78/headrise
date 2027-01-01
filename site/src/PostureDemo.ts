@@ -43,7 +43,7 @@ const Profile = <M>(h: Html.H<M>, slump: number) => {
 
 export const PostureDemo = Html.component({
   name: "PostureDemo",
-  model: Schema.Struct({ slump: Schema.Number }),
+  model: Schema.Struct({ slump: Schema.Finite }),
   message: PostureDemoMessage
 }).make({
   init: () => ({ slump: 80 }),

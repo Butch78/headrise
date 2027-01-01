@@ -1,11 +1,12 @@
 // The assistant: answers from what the app has recorded, remembers what you tell it, and never spends more than
 // the limit in a month. It can read, and write only its own notes about you.
-import Anthropic from "@anthropic-ai/sdk"
+import Anthropic, { APIError } from "@anthropic-ai/sdk"
 import { Clock, Effect, Redacted, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { AIM } from "../app/today.ts"
-import { type Asked, type Chat, CHAT_LIMIT, type ChatAction, type Question } from "./api.ts"
+import { CHAT_LIMIT } from "./api.ts"
+import type { Asked, Chat, ChatAction, Question } from "./api.ts"
 import { AREAS, Look, Lookup, SPAN } from "./lookup.ts"
 
 export interface Assistant {
@@ -96,12 +97,14 @@ export const read = Effect.fnUntraced(function* ({ key }: Assistant) {
 export const act = Effect.fnUntraced(function* (action: ChatAction) {
   const sql = yield* SqlClient.SqlClient
   switch (action._tag) {
-    case "Forget":
+    case "Forget": {
       yield* sql`DELETE FROM chat_memory WHERE id = ${action.id}`
       return
-    case "Clear":
+    }
+    case "Clear": {
       yield* sql`DELETE FROM chat`
       return
+    }
   }
 })
 
@@ -136,11 +139,12 @@ const use = Effect.fnUntraced(function* (tool: Anthropic.ToolUseBlock, offset: n
   const sql = yield* SqlClient.SqlClient
   const wrong = { ok: false, text: "The input does not fit the tool." }
   switch (tool.name) {
-    case "look_up":
+    case "look_up": {
       return yield* Schema.decodeUnknownEffect(Look)(tool.input).pipe(
         Effect.matchEffect({ onFailure: () => Effect.succeed(wrong), onSuccess: (look) => Lookup.look(look, offset) })
       )
-    case "remember":
+    }
+    case "remember": {
       return yield* Schema.decodeUnknownEffect(Fact)(tool.input).pipe(
         Effect.matchEffect({
           onFailure: () => Effect.succeed(wrong),
@@ -156,8 +160,10 @@ const use = Effect.fnUntraced(function* (tool: Anthropic.ToolUseBlock, offset: n
           })
         })
       )
-    default:
+    }
+    default: {
       return { ok: false, text: "There is no such tool." }
+    }
   }
 })
 
@@ -174,17 +180,13 @@ const answer = Effect.fnUntraced(function* (assistant: Assistant, key: Redacted.
     SELECT who, words FROM chat WHERE id <> ${question.id} ORDER BY at DESC, rowid DESC LIMIT ${HISTORY}
   `).toReversed()
   const facts = (yield* sql<{ fact: string }>`SELECT fact FROM chat_memory ORDER BY at, rowid`).map(({ fact }) => fact)
+  const yours = before.findIndex(({ who }) => who === "you")
   const messages: Array<Anthropic.MessageParam> = [
     // The first has to be yours.
-    ...before
-      .slice(
-        Math.max(
-          before.findIndex(({ who }) => who === "you"),
-          0
-        )
-      )
-      .filter((_, n, all) => all[0]!.who === "you")
-      .map(({ who, words }) => ({ role: who === "you" ? ("user" as const) : ("assistant" as const), content: words })),
+    ...(yours === -1 ? [] : before.slice(yours)).map(({ who, words }) => ({
+      role: who === "you" ? ("user" as const) : ("assistant" as const),
+      content: words
+    })),
     {
       role: "user",
       content: [
@@ -208,30 +210,43 @@ const answer = Effect.fnUntraced(function* (assistant: Assistant, key: Redacted.
       messages
     }
     const cost = yield* reserve(body)
-    if (cost === null) return { said: "limit" as const }
+    if (cost === null) {
+      return { said: "limit" as const }
+    }
     const reply = yield* Effect.tryPromise({
       try: (signal) => client.messages.create(body, { signal }),
-      catch: (error) => error
+      // Only the status: the message could hold what you wrote.
+      catch: (error): number | null => {
+        const status: unknown = error instanceof APIError ? error.status : null
+        return typeof status === "number" ? status : null
+      }
     }).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
           // An answer with an error costs nothing. Without any answer nobody knows, so that stays set aside.
-          const refused = error instanceof Anthropic.APIError && typeof error.status === "number"
-          if (refused) yield* sql`DELETE FROM chat_costs WHERE id = ${cost}`
-          // Only the kind of error: its message could hold what you wrote.
-          yield* Effect.logError(`The assistant did not answer: ${refused ? error.status : "no connection"}`)
-          return refused && (error.status === 401 || error.status === 403) ? ("key" as const) : null
+          const refused = error !== null
+          if (refused) {
+            yield* sql`DELETE FROM chat_costs WHERE id = ${cost}`
+          }
+          yield* Effect.logError(`The assistant did not answer: ${error ?? "no connection"}`)
+          return error === 401 || error === 403 ? ("key" as const) : null
         })
       )
     )
-    if (reply === null) return { said: "trouble" as const }
-    if (reply === "key") return { said: "key" as const }
+    if (reply === null) {
+      return { said: "trouble" as const }
+    }
+    if (reply === "key") {
+      return { said: "key" as const }
+    }
     yield* settle(cost, reply.usage)
     if (reply.stop_reason === "tool_use") {
       messages.push({ role: "assistant", content: reply.content })
       const results: Array<Anthropic.ToolResultBlockParam> = []
       for (const block of reply.content) {
-        if (block.type !== "tool_use") continue
+        if (block.type !== "tool_use") {
+          continue
+        }
         const { ok, text } = yield* use(block, question.offset)
         results.push({ type: "tool_result", tool_use_id: block.id, content: text, is_error: !ok })
       }
@@ -252,20 +267,22 @@ const answer = Effect.fnUntraced(function* (assistant: Assistant, key: Redacted.
 export const ask = Effect.fnUntraced(function* (assistant: Assistant, question: Question) {
   const sql = yield* SqlClient.SqlClient
   const say = (said: Asked["said"]): Asked => ({ said })
-  if (assistant.key === null) return say("off")
+  if (assistant.key === null) {
+    return say("off")
+  }
   const isNew = yield* sql`
     INSERT OR IGNORE INTO chat (id, at, who, words) VALUES (${question.id}, ${yield* Clock.currentTimeMillis}, 'you', ${question.words}) RETURNING id
   `
   // Sent twice, it is asked and paid once.
-  if (isNew.length === 0) return say("answered")
+  if (isNew.length === 0) {
+    return say("answered")
+  }
   const takeBack = sql`DELETE FROM chat WHERE id = ${question.id}`
   const result = yield* answer(assistant, assistant.key, question).pipe(Effect.onError(() => Effect.ignore(takeBack)))
-  if (result.said === "answered") {
-    yield* sql`INSERT INTO chat (id, at, who, words) VALUES (${yield* newId}, ${yield* Clock.currentTimeMillis}, 'claude', ${result.words})`
-  } else {
-    // The page still has your words, to ask again.
-    yield* takeBack
-  }
+  // Otherwise the page still has your words, to ask again.
+  yield* result.said === "answered"
+    ? sql`INSERT INTO chat (id, at, who, words) VALUES (${yield* newId}, ${yield* Clock.currentTimeMillis}, 'claude', ${result.words})`
+    : takeBack
   return say(result.said)
 })
 

@@ -27,15 +27,20 @@ const parts = (last: Date): Record<string, string> => {
 /** When the newest activity was. The watch was worn then, which it may not have been lately. */
 const newest = (activities: unknown): Date => {
   const times = (Array.isArray(activities) ? activities : [])
-    .map((activity) => new Date(String(activity?.startTimeLocal).replace(" ", "T")))
+    .map(
+      (activity: { readonly startTimeLocal?: unknown } | null) =>
+        new Date(String(activity?.startTimeLocal).replace(" ", "T"))
+    )
     .filter((time) => !Number.isNaN(time.getTime()))
   return times.length === 0 ? new Date() : new Date(Math.max(...times.map((time) => time.getTime())))
 }
 
 Effect.gen(function* () {
-  const key = Redacted.make(readFileSync(process.argv[2]!, "utf8").trim())
-  const read = yield* open(key, process.env.HEADRISE_GARMIN_URL ?? GARMIN)
-  if (process.argv[3] === "try") return
+  const key = Redacted.make(readFileSync(process.argv[2] ?? "", "utf8").trim())
+  const read = yield* open(key, process.env["HEADRISE_GARMIN_URL"] ?? GARMIN)
+  if (process.argv[3] === "try") {
+    return
+  }
   const last = newest(yield* read(ACTIVITIES))
   yield* Console.log("The four weeks up to your newest activity:")
   for (const [name, path] of Object.entries(parts(last))) {

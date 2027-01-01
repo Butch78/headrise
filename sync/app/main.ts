@@ -8,7 +8,9 @@ import { AppRoute } from "./routes.ts"
 
 // The code is good only once, so it need not stay in the address or the history.
 const initialCode = decodeURIComponent(location.hash.slice(1))
-if (initialCode !== "") history.replaceState(null, "", location.pathname + location.search)
+if (initialCode !== "") {
+  history.replaceState(null, "", location.pathname + location.search)
+}
 
 BrowserHost.mount(
   App,
@@ -18,11 +20,13 @@ BrowserHost.mount(
     address: location.host,
     initialDraft: readDraft()
   })),
-  document.getElementById("app")!
+  document.querySelector("#app") ?? document.body
 ).pipe(Layer.provide(BrowserRouter.layer({ routes: AppRoute })), Layer.launch, Effect.runFork)
 
 // A page left open overnight still shows yesterday as today.
 const opened = new Date().toDateString()
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && new Date().toDateString() !== opened) location.reload()
+  if (!document.hidden && new Date().toDateString() !== opened) {
+    location.reload()
+  }
 })

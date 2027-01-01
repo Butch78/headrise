@@ -4,7 +4,8 @@
 import { Schema } from "effect"
 
 import type { Portion } from "../src/api.ts"
-import { type Product, PRODUCTS } from "./shops.ts"
+import { PRODUCTS } from "./shops.ts"
+import type { Product } from "./shops.ts"
 
 /** What the planned meals of a day add up to, more or less. */
 export const TARGET = { kcal: 2500, protein: 200 } as const
@@ -164,6 +165,8 @@ export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
   ]
 }
 
+// Object.entries and Object.keys forget which names there are.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const parts = (meal: Meal) => Object.entries(meal.grams) as Array<[FoodId, number]>
 const sum = (meal: Meal, what: "kcal" | "protein" | "fat") =>
   parts(meal).reduce((total, [id, grams]) => total + (FOOD[id][what] * grams) / 100, 0)
@@ -177,11 +180,13 @@ export const portionOf = (meal: Meal): Portion => ({
 })
 
 const measured = (id: FoodId, grams: number): string => {
-  const { name, piece } = FOOD[id] as Ingredient
-  if (piece === undefined) return grams >= 1000 ? `${(grams / 1000).toFixed(1)} kg ${name}` : `${grams} g ${name}`
+  const { name, piece } = FOOD[id]
+  if (piece === undefined) {
+    return grams >= 1000 ? `${(grams / 1000).toFixed(1)} kg ${name}` : `${grams} g ${name}`
+  }
   const count = Math.ceil(grams / piece.grams)
   const word = count === 1 ? piece.one : piece.many
-  return word === "" ? `${count} ${count === 1 ? name.replace(/s$/, "") : name}` : `${count} ${word} ${name}`
+  return word === "" ? `${count} ${count === 1 ? name.replace(/s$/u, "") : name}` : `${count} ${word} ${name}`
 }
 
 export interface Item {
@@ -207,7 +212,9 @@ export const swapsOf = (swaps: Swaps | null, day: string): Swaps => (swaps?.day 
 /** The meal for a slot on a day. Each day has the next one. Null if you skip it. */
 export const mealFor = (slot: Slot, { day, moved }: Swaps): Meal | null => {
   const by = moved[slot]
-  if (by === null) return null
+  if (by === null) {
+    return null
+  }
   const list = MEALS[slot]
   return list[(Date.parse(day) / 86_400_000 + (by ?? 0)) % list.length] ?? null
 }
@@ -225,7 +232,9 @@ export const outlook = (day: {
     end.kcal > TARGET.kcal * 1.04
       ? ` That is about ${Math.round((end.kcal - TARGET.kcal) / 10) * 10} kcal more than planned, so skip or swap something.`
       : ""
-  if (protein >= goal) return { good: extra === "", says: `You have all your protein for today.${extra}` }
+  if (protein >= goal) {
+    return { good: extra === "", says: `You have all your protein for today.${extra}` }
+  }
   const missing = goal - end.protein
   if (missing <= goal * 0.05) {
     return {
@@ -245,7 +254,10 @@ export const outlook = (day: {
 /** All that these meals need, added up. */
 export const shopping = (meals: ReadonlyArray<Meal>): ReadonlyArray<Item> => {
   const need = new Map<FoodId, number>()
-  for (const [id, grams] of meals.flatMap(parts)) need.set(id, (need.get(id) ?? 0) + grams)
+  for (const [id, grams] of meals.flatMap(parts)) {
+    need.set(id, (need.get(id) ?? 0) + grams)
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return (Object.keys(FOOD) as Array<FoodId>).flatMap((id) => {
     const grams = need.get(id)
     return grams === undefined ? [] : [item([id, grams])]

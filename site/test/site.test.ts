@@ -8,7 +8,7 @@ import { PostureDemo } from "../src/PostureDemo.ts"
 const status = HtmlLocator.role("status")
 const slider = HtmlLocator.role("slider", { name: "Drag to sit up" })
 
-describe("PostureDemo", () => {
+describe(PostureDemo, () => {
   it.effect("stops glowing when the visitor sits up", () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(PostureDemo, {})
@@ -21,7 +21,7 @@ describe("PostureDemo", () => {
   )
 })
 
-describe("Install", () => {
+describe(Install, () => {
   it.effect("says whether the commands were copied", () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(Install, {})

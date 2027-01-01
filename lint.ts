@@ -2,6 +2,7 @@
 // this code is on, and a warning fails the check too. What is off, or set otherwise, says why.
 const on = "error" as const
 const off = "off" as const
+const set = <const Options>(options: Options): [typeof on, Options] => [on, options]
 
 /** The rules, on top of a preset of Effect's own, which each of the two brings along. */
 export const lint = (effect: { readonly rules?: object }) => ({
@@ -42,7 +43,7 @@ export const lint = (effect: { readonly rules?: object }) => ({
     "eslint/func-names": off, // Effect.gen(function*() {})
     "eslint/max-classes-per-file": off, // schemas, errors and services are small classes
     "eslint/no-redeclare": off, // a schema and its type share a name; tsrs finds real ones
-    "eslint/no-underscore-dangle": [on, { allow: ["_tag"] }],
+    "eslint/no-underscore-dangle": set({ allow: ["_tag"] }),
     "import/no-namespace": off, // import * as Alchemy
     "import/no-self-import": off, // export * as GymStore from "./gym.ts"
     "oxc/no-barrel-file": off, // the same line
@@ -52,11 +53,12 @@ export const lint = (effect: { readonly rules?: object }) => ({
     "typescript/prefer-readonly-parameter-types": off, // Effect's own types are not readonly
     "typescript/promise-function-async": off, // Effect.promise(() => fetch())
     "typescript/no-empty-interface": off, // interface Food extends Schema.Type<typeof Food> {}
-    "typescript/no-empty-object-type": [on, { allowInterfaces: "with-single-extends" }],
+    "typescript/no-empty-object-type": set({ allowInterfaces: "with-single-extends" }),
     "typescript/consistent-return": off, // a generator that ends early; tsrs checks the type
     "typescript/strict-void-return": off, // NodeRuntime.runMain
     "promise/prefer-await-to-callbacks": off, // takes Effect.catch for a promise's
     "promise/prefer-await-to-then": off, // the same
+    "unicorn/throw-new-error": off, // takes Schema.TaggedError for an error
     "unicorn/max-nested-calls": off, // a page is nested calls
     "unicorn/no-array-callback-reference": off, // list.map(portionOf)
     "unicorn/no-array-method-this-argument": off, // takes Effect.map(effect, f) for an array's
@@ -97,16 +99,16 @@ export const lint = (effect: { readonly rules?: object }) => ({
     "eslint/no-magic-numbers": off, // grams, hours and sets are all numbers
     "eslint/no-nested-ternary": off,
     "eslint/no-shadow": off, // ({ day, kg }) => inside a page that has a day
-    "eslint/one-var": [on, "never"],
+    "eslint/one-var": [on, "never"] as [typeof on, "never"],
     "eslint/capitalized-comments": off, // some begin with the name of a command
     "eslint/no-inline-comments": off,
-    "eslint/no-plusplus": [on, { allowForLoopAfterthoughts: true }],
-    "eslint/no-use-before-define": [on, { functions: false, variables: false }],
+    "eslint/no-plusplus": set({ allowForLoopAfterthoughts: true }),
+    "eslint/no-use-before-define": set({ functions: false, variables: false }),
     "eslint/no-useless-return": off, // every case of a switch ends in one
-    "eslint/prefer-destructuring": [on, { object: true, array: false }],
+    "eslint/prefer-destructuring": set({ object: true, array: false }),
     "oxc/no-map-spread": off,
-    "unicorn/no-useless-undefined": [on, { checkArguments: false }],
-    "eslint/no-duplicate-imports": [on, { allowSeparateTypeImports: true }],
+    "unicorn/no-useless-undefined": set({ checkArguments: false }),
+    "eslint/no-duplicate-imports": set({ allowSeparateTypeImports: true }),
     "eslint/default-case": off, // typescript/switch-exhaustiveness-check finds a missing one
     "eslint/prefer-named-capture-group": off,
     "unicorn/consistent-function-scoping": off, // a helper stands in the page that uses it
@@ -123,8 +125,9 @@ export const lint = (effect: { readonly rules?: object }) => ({
     "import/no-relative-parent-imports": off, // the app reads ../src/api.ts
     "jsdoc/require-param": off, // the types say it
     "jsdoc/require-returns": off,
-    "typescript/array-type": [on, { default: "generic" }],
-    "unicorn/filename-case": [on, { cases: { camelCase: true, pascalCase: true } }],
+    "typescript/array-type": set({ default: "generic" }),
+    "typescript/switch-exhaustiveness-check": set({ considerDefaultExhaustiveForUnions: true }),
+    "unicorn/filename-case": set({ cases: { camelCase: true, pascalCase: true } }),
     "unicorn/no-null": off // the database and JSON have it
   },
   overrides: [
@@ -135,7 +138,7 @@ export const lint = (effect: { readonly rules?: object }) => ({
     },
     {
       // Programs of their own, each with a bottom where its layers go in.
-      files: ["src/main.ts", "src/look.ts", "src/remind.ts"],
+      files: ["src/main.ts", "src/look.ts", "src/worker.ts"],
       rules: { "effecttsgo/strict-effect-provide": off, "vitest/require-hook": off }
     },
     {
@@ -182,7 +185,8 @@ export const lint = (effect: { readonly rules?: object }) => ({
         "vitest/prefer-to-be-truthy": off,
         "vitest/no-conditional-expect": off,
         "vitest/no-conditional-in-test": off,
-        "vitest/valid-expect": [on, { maxArgs: 2 }],
+        "vitest/valid-title": set({ ignoreTypeOfDescribeName: true }), // describe(Install)
+        "vitest/valid-expect": set({ maxArgs: 2 }),
         // JSON answers are read as they come, and a wrong one should fail the test.
         "typescript/no-explicit-any": off,
         "typescript/no-non-null-assertion": off,

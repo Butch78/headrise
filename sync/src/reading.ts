@@ -27,7 +27,7 @@ export const read = Effect.fnUntraced(function* (day: string) {
 export const act = Effect.fnUntraced(function* (action: ReadingAction) {
   const sql = yield* SqlClient.SqlClient
   switch (action._tag) {
-    case "Start":
+    case "Start": {
       // One book at a time.
       yield* sql`
         INSERT OR IGNORE INTO books (id, title, pages, before, started)
@@ -35,10 +35,12 @@ export const act = Effect.fnUntraced(function* (action: ReadingAction) {
         WHERE NOT EXISTS (SELECT 1 FROM books WHERE ended IS NULL)
       `
       return
-    case "Change":
+    }
+    case "Change": {
       yield* sql`UPDATE books SET title = ${action.title}, pages = ${action.pages} WHERE id = ${action.book}`
       return
-    case "Note":
+    }
+    case "Note": {
       // Noted again, it replaces what was there.
       yield* action.pages === 0
         ? sql`DELETE FROM nights WHERE day = ${action.day} AND book = ${action.book}`
@@ -47,17 +49,20 @@ export const act = Effect.fnUntraced(function* (action: ReadingAction) {
           SELECT ${action.day}, id, ${action.pages} FROM books WHERE id = ${action.book}
         `
       return
-    case "End":
+    }
+    case "End": {
       yield* sql`
         UPDATE books SET ended = ${action.day}, finished = ${action.finished ? 1 : 0} WHERE id = ${action.book} AND ended IS NULL
       `
       return
-    case "Reopen":
+    }
+    case "Reopen": {
       yield* sql`
         UPDATE books SET ended = NULL, finished = 0
         WHERE id = ${action.book} AND NOT EXISTS (SELECT 1 FROM books WHERE ended IS NULL)
       `
       return
+    }
   }
 })
 

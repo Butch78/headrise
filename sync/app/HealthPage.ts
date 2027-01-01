@@ -57,81 +57,75 @@ export const HealthPage = Html.component({
       }
       const { steps, goal, resting, stress, battery, charged, walks } = newest
       const week = activeThisWeek(days, h.props.now)
-      return h.div
-        .class("page")
-        .children(
-          newest.day !== today &&
-            h.p
-              .class("news")
-              .children(
-                `The newest day from your watch is ${shown(newest.day)}. Wear it and let it sync to see today.`
-              ),
-          h.section(
-            h.p
-              .class("total")
-              .children(
-                h.strong(steps === null ? "No" : number(steps)),
-                goal === null || goal === 0 ? " steps" : ` of ${number(goal)} steps`
-              ),
-            steps !== null && goal !== null && goal > 0 && bar("Steps", steps, goal),
-            walks > 0 &&
-              h.p
-                .class("soft")
-                .children(walks === 1 ? "With one walk that you recorded." : `With ${walks} walks that you recorded.`)
-          ),
-          h.section(
-            h.ul
-              .class("facts")
-              .children(
-                battery !== null &&
-                  fact("Body Battery", String(battery), charged === null ? null : `up to ${charged} that day`),
-                resting !== null && fact("Resting heart rate", String(resting), yours(usual(days, "resting"))),
-                stress !== null && fact("Stress", String(stress), yours(usual(days, "stress")))
-              )
-          ),
-          h.section(
-            h.h2("This week"),
-            h.p(`${week} of ${ACTIVE} active minutes`),
-            bar("Active minutes this week", week, ACTIVE),
+      return h.div.class("page").children(
+        newest.day !== today &&
+          h.p
+            .class("news")
+            .children(`The newest day from your watch is ${shown(newest.day)}. Wear it and let it sync to see today.`),
+        h.section(
+          h.p
+            .class("total")
+            .children(
+              h.strong(steps === null ? "No" : number(steps)),
+              goal === null || goal === 0 ? " steps" : ` of ${number(goal)} steps`
+            ),
+          steps !== null && goal !== null && goal > 0 && bar("Steps", steps, goal),
+          walks > 0 &&
             h.p
               .class("soft")
-              .children(
-                "Hard minutes count twice. ",
-                h.a
-                  .attrs({
-                    href: "https://www.who.int/news-room/fact-sheets/detail/physical-activity",
-                    rel: "noreferrer"
-                  })
-                  .children("The World Health Organization"),
-                " advises at least 150."
-              )
-          ),
-          h.section(
-            h.h2("Days before"),
-            h.ul
-              .class("sessions")
-              .children(
-                days
-                  .slice(1, 15)
-                  .map((day) =>
-                    h.li
-                      .key(day.day)
-                      .children(
-                        h.span(shown(day.day)),
-                        h.span(
-                          [
-                            day.steps === null ? null : `${number(day.steps)} steps`,
-                            day.resting === null ? null : `resting ${day.resting}`
-                          ]
-                            .filter((part) => part !== null)
-                            .join(", ")
-                        )
+              .children(walks === 1 ? "With one walk that you recorded." : `With ${walks} walks that you recorded.`)
+        ),
+        h.section(
+          h.ul
+            .class("facts")
+            .children(
+              battery !== null &&
+                fact("Body Battery", String(battery), charged === null ? null : `up to ${charged} that day`),
+              resting !== null && fact("Resting heart rate", String(resting), yours(usual(days, "resting"))),
+              stress !== null && fact("Stress", String(stress), yours(usual(days, "stress")))
+            )
+        ),
+        h.section(
+          h.h2("This week"),
+          h.p(`${week} of ${ACTIVE} active minutes`),
+          bar("Active minutes this week", week, ACTIVE),
+          h.p.class("soft").children(
+            "Hard minutes count twice. ",
+            h.a
+              .attrs({
+                href: "https://www.who.int/news-room/fact-sheets/detail/physical-activity",
+                rel: "noreferrer"
+              })
+              .children("The World Health Organization"),
+            " advises at least 150."
+          )
+        ),
+        h.section(
+          h.h2("Days before"),
+          h.ul
+            .class("sessions")
+            .children(
+              days
+                .slice(1, 15)
+                .map((day) =>
+                  h.li
+                    .key(day.day)
+                    .children(
+                      h.span(shown(day.day)),
+                      h.span(
+                        [
+                          day.steps === null ? null : `${number(day.steps)} steps`,
+                          day.resting === null ? null : `resting ${day.resting}`
+                        ]
+                          .filter((part) => part !== null)
+                          .join(", ")
                       )
-                  )
-              )
-          ),
-          h.p.class("soft").children("From your watch, every hour. It gives an idea, and is not a medical device.")
-        )
+                    )
+                )
+            )
+        ),
+        h.p.class("soft").children("From your watch, every hour. It gives an idea, and is not a medical device.")
+      )
     }
 
     return h.main(

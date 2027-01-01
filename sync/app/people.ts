@@ -18,7 +18,7 @@ export const dueNow = (people: ReadonlyArray<Person>, today: string): ReadonlyAr
       const days = dueIn(person, today)
       return days !== null && days <= 0 ? [{ person, days }] : []
     })
-    .sort((a, b) => a.days - b.days)
+    .toSorted((a, b) => a.days - b.days)
     .map(({ person }) => person)
 
 export interface Birthday {
@@ -31,13 +31,16 @@ export interface Birthday {
 
 /** The next one. For someone born on 29 February it is 1 March in most years. */
 export const nextBirthday = (person: Person, today: string): Birthday | null => {
-  if (person.birthday === null) return null
-  const [month, date] = person.birthday.split("-").map(Number) as [number, number]
+  if (person.birthday === null) {
+    return null
+  }
+  const [month = 1, date = 1] = person.birthday.split("-").map(Number)
   const year = Number(today.slice(0, 4))
   for (const y of [year, year + 1]) {
     const day = dayName(new Date(y, month - 1, date))
-    if (day >= today)
+    if (day >= today) {
       return { person, day, days: between(today, day), turns: person.born === null ? null : y - person.born }
+    }
   }
   return null
 }
@@ -49,7 +52,7 @@ export const birthdays = (people: ReadonlyArray<Person>, today: string, within: 
       const next = nextBirthday(person, today)
       return next !== null && next.days <= within ? [next] : []
     })
-    .sort((a, b) => a.days - b.days)
+    .toSorted((a, b) => a.days - b.days)
 
 const some = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`
 /** A stretch of days as people say it. */

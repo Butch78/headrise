@@ -3,7 +3,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { type PeopleAction, type Person, PersonDetails } from "../src/api.ts"
+import { PersonDetails } from "../src/api.ts"
+import type { PeopleAction, Person } from "../src/api.ts"
 import { LookAgain, NewId, NotePeople, ReadPeople } from "./client.ts"
 import { DetailFields, detailsOf, EMPTY, Typed, TypedField } from "./details.ts"
 import { dayName, shown } from "./parts.ts"
@@ -99,7 +100,7 @@ export const PeoplePage = Html.component({
                       ? "You have not noted any contact yet."
                       : `Last in touch ${ago(between(last, today))}.`
                   ),
-                  about !== "" && h.span.class("soft words").children(about.split("\n")[0]!),
+                  about !== "" && h.span.class("soft words").children(about.split("\n")[0] ?? ""),
                   h.div.class("choose").children(
                     h.button
                       .attrs({ type: "button", "aria-label": `I was in touch with ${name}` })

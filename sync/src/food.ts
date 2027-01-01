@@ -42,19 +42,24 @@ export const act = Effect.fnUntraced(function* (action: FoodAction) {
         VALUES (${id}, ${day}, ${at}, ${portion.name}, ${portion.protein}, ${portion.kcal})
       `
       const goal = yield* goalNow
-      if (goal !== null) yield* sql`INSERT OR IGNORE INTO food_days (day, goal) VALUES (${day}, ${goal})`
+      if (goal !== null) {
+        yield* sql`INSERT OR IGNORE INTO food_days (day, goal) VALUES (${day}, ${goal})`
+      }
       return
     }
-    case "Remove":
+    case "Remove": {
       yield* sql`DELETE FROM foods WHERE id = ${action.id}`
       return
-    case "SetGoal":
+    }
+    case "SetGoal": {
       yield* sql`INSERT OR REPLACE INTO settings (name, value) VALUES ('protein_goal', ${action.grams})`
       yield* sql`INSERT OR REPLACE INTO food_days (day, goal) VALUES (${action.day}, ${action.grams})`
       return
-    case "Weigh":
+    }
+    case "Weigh": {
       yield* sql`INSERT OR REPLACE INTO body (day, kg) VALUES (${action.day}, ${action.kg})`
       return
+    }
   }
 })
 

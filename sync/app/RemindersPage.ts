@@ -3,7 +3,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { Device, Nudge, type NudgeAction, type Nudges, NUDGES, Tried } from "../src/api.ts"
+import { Device, Nudge, NUDGES, Tried } from "../src/api.ts"
+import type { NudgeAction, Nudges } from "../src/api.ts"
 import { LookAgain, ReadNudges, SetNudges, TryNudge } from "./client.ts"
 import { readStanding, Standing, Subscribe } from "./push.ts"
 
@@ -19,7 +20,7 @@ export const timeOf = (minute: number) =>
   `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
 /** Null for a field that is empty. */
 export const minuteOf = (time: string): number | null => {
-  const [, hour, minute] = /^([01]\d|2[0-3]):([0-5]\d)/.exec(time) ?? []
+  const [, hour, minute] = /^([01]\d|2[0-3]):([0-5]\d)/u.exec(time) ?? []
   return hour === undefined ? null : Number(hour) * 60 + Number(minute)
 }
 

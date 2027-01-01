@@ -15,7 +15,9 @@ export const reminder = (
   { homework, hour, done }: Pick<GermanNews, "homework"> & { readonly hour: number; readonly done: boolean },
   now: Date
 ): string | null => {
-  if (now.getHours() < hour || now.getHours() >= NIGHT) return null
+  if (now.getHours() < hour || now.getHours() >= NIGHT) {
+    return null
+  }
   const [today, tomorrow] = [dayBefore(now, 0), dayBefore(now, -1)]
   const soon = homework.filter(({ due }) => due <= tomorrow)
   const parts = [
@@ -31,9 +33,9 @@ export const reminder = (
 const notify = (text: string) =>
   Effect.callback<boolean>((done) => {
     // As separate words, so nothing in your homework can be a command.
-    execFile("notify-send", ["--app-name=Headrise", "--expire-time=60000", "--", "German", text], (error) =>
+    execFile("notify-send", ["--app-name=Headrise", "--expire-time=60000", "--", "German", text], (error) => {
       done(Effect.succeed(error === null))
-    )
+    })
   })
 
 export const remind = Effect.fnUntraced(function* (now: Date, tell: (text: string) => Effect.Effect<boolean> = notify) {
@@ -46,10 +48,14 @@ export const remind = Effect.fnUntraced(function* (now: Date, tell: (text: strin
   )
   const hour = settings.get("german_hour")
   const stamp = Number(today.replaceAll("-", ""))
-  if (hour === undefined || settings.get("german_told") === stamp) return
+  if (hour === undefined || settings.get("german_told") === stamp) {
+    return
+  }
   // Waits until you are back at the desk. Without the camera there is no telling, so it just says it.
   const [look] = yield* sql<{ at: number; state: string }>`SELECT at, state FROM checks ORDER BY at DESC LIMIT 1`
-  if (look?.state === "away" && now.getTime() - look.at < 24 * 3600 * 1000) return
+  if (look?.state === "away" && now.getTime() - look.at < 24 * 3600 * 1000) {
+    return
+  }
   const [did] = yield* sql<{ done: number }>`SELECT done FROM german WHERE day = ${today}`
   const homework = yield* sql<GermanNews["homework"][number]>`SELECT what, due FROM homework ORDER BY due, rowid`
   const text = reminder({ homework, hour, done: did?.done === 1 }, now)

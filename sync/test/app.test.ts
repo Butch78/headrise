@@ -23,10 +23,12 @@ import { nightOf, pace } from "../app/ReadingPage.ts"
 import { minuteOf, RemindersPage, timeOf } from "../app/RemindersPage.ts"
 import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
-import { behind, type Day, litres, pace as pacing } from "../app/today.ts"
+import { behind, litres, pace as pacing } from "../app/today.ts"
+import type { Day } from "../app/today.ts"
 import { drunk, MORNING } from "../app/TodayPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
-import { type Gym, type Person, Portion } from "../src/api.ts"
+import { Portion } from "../src/api.ts"
+import type { Gym, Person } from "../src/api.ts"
 import { GarminError, outline, patiently, understand } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
 import { isQuiet, timeFor } from "../src/nudges.ts"
@@ -53,10 +55,14 @@ it("has pictures of every exercise", () => {
   )
   for (const name of [...names, ...MORNING.map(([name]) => name)]) {
     // There is no picture of it with a free licence that shows it well. The words do.
-    if (name === "Curl-up") continue
+    if (name === "Curl-up") {
+      continue
+    }
     const files = picturesOf(name)
     expect(files.length, name).toBeGreaterThan(0)
-    for (const file of files) expect(existsSync(new URL(`../app/public${file}`, import.meta.url)), file).toBe(true)
+    for (const file of files) {
+      expect(existsSync(new URL(`../app/public${file}`, import.meta.url)), file).toBe(true)
+    }
   }
 })
 
@@ -86,16 +92,16 @@ describe("the app", () => {
   it.effect("takes a session back, and looks again when another device was first", () =>
     Effect.gen(function* () {
       const s = yield* page(gym)
-      const undo = HtmlLocator.role("button", { name: /Take back/ })
+      const undo = HtmlLocator.role("button", { name: /Take back/u })
       s.click(undo)
         .expectExact(Act.make({ payload: { _tag: "Undo", last: 10 } }))
         .resolve(Act, null)
         .expect(HtmlLocator.role("status"))
         .toHaveText("Taken back.")
         .click(undo)
-        .fail(Act, new HttpApiError.Conflict({}))
+        .fail(Act, HttpApiError.Conflict.make({}))
         .expect(HtmlLocator.role("alert"))
-        .toHaveText(/already saved/)
+        .toHaveText(/already saved/u)
         .resolve(LookAgain, undefined)
     })
   )
@@ -123,9 +129,9 @@ describe("the app", () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SignInPage, { initialCode: "ABCD-EFGH" })
       s.expectExact(SignIn.make({ payload: { code: "ABCD-EFGH" } }))
-        .fail(SignIn, new HttpApiError.Forbidden({}))
+        .fail(SignIn, HttpApiError.Forbidden.make({}))
         .expect(HtmlLocator.role("alert"))
-        .toHaveText(/Get a new one/)
+        .toHaveText(/Get a new one/u)
     })
   )
 })
@@ -140,40 +146,44 @@ it("counts days from Monday", () => {
 })
 
 it("reads weights the way people type them", () => {
-  expect([" 82,5", "82.5", "19", "", "ten", "501"].map(kg)).toEqual([82.5, 82.5, null, null, null, null])
+  expect([" 82,5", "82.5", "19", "", "ten", "501"].map(kg)).toStrictEqual([82.5, 82.5, null, null, null, null])
 })
 
 it("names the day where you are, and picks a goal for your weight", () => {
   expect(dayName(new Date(2027, 0, 1, 0, 5))).toBe("2027-01-01")
   expect(dayName(new Date(2027, 0, 1, 23, 55), 1)).toBe("2026-12-31")
-  expect([80, 82.4, 40, 250].map(goalFor)).toEqual([130, 130, 65, 300])
+  expect([80, 82.4, 40, 250].map(goalFor)).toStrictEqual([130, 130, 65, 300])
 })
 
 it("offers food from the shops that can be saved, with photos that the app may load", async () => {
   const { readFileSync } = await import("node:fs")
-  const allowed = /img-src ([^;]+);/
+  const allowed = /img-src ([^;]+);/u
     .exec(readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8"))![1]!
     .split(" ")
   const foods = Object.values(SHOPS).flat()
   for (const { portion, photo } of foods) {
     expect(Schema.is(Portion)(portion)).toBe(true)
-    if (photo !== null) expect(allowed).toContain(new URL(photo).origin)
+    if (photo !== null) {
+      expect(allowed).toContain(new URL(photo).origin)
+    }
   }
   for (const { photo, page } of Object.values(PRODUCTS)) {
     expect(allowed).toContain(new URL(photo).origin)
-    expect(new URL(page).hostname).toMatch(/^(www\.coop|sortiment\.lidl)\.ch$/)
+    expect(new URL(page).hostname).toMatch(/^(www\.coop|sortiment\.lidl)\.ch$/u)
   }
   expect(new Set(foods.map(({ portion }) => portion.name)).size).toBe(foods.length)
   expect(shopFood("betty bossi mischsalat, 150 g")?.price).toBe(1.95)
   expect(shopFood("Egg")).toBeUndefined()
   // The same coffees are offered twice, and must be the same.
-  for (const coffee of COFFEE.slice(1)) expect(shopFood(coffee.name)?.portion).toEqual(coffee)
+  for (const coffee of COFFEE.slice(1)) {
+    expect(shopFood(coffee.name)?.portion).toStrictEqual(coffee)
+  }
 })
 
 it("plans days that fit, whichever meals you swap", () => {
-  for (const breakfast of MEALS.Breakfast)
-    for (const lunch of MEALS.Lunch)
-      for (const snack of MEALS.Snack)
+  for (const breakfast of MEALS.Breakfast) {
+    for (const lunch of MEALS.Lunch) {
+      for (const snack of MEALS.Snack) {
         for (const dinner of MEALS.Dinner) {
           const day = [breakfast, lunch, snack, dinner]
           const total = (of: (meal: typeof lunch) => number) => day.reduce((sum, meal) => sum + of(meal), 0)
@@ -184,9 +194,12 @@ it("plans days that fit, whichever meals you swap", () => {
           ]
           expect(
             [kcal >= 2400 && kcal <= 2600, protein >= 190 && protein <= 210, grams >= 64 && grams <= 80],
-            day.map((m) => m.name).join()
-          ).toEqual([true, true, true])
+            day.map((m) => m.name).join(", ")
+          ).toStrictEqual([true, true, true])
         }
+      }
+    }
+  }
   const names = SLOTS.flatMap((slot) => MEALS[slot].map(({ name }) => name))
   expect(new Set(names).size).toBe(names.length)
 })
@@ -194,7 +207,7 @@ it("plans days that fit, whichever meals you swap", () => {
 it("says whether a day is going well", () => {
   const say = (protein: number, end: { protein: number; kcal: number }, left: number) =>
     outlook({ protein, goal: 200, end, left })
-  expect(say(92, { protein: 196, kcal: 2480 }, 2)).toEqual({
+  expect(say(92, { protein: 196, kcal: 2480 }, 2)).toStrictEqual({
     good: true,
     says: "On track. Eat the 2 meals left in your plan and you end at about 196 g protein."
   })
@@ -202,7 +215,7 @@ it("says whether a day is going well", () => {
     good: false,
     says: expect.stringContaining("You need about 52 g more, such as 2 protein drinks")
   })
-  expect(say(205, { protein: 205, kcal: 2400 }, 0)).toEqual({
+  expect(say(205, { protein: 205, kcal: 2400 }, 0)).toStrictEqual({
     good: true,
     says: "You have all your protein for today."
   })
@@ -216,9 +229,9 @@ it("has another meal each day, and remembers swaps for that day only", () => {
   const swaps = { day: "2026-12-31", moved: { Lunch: 1, Snack: null } }
   expect(mealFor("Lunch", swaps)).toBe(mealFor("Lunch", swapsOf(null, "2027-01-01")))
   expect(mealFor("Snack", swaps)).toBeNull()
-  expect(swapsOf(swaps, "2027-01-01").moved).toEqual({})
+  expect(swapsOf(swaps, "2027-01-01").moved).toStrictEqual({})
   expect(shopping([MEALS.Breakfast[1]!, MEALS.Dinner[3]!]).map(({ text }) => text)).toContain("5 eggs")
-  expect(shopping([MEALS.Snack[0]!, MEALS.Snack[2]!]).map(({ text }) => text)).toEqual([
+  expect(shopping([MEALS.Snack[0]!, MEALS.Snack[2]!]).map(({ text }) => text)).toStrictEqual([
     "2 bottles high-protein milk drink, 500 ml",
     "1 banana",
     "1 apple",
@@ -243,7 +256,7 @@ it("names Garmin's fields without telling what is in them", () => {
     },
     { day: "2026-12-23", steps: null }
   ])
-  expect(said).toEqual([
+  expect(said).toStrictEqual([
     "[].day: date",
     "[].steps: number or nothing",
     "[].vo2Max: empty",
@@ -297,7 +310,7 @@ it.effect("understands Garmin's days, also when the watch was off", () =>
         activity(4, "strength_training", `${day} 19:30:00`, 20)
       ]
     )
-    expect(days).toEqual([
+    expect(days).toStrictEqual([
       {
         day,
         steps: 8123,
@@ -323,8 +336,8 @@ it.effect("understands Garmin's days, also when the watch was off", () =>
         water: null
       }
     ])
-    expect(workouts).toEqual([{ id: 3, at: 3000 }])
-    expect(yield* understand({ data: [] }, null)).toEqual({ days: [], workouts: [] })
+    expect(workouts).toStrictEqual([{ id: 3, at: 3000 }])
+    expect(yield* understand({ data: [] }, null)).toStrictEqual({ days: [], workouts: [] })
     expect((yield* Effect.flip(understand({ days: [] }, []))).message).toContain("does not know")
   })
 )
@@ -334,17 +347,18 @@ it.effect("asks Garmin again when it is too busy, but not when it says no", () =
     const asked = Effect.fnUntraced(function* (...answers: ReadonlyArray<number>) {
       let times = 0
       const reading = Effect.suspend(() => {
-        const status = answers[Math.min(times++, answers.length - 1)]!
-        return status === 200 ? Effect.succeed("days") : Effect.fail(new GarminError({ status, path: "the key" }))
+        const status = answers[Math.min(times, answers.length - 1)]!
+        times += 1
+        return status === 200 ? Effect.succeed("days") : Effect.fail(GarminError.make({ status, path: "the key" }))
       })
       const run = yield* Effect.forkChild(Effect.exit(patiently(reading)))
       yield* TestClock.adjust("1 hour")
       return [(yield* Fiber.join(run))._tag, times]
     })
-    expect(yield* asked(504, 0, 200)).toEqual(["Success", 3])
-    expect(yield* asked(504)).toEqual(["Failure", 4])
-    expect(yield* asked(401)).toEqual(["Failure", 1])
-    expect(yield* asked(429)).toEqual(["Failure", 1])
+    expect(yield* asked(504, 0, 200)).toStrictEqual(["Success", 3])
+    expect(yield* asked(504)).toStrictEqual(["Failure", 4])
+    expect(yield* asked(401)).toStrictEqual(["Failure", 1])
+    expect(yield* asked(429)).toStrictEqual(["Failure", 1])
   })
 )
 
@@ -353,9 +367,9 @@ it("counts a drink once that is on the watch and in the app", () => {
     { id: "a", ml: 500 },
     { id: "b", ml: 250 }
   ]
-  expect([drunk({ drinks, watch: null }), drunk({ drinks, watch: 500 }), drunk({ drinks, watch: 1000 })]).toEqual([
-    750, 750, 1000
-  ])
+  expect([drunk({ drinks, watch: null }), drunk({ drinks, watch: 500 }), drunk({ drinks, watch: 1000 })]).toStrictEqual(
+    [750, 750, 1000]
+  )
 })
 
 it("says what is behind by the time of day", () => {
@@ -373,26 +387,29 @@ it("says what is behind by the time of day", () => {
     people: null
   }
   const names = (day: Partial<Day>) => behind({ ...nothing, ...day }).map(({ what }) => what)
-  expect(names({})).toEqual([])
-  expect(names({ read: false, weighed: false })).toEqual(["Reading", "Weight"])
-  expect(names({ hour: 13, weighed: false })).toEqual(["Water", "Protein", "Steps"])
+  expect(names({})).toStrictEqual([])
+  expect(names({ read: false, weighed: false })).toStrictEqual(["Reading", "Weight"])
+  expect(names({ hour: 13, weighed: false })).toStrictEqual(["Water", "Protein", "Steps"])
   expect(
     names({ hour: 13, water: 1400, protein: { value: 70, goal: 200 }, steps: { value: 0, synced: false } })
-  ).toEqual([])
+  ).toStrictEqual([])
   expect(
     names({ hour: 18, water: 3500, protein: { value: 200, goal: 200 }, steps: { value: 9000, synced: true } })
-  ).toEqual(["German"])
-  expect(names({ kcal: 2700, gym: { week: 1, goal: 3, left: 2 } })).toEqual(["Calories", "Gym"])
-  expect(names({ german: { done: true, hour: null, due: ["Page 3", "Page 4"] } })).toEqual(["Homework"])
-  expect(names({ people: { birthdays: ["Mia Muster"], due: ["Tom Test"] } })).toEqual(["Birthday", "Keep in touch"])
-  expect([389, 450, 540].map((slept) => names({ slept }))).toEqual([["Sleep"], [], []])
+  ).toStrictEqual(["German"])
+  expect(names({ kcal: 2700, gym: { week: 1, goal: 3, left: 2 } })).toStrictEqual(["Calories", "Gym"])
+  expect(names({ german: { done: true, hour: null, due: ["Page 3", "Page 4"] } })).toStrictEqual(["Homework"])
+  expect(names({ people: { birthdays: ["Mia Muster"], due: ["Tom Test"] } })).toStrictEqual([
+    "Birthday",
+    "Keep in touch"
+  ])
+  expect([389, 450, 540].map((slept) => names({ slept }))).toStrictEqual([["Sleep"], [], []])
   expect(behind({ ...nothing, slept: 390 })[0]?.says).toBe("6.5 h last night, 1 h short. Go to bed earlier tonight.")
   // Nothing known is not the same as nothing done.
   expect(
     names({ hour: 23, protein: null, kcal: null, water: null, steps: null, german: null, read: null, weighed: null })
-  ).toEqual([])
+  ).toStrictEqual([])
   expect(pacing("water", 14)).toBe(0.5)
-  expect([500, 1250, 330, 3000].map(litres)).toEqual(["0.5 l", "1.25 l", "0.33 l", "3.0 l"])
+  expect([500, 1250, 330, 3000].map(litres)).toStrictEqual(["0.5 l", "1.25 l", "0.33 l", "3.0 l"])
 })
 
 it("compares with your usual, and counts one session a day", () => {
@@ -417,7 +434,7 @@ it("compares with your usual, and counts one session a day", () => {
   const at = (hour: number) => new Date(2026, 11, 24, hour).getTime()
   const session = (source: "plan" | "watch", at: number) => ({ at, source, workout: null, reps: null })
   const [plan, echo, alone] = [session("plan", at(9)), session("watch", at(8)), session("watch", at(8) - 86_400_000)]
-  expect(withoutEchoes([plan, echo, alone])).toEqual([plan, alone])
+  expect(withoutEchoes([plan, echo, alone])).toStrictEqual([plan, alone])
 })
 
 it("prompts you to do German and homework, in the evening only", () => {
@@ -432,7 +449,7 @@ it("prompts you to do German and homework, in the evening only", () => {
   expect(say(17, false)).toBe("Time for your German. Page 34: overdue. Essay: due today. Words: due tomorrow.")
   expect(say(18, true)).toBe("Page 34: overdue. Essay: due today. Words: due tomorrow.")
   expect(say(18, false, [])).toBe("Time for your German.")
-  expect([say(16, false), say(22, false), say(18, true, []), say(18, true, homework.slice(3))]).toEqual([
+  expect([say(16, false), say(22, false), say(18, true, []), say(18, true, homework.slice(3))]).toStrictEqual([
     null,
     null,
     null,
@@ -442,16 +459,16 @@ it("prompts you to do German and homework, in the evening only", () => {
 
 it("finds the day in an address, but no day to come", () => {
   const now = new Date(2027, 0, 1)
-  expect([undefined, "2027-01-01", "2026-12-30", "2027-01-02", "2020-01-01"].map((day) => daysAgo(now, day))).toEqual([
-    0, 0, 2, 0, 0
-  ])
+  expect(
+    [undefined, "2027-01-01", "2026-12-30", "2027-01-02", "2020-01-01"].map((day) => daysAgo(now, day))
+  ).toStrictEqual([0, 0, 2, 0, 0])
 })
 
 it("asks about last night until the evening, and spreads a book over a month", () => {
-  expect([nightOf(0, 8), nightOf(0, 16), nightOf(0, 17), nightOf(3, 8)]).toEqual([1, 1, 0, 3])
+  expect([nightOf(0, 8), nightOf(0, 16), nightOf(0, 17), nightOf(3, 8)]).toStrictEqual([1, 1, 0, 3])
   const book = { id: "a", title: "Momo", pages: 300, read: 0, started: "2026-12-31" }
-  expect(pace(book, "2026-12-31")).toEqual({ pages: 10, by: "2027-01-30" })
-  expect(pace({ ...book, read: 290 }, "2027-01-28")).toEqual({ pages: 5, by: "2027-01-30" })
+  expect(pace(book, "2026-12-31")).toStrictEqual({ pages: 10, by: "2027-01-30" })
+  expect(pace({ ...book, read: 290 }, "2027-01-28")).toStrictEqual({ pages: 5, by: "2027-01-30" })
   expect(pace(book, "2027-01-30")).toBeNull()
 })
 
@@ -472,14 +489,14 @@ it("says who to be in touch with, the longest late first", () => {
     dueIn(mia, today),
     dueIn({ ...mia, last: "2026-12-30" }, today),
     dueIn({ ...mia, every: null }, today)
-  ]).toEqual([0, 29, null])
+  ]).toStrictEqual([0, 29, null])
   // Over the hour that spring takes away.
   expect(dueIn({ ...mia, last: "2027-03-20" }, "2027-04-01")).toBe(18)
   const late = { ...mia, id: "b", last: "2026-01-01" }
   const quiet = { ...mia, id: "c", every: null }
   const later = { ...mia, id: "d", last: today }
-  expect(dueNow([mia, quiet, late, later], today).map(({ id }) => id)).toEqual(["b", "a"])
-  expect([ago(0), ago(1), ago(13), ago(21), ago(91), ago(800), ahead(1), ahead(7)]).toEqual([
+  expect(dueNow([mia, quiet, late, later], today).map(({ id }) => id)).toStrictEqual(["b", "a"])
+  expect([ago(0), ago(1), ago(13), ago(21), ago(91), ago(800), ahead(1), ahead(7)]).toStrictEqual([
     "today",
     "yesterday",
     "13 days ago",
@@ -500,12 +517,12 @@ it("finds the next birthday, over the end of the year too", () => {
   expect(nextBirthday(mia, today)).toBeNull()
   expect(
     birthdays([born("02-29"), born("01-02"), mia, born("12-31")], today, 30).map(({ person }) => person.id)
-  ).toEqual(["12-31", "01-02"])
+  ).toStrictEqual(["12-31", "01-02"])
 })
 
 it("takes a birthday without a year, but none that cannot be", () => {
   const typed = { ...EMPTY, name: " Mia " }
-  expect(detailsOf(typed, 2026)).toEqual({ name: "Mia", about: "", birthday: null, born: null, every: 30 })
+  expect(detailsOf(typed, 2026)).toStrictEqual({ name: "Mia", about: "", birthday: null, born: null, every: 30 })
   expect(detailsOf({ ...typed, date: "3", month: "04", every: "" }, 2026)).toMatchObject({
     birthday: "04-03",
     born: null,
@@ -519,9 +536,9 @@ it("takes a birthday without a year, but none that cannot be", () => {
     { date: "3", month: "04", born: "2027" },
     { name: " " }
   ]
-  expect(wrong.map((more) => detailsOf({ ...typed, ...more }, 2026))).toEqual(wrong.map(() => null))
+  expect(wrong.map((more) => detailsOf({ ...typed, ...more }, 2026))).toStrictEqual(wrong.map(() => null))
   const known = { ...mia, birthday: "02-29", born: 1996, every: null }
-  expect(detailsOf(typedOf(known), 2026)).toEqual({
+  expect(detailsOf(typedOf(known), 2026)).toStrictEqual({
     name: mia.name,
     about: "",
     birthday: "02-29",
@@ -532,7 +549,7 @@ it("takes a birthday without a year, but none that cannot be", () => {
 
 it("asks with the day and the time where you are", () => {
   const now = new Date(2026, 11, 31, 9, 5)
-  expect(question("a", "How was my week?", now)).toEqual({
+  expect(question("a", "How was my week?", now)).toStrictEqual({
     id: "a",
     words: "How was my week?",
     day: "2026-12-31",
@@ -543,7 +560,7 @@ it("asks with the day and the time where you are", () => {
 
 it("knows the quiet hours, also past midnight", () => {
   const night = { from: 21 * 60, to: 7 * 60 + 30 }
-  expect([20 * 60 + 59, 21 * 60, 0, 449, 450].map((minute) => isQuiet(night, minute))).toEqual([
+  expect([20 * 60 + 59, 21 * 60, 0, 449, 450].map((minute) => isQuiet(night, minute))).toStrictEqual([
     false,
     true,
     true,
@@ -551,7 +568,7 @@ it("knows the quiet hours, also past midnight", () => {
     false
   ])
   expect(isQuiet({ from: 600, to: 600 }, 600)).toBe(false)
-  expect([479, 480, 659, 660, 840, 1080, 1259, 1260].map((minute) => timeFor(night, minute)?.name)).toEqual([
+  expect([479, 480, 659, 660, 840, 1080, 1259, 1260].map((minute) => timeFor(night, minute)?.name)).toStrictEqual([
     undefined,
     "morning",
     "morning",
@@ -561,7 +578,7 @@ it("knows the quiet hours, also past midnight", () => {
     "evening",
     undefined
   ])
-  expect(["07:30", "23:59", "", "24:00"].map(minuteOf)).toEqual([450, 1439, null, null])
+  expect(["07:30", "23:59", "", "24:00"].map(minuteOf)).toStrictEqual([450, 1439, null, null])
   expect(timeOf(450)).toBe("07:30")
 })
 
@@ -577,6 +594,6 @@ it.effect("turns reminders on for this phone, and keeps the quiet hours", () =>
       .expectExact(SetNudges.make({ payload: { _tag: "TurnOn", device } }))
       .resolve(SetNudges, undefined)
       .expect(HtmlLocator.role("status"))
-      .toHaveText(/Reminders are on/)
+      .toHaveText(/Reminders are on/u)
   })
 )

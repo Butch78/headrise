@@ -32,23 +32,28 @@ export const read = Effect.fnUntraced(function* (day: string) {
 export const act = Effect.fnUntraced(function* (action: GermanAction) {
   const sql = yield* SqlClient.SqlClient
   switch (action._tag) {
-    case "MarkDay":
+    case "MarkDay": {
       yield* action.done
         ? sql`INSERT OR IGNORE INTO german_done (day) VALUES (${action.day})`
         : sql`DELETE FROM german_done WHERE day = ${action.day}`
       return
-    case "AddHomework":
+    }
+    case "AddHomework": {
       yield* sql`INSERT OR IGNORE INTO homework (id, what, due) VALUES (${action.id}, ${action.what}, ${action.due})`
       return
-    case "MarkHomework":
+    }
+    case "MarkHomework": {
       yield* sql`UPDATE homework SET done = ${action.done ? action.day : null} WHERE id = ${action.id}`
       return
-    case "RemoveHomework":
+    }
+    case "RemoveHomework": {
       yield* sql`DELETE FROM homework WHERE id = ${action.id}`
       return
-    case "SetHour":
+    }
+    case "SetHour": {
       yield* setHour(action.hour)
       return
+    }
   }
 })
 

@@ -4,7 +4,8 @@ import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 
 import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
-import { type Assistant, ChatStore } from "./chat.ts"
+import { ChatStore } from "./chat.ts"
+import type { Assistant } from "./chat.ts"
 import { digest, Door } from "./door.ts"
 import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
@@ -13,7 +14,8 @@ import { HealthStore } from "./health.ts"
 import { MorningStore } from "./morning.ts"
 import { NudgeStore } from "./nudges.ts"
 import { PeopleStore } from "./people.ts"
-import { type Post, post } from "./push.ts"
+import { post } from "./push.ts"
+import type { Post } from "./push.ts"
 import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
 import { SleepStore } from "./sleep.ts"
@@ -21,7 +23,9 @@ import { WaterStore } from "./water.ts"
 
 /** Compares digests in full, so the time taken says nothing about the token. */
 const same = Effect.fnUntraced(function* (a: string, b: string) {
-  const [x, y] = yield* Effect.all([digest(a), digest(b)])
+  const [x, y] = yield* Effect.all([digest(a), digest(b)], { concurrency: 1 })
+  // Hex digits, all of them compared whatever the first ones say.
+  // oxlint-disable-next-line eslint/no-bitwise, typescript/no-misused-spread, unicorn/prefer-code-point
   return [...x].reduce((diff, letter, i) => diff | (letter.charCodeAt(0) ^ y.charCodeAt(i)), 0) === 0
 })
 
@@ -30,7 +34,7 @@ const authorized = (token: Redacted.Redacted) =>
     token: (respond, { credential }) =>
       Effect.gen(function* () {
         if (!(yield* same(Redacted.value(credential), Redacted.value(token)))) {
-          return yield* Effect.fail(new HttpApiError.Unauthorized({}))
+          return yield* HttpApiError.Unauthorized.make({})
         }
         return yield* respond
       })
@@ -50,8 +54,12 @@ const signedIn = Layer.effect(
             Effect.provideService(SqlClient.SqlClient, sql),
             Effect.orDie
           )
-          if (!known) return yield* Effect.fail(new HttpApiError.Unauthorized({}))
-          if (renew) yield* giveCookie(credential)
+          if (!known) {
+            return yield* HttpApiError.Unauthorized.make({})
+          }
+          if (renew) {
+            yield* giveCookie(credential)
+          }
           return yield* respond
         })
     }
@@ -86,7 +94,9 @@ const history = HttpApiBuilder.group(
       .handle("gym", ({ payload }) =>
         Records.merge(payload).pipe(
           Effect.andThen(Records.move(payload)),
-          Effect.andThen(Effect.all([Records.all, FoodStore.days, GermanStore.news, ReadingStore.days])),
+          Effect.andThen(
+            Effect.all([Records.all, FoodStore.days, GermanStore.news, ReadingStore.days], { concurrency: 1 })
+          ),
           Effect.map(([records, food, learning, reading]) => ({ ...records, food, learning, reading })),
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.orDie
@@ -121,7 +131,9 @@ const door = HttpApiBuilder.group(
     return handlers.handle("signIn", ({ payload }) =>
       Effect.gen(function* () {
         const key = yield* Door.enter(payload.code).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
-        if (key === null) return yield* Effect.fail(new HttpApiError.Forbidden({}))
+        if (key === null) {
+          return yield* HttpApiError.Forbidden.make({})
+        }
         yield* giveCookie(key)
       })
     )
@@ -228,7 +240,9 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
     })
   )
 
-export const layer = (token: Redacted.Redacted, assistant: Assistant = { key: null }, send: Post = post) =>
+const NOBODY: Assistant = { key: null }
+
+export const layer = (token: Redacted.Redacted, assistant: Assistant = NOBODY, send: Post = post) =>
   HttpApiBuilder.layer(HeadriseApi).pipe(
     Layer.provide([history, door, app(token, assistant, send)]),
     Layer.provide([authorized(token), signedIn])

@@ -3,7 +3,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { type Book, BOOK_LIMITS, type Reading, type ReadingAction } from "../src/api.ts"
+import { BOOK_LIMITS } from "../src/api.ts"
+import type { Book, Reading, ReadingAction } from "../src/api.ts"
 import { LookAgain, NewId, NoteReading, ReadReading } from "./client.ts"
 import { amount, dayName, shown } from "./parts.ts"
 

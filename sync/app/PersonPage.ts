@@ -3,7 +3,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { type PeopleAction, Person, type PersonNotes } from "../src/api.ts"
+import { Person } from "../src/api.ts"
+import type { PeopleAction, PersonNotes } from "../src/api.ts"
 import { LookAgain, NewId, NotePeople, ReadPerson } from "./client.ts"
 import { DetailFields, detailsOf, everyName, Typed, TypedField, typedOf } from "./details.ts"
 import { dayName, shown } from "./parts.ts"
@@ -114,7 +115,7 @@ export const PersonPage = Html.component({
           fact(
             "Last in touch",
             person.last === null ? "Not noted" : ago(between(person.last, today)),
-            person.last && dated(person.last, today)
+            person.last === null ? null : dated(person.last, today)
           ),
           fact(
             "Next time",

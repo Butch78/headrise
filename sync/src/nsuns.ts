@@ -17,15 +17,15 @@ export const WorkoutId = Schema.Literals(["volume", "squat", "press", "deadlift"
 export type WorkoutId = typeof WorkoutId.Type
 
 export const Maxes = Schema.Struct({
-  bench: Schema.Number,
-  squat: Schema.Number,
-  deadlift: Schema.Number,
-  press: Schema.Number
+  bench: Schema.Finite,
+  squat: Schema.Finite,
+  deadlift: Schema.Finite,
+  press: Schema.Finite
 })
 export type Maxes = typeof Maxes.Type
 
 export const Set = Schema.Struct({
-  kg: Schema.Number,
+  kg: Schema.Finite,
   reps: Schema.Int,
   /** As many as you can do well, at least `reps`. */
   orMore: Schema.Boolean
@@ -147,7 +147,7 @@ const main = (lift: LiftId, sets: Sets): Part => ({ name: LIFT_NAMES[lift], of: 
 const part = (name: string, lift: LiftId, share: number, sets: Sets): Part => ({ name, of: [lift, share], sets })
 const extra = (name: string, sets: number, reps: string, unit = "repeats"): Extra => ({ name, sets, reps, unit })
 
-const WORKOUTS: ReadonlyArray<Workout> = [
+const WORKOUTS: readonly [Workout, ...Array<Workout>] = [
   { id: "volume", parts: [main("bench", VOLUME), part("Overhead press", "press", 1, SECOND)], extras: [] },
   { id: "squat", parts: [main("squat", HEAVY), part("Sumo deadlift", "deadlift", 0.9, SECOND_LEGS)], extras: [] },
   { id: "press", parts: [main("press", HEAVY), part("Incline bench press", "bench", 0.8, SECOND)], extras: [] },
@@ -164,7 +164,7 @@ const WORKOUTS: ReadonlyArray<Workout> = [
 ]
 
 /** Four sessions, and the deadlift last, so that it is the one that slides in a busy week. */
-const CUT_WORKOUTS: ReadonlyArray<Workout> = [
+const CUT_WORKOUTS: readonly [Workout, ...Array<Workout>] = [
   {
     id: "volume",
     parts: [part("Incline bench press", "bench", 0.8, CUT_INCLINE)],
@@ -217,9 +217,10 @@ const decides = (id: WorkoutId, cut: boolean) => (cut ? id === "bench" : id !== 
 /** The four-day version leaves out the press day. */
 const after = (last: string | null, days: number): Workout => {
   const all = days === CUT ? CUT_WORKOUTS : WORKOUTS
+  const [first] = all
   const from = all.findIndex((w) => w.id === last) + 1
   const order = [...all.slice(from), ...all.slice(0, from)]
-  return order.find((w) => days === CUT || days >= 5 || w.id !== "press")!
+  return order.find((w) => days === CUT || days >= 5 || w.id !== "press") ?? first
 }
 
 /** What the smallest pair of plates allows, and never less than the bar. */
@@ -234,7 +235,7 @@ export const Plan = Schema.Struct({
   exercises: Schema.Array(Exercise),
   extras: Schema.Array(Extra),
   /** The weight of the set whose repeats decide, if this workout has one. */
-  top: Schema.NullOr(Schema.Number)
+  top: Schema.NullOr(Schema.Finite)
 })
 export type Plan = typeof Plan.Type
 
@@ -259,7 +260,7 @@ export const plan = (last: string | null, days: number, maxes: Maxes): Plan => {
     cut,
     exercises,
     extras: workout.extras,
-    top: decides(workout.id, cut) ? exercises[0]!.sets[TOP]!.kg : null
+    top: decides(workout.id, cut) ? (exercises[0]?.sets[TOP]?.kg ?? null) : null
   }
 }
 
@@ -269,10 +270,13 @@ export const raise = (
   reps: number,
   cut: boolean
 ): { readonly lift: LiftId; readonly kg: number } | null => {
-  const workout = WORKOUTS.find((w) => w.id === id)!
-  const [lift] = workout.parts[0].of
-  if (!decides(id, cut) || reps < (cut ? 6 : 2)) return null
+  const lift = WORKOUTS.find((w) => w.id === id)?.parts[0].of[0]
+  if (lift === undefined || !decides(id, cut) || reps < (cut ? 6 : 2)) {
+    return null
+  }
   const legs = lift === "squat" || lift === "deadlift"
-  if (cut) return { lift, kg: 2.5 }
+  if (cut) {
+    return { lift, kg: 2.5 }
+  }
   return { lift, kg: reps < 4 || (reps < 6 && !legs) ? 2.5 : 5 }
 }

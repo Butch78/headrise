@@ -2,9 +2,11 @@
 import { Clock, Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
+import type { SqlError } from "effect/sql"
 
 import type { Action, Gym, Session } from "./api.ts"
-import { CUT, LIFTS, type Maxes, onTheBar, plan, raise } from "./nsuns.ts"
+import { CUT, LIFTS, onTheBar, plan, raise } from "./nsuns.ts"
+import type { Maxes } from "./nsuns.ts"
 
 /** The name that sessions noted in the browser carry. */
 const DEVICE = "browser"
@@ -35,10 +37,20 @@ const programme = Effect.gen(function* () {
     const [row] = yield* sql<{ max: number }>`
       SELECT max FROM lifts WHERE lift = ${lift} ORDER BY at DESC, rowid DESC LIMIT 1
     `
-    if (row !== undefined) maxes[lift] = row.max
+    if (row !== undefined) {
+      maxes[lift] = row.max
+    }
   }
   const { bench, squat, deadlift, press } = maxes
-  if (days === undefined || !bench || !squat || !deadlift || !press) return null
+  if (
+    days === undefined ||
+    bench === undefined ||
+    squat === undefined ||
+    deadlift === undefined ||
+    press === undefined
+  ) {
+    return null
+  }
   const [last] = yield* sql<{ workout: string }>`
     SELECT workout FROM gym WHERE workout IS NOT NULL ORDER BY at DESC LIMIT 1
   `
@@ -52,7 +64,7 @@ const lastByHand = Effect.gen(function* () {
   return row?.at ?? null
 })
 
-export const read: Effect.Effect<Gym, unknown, SqlClient.SqlClient> = Effect.gen(function* () {
+export const read: Effect.Effect<Gym, SqlError.SqlError, SqlClient.SqlClient> = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   return {
     programme: yield* programme,
@@ -78,7 +90,9 @@ const note = Effect.fnUntraced(function* (
     WHERE (SELECT max(at) FROM gym WHERE source <> 'calendar') IS ${last}
     RETURNING id
   `
-  if (written.length === 0) return yield* Effect.fail(new HttpApiError.Conflict({}))
+  if (written.length === 0) {
+    return yield* HttpApiError.Conflict.make({})
+  }
 })
 
 export const act = Effect.fnUntraced(function* (action: Action) {
@@ -87,7 +101,9 @@ export const act = Effect.fnUntraced(function* (action: Action) {
   switch (action._tag) {
     case "Done": {
       const now = yield* programme
-      if (now === null || now.next.workout !== action.workout) return yield* Effect.fail(new HttpApiError.Conflict({}))
+      if (now === null || now.next.workout !== action.workout) {
+        return yield* HttpApiError.Conflict.make({})
+      }
       yield* note(at, action.last, { id: action.workout, reps: action.reps })
       const up = raise(action.workout, action.reps, now.next.cut)
       if (up !== null) {
@@ -95,11 +111,14 @@ export const act = Effect.fnUntraced(function* (action: Action) {
       }
       return up
     }
-    case "Own":
+    case "Own": {
       yield* note(at, action.last, null)
       return null
+    }
     case "OwnBefore": {
-      if (action.at > at || action.at < at - FORGOTTEN) return yield* Effect.fail(new HttpApiError.Conflict({}))
+      if (action.at > at || action.at < at - FORGOTTEN) {
+        return yield* HttpApiError.Conflict.make({})
+      }
       const id = crypto.randomUUID().replaceAll("-", "")
       // One tap on two devices is one session.
       const written = yield* sql`
@@ -110,15 +129,20 @@ export const act = Effect.fnUntraced(function* (action: Action) {
         )
         RETURNING id
       `
-      if (written.length === 0) return yield* Effect.fail(new HttpApiError.Conflict({}))
+      if (written.length === 0) {
+        return yield* HttpApiError.Conflict.make({})
+      }
       return null
     }
-    case "TakeBack":
+    case "TakeBack": {
       yield* sql`INSERT OR IGNORE INTO undone (at) SELECT at FROM gym WHERE at = ${action.at} AND source = 'own'`
       yield* sql`DELETE FROM gym WHERE at = ${action.at} AND source = 'own'`
       return null
+    }
     case "Undo": {
-      if ((yield* lastByHand) !== action.last) return yield* Effect.fail(new HttpApiError.Conflict({}))
+      if ((yield* lastByHand) !== action.last) {
+        return yield* HttpApiError.Conflict.make({})
+      }
       yield* sql`INSERT OR IGNORE INTO undone (at) VALUES (${action.last})`
       yield* sql`DELETE FROM lifts WHERE at = ${action.last}`
       yield* sql`DELETE FROM gym WHERE at = ${action.last} AND source <> 'calendar'`
@@ -138,12 +162,14 @@ export const act = Effect.fnUntraced(function* (action: Action) {
       }
       return null
     }
-    case "SetCut":
+    case "SetCut": {
       yield* set("gym_days", action.cut ? CUT : 4, at)
       return null
-    case "SetGoal":
+    }
+    case "SetGoal": {
       yield* set("gym_goal", action.sessions, at)
       return null
+    }
   }
 })
 

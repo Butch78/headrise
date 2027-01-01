@@ -105,13 +105,17 @@ export const Workout = Html.component({
         .class("soft")
         .children(
           plan.cut
-            ? (plan.top === null
-                ? "Tap a set when it is done, and stop each with two or three good repeats left. "
-                : "Tap a set when it is done. + means as many as you can do well, but stop with two or three left. 6 or more raise the weight. ") +
-                (plan.workout === "squat" || plan.workout === "deadlift"
-                  ? "Squats and deadlifts do not get heavier by themselves: change them under Weights and goal once a few weeks felt good. "
-                  : "") +
+            ? [
+                plan.top === null
+                  ? "Tap a set when it is done, and stop each with two or three good repeats left."
+                  : "Tap a set when it is done. + means as many as you can do well, but stop with two or three left. 6 or more raise the weight.",
+                ...(plan.workout === "squat" || plan.workout === "deadlift"
+                  ? [
+                      "Squats and deadlifts do not get heavier by themselves: change them under Weights and goal once a few weeks felt good."
+                    ]
+                  : []),
                 "Where no weight is given, add some once every set reaches the higher number."
+              ].join(" ")
             : "Tap a set when it is done. + means as many as you can do well."
         ),
       plan.top !== null &&

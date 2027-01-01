@@ -66,12 +66,9 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
   if (day.people !== null && day.people.birthdays.length > 0) {
     add("Birthday", `Wish ${day.people.birthdays.join(" and ")} a happy birthday.`, "People")
   }
-  if (german !== null && german.due.length > 0) {
-    add(
-      "Homework",
-      german.due.length === 1 ? german.due[0]! : `${german.due[0]!}, and ${german.due.length - 1} more`,
-      "German"
-    )
+  const [homework] = german?.due ?? []
+  if (german !== null && homework !== undefined) {
+    add("Homework", german.due.length === 1 ? homework : `${homework}, and ${german.due.length - 1} more`, "German")
   }
   if (day.slept !== null && day.slept < SLEEP[0]) {
     add(
@@ -118,9 +115,15 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
       "Gym"
     )
   }
-  if (german !== null && !german.done && hour >= (german.hour ?? EVENING)) add("German", "Nothing yet today.", "German")
-  if (day.read === false) add("Reading", "Note last night's pages.", "Reading")
-  if (day.weighed === false && hour < MORNING) add("Weight", "Weigh yourself before breakfast.", "Food")
+  if (german !== null && !german.done && hour >= (german.hour ?? EVENING)) {
+    add("German", "Nothing yet today.", "German")
+  }
+  if (day.read === false) {
+    add("Reading", "Note last night's pages.", "Reading")
+  }
+  if (day.weighed === false && hour < MORNING) {
+    add("Weight", "Weigh yourself before breakfast.", "Food")
+  }
   if (day.people !== null && day.people.due.length > 0) {
     const [first, ...more] = day.people.due
     add(

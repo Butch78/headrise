@@ -12,7 +12,7 @@ import * as Server from "./server.ts"
 // computer they are not set, and Alchemy keeps the names it made.
 const named = (variable: string) => {
   const name = globalThis.process?.env?.[variable]
-  return name ? { name } : {}
+  return name === undefined || name === "" ? {} : { name }
 }
 
 // No deployment may delete or replace your history. Only "./setup.sh remove" lifts this.

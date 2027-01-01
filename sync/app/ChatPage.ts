@@ -3,7 +3,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { type Asked, type Chat, CHAT_LIMIT, type ChatAction, Question } from "../src/api.ts"
+import { Asked, CHAT_LIMIT, Question } from "../src/api.ts"
+import type { Chat, ChatAction } from "../src/api.ts"
 import { Ask, LookAgain, NewId, ReadChat, TidyChat } from "./client.ts"
 import { dayName } from "./parts.ts"
 
@@ -21,7 +22,7 @@ export const ChatMessage = UiSchema.TaggedEnum({
   Submitted: {},
   ClickedIdea: { words: Schema.String },
   Prepared: { question: Question },
-  Answered: { said: Schema.String },
+  Answered: { said: Asked.fields.said },
   ClickedForget: { id: Schema.String },
   ClickedClear: {},
   Tidied: {},
@@ -66,7 +67,7 @@ export const ChatPage = Html.component({
           : $.evolve({ typed: "", waiting: words, trouble: null }).run(prepare(words))
       },
       ClickedIdea: ({ words }) =>
-        $.model.waiting !== null ? $.model : $.evolve({ waiting: words, trouble: null }).run(prepare(words)),
+        $.model.waiting === null ? $.evolve({ waiting: words, trouble: null }).run(prepare(words)) : $.model,
       Prepared: ({ question }) =>
         $.run(
           Ask.make({ payload: question }).pipe(
@@ -83,7 +84,7 @@ export const ChatPage = Html.component({
             $.evolve({
               waiting: null,
               typed: $.model.waiting ?? "",
-              trouble: SAID[said as keyof typeof SAID] ?? SAID.trouble
+              trouble: SAID[said]
             }),
       ClickedForget: ({ id }) => $.evolve({ trouble: null }).run(tidy({ _tag: "Forget", id })),
       ClickedClear: () => $.evolve({ trouble: null }).run(tidy({ _tag: "Clear" })),

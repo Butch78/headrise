@@ -17,7 +17,9 @@ export const read = Effect.gen(function* () {
 export const readOne = Effect.fnUntraced(function* (id: string) {
   const sql = yield* SqlClient.SqlClient
   const [found] = yield* sql<Person>`SELECT ${person(sql)} FROM people WHERE id = ${id}`
-  if (found === undefined) return null
+  if (found === undefined) {
+    return null
+  }
   const notes: PersonNotes = {
     person: found,
     contacts: yield* sql<PersonNotes["contacts"][number]>`
@@ -30,7 +32,7 @@ export const readOne = Effect.fnUntraced(function* (id: string) {
 export const act = Effect.fnUntraced(function* (action: PeopleAction) {
   const sql = yield* SqlClient.SqlClient
   switch (action._tag) {
-    case "Add":
+    case "Add": {
       yield* sql`
         INSERT OR IGNORE INTO people (id, name, about, birthday, born, every, since)
         VALUES (${action.id}, ${action.name}, ${action.about}, ${action.birthday}, ${action.born}, ${action.every}, ${action.day})
@@ -40,26 +42,31 @@ export const act = Effect.fnUntraced(function* (action: PeopleAction) {
         yield* sql`INSERT OR IGNORE INTO contacts (id, person, day, note) VALUES (${action.id}, ${action.id}, ${action.last}, '')`
       }
       return
-    case "Change":
+    }
+    case "Change": {
       yield* sql`
         UPDATE people SET name = ${action.name}, about = ${action.about}, birthday = ${action.birthday}, born = ${action.born}, every = ${action.every}
         WHERE id = ${action.id}
       `
       return
-    case "Remove":
+    }
+    case "Remove": {
       // The notes first: if the second step fails, the person is still there to remove again.
       yield* sql`DELETE FROM contacts WHERE person = ${action.id}`
       yield* sql`DELETE FROM people WHERE id = ${action.id}`
       return
-    case "Contact":
+    }
+    case "Contact": {
       yield* sql`
         INSERT OR IGNORE INTO contacts (id, person, day, note)
         SELECT ${action.id}, id, ${action.day}, ${action.note} FROM people WHERE id = ${action.person}
       `
       return
-    case "RemoveContact":
+    }
+    case "RemoveContact": {
       yield* sql`DELETE FROM contacts WHERE id = ${action.id}`
       return
+    }
   }
 })
 

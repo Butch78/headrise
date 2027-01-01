@@ -16,7 +16,10 @@ export class CopyCommands extends Command.Service<CopyCommands>()("site/CopyComm
 }) {
   static readonly layer = this.toLayer(
     Effect.succeed(({ text }) =>
-      Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
+      Effect.tryPromise({
+        try: () => navigator.clipboard.writeText(text),
+        catch: () => "refused" as const
+      }).pipe(
         Effect.match({
           onSuccess: () => InstallMessage.SucceededCopyCommands(),
           onFailure: () => InstallMessage.FailedCopyCommands()

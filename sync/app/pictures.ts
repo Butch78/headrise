@@ -34,7 +34,9 @@ export const PICTURES: Readonly<Record<string, string>> = {
 /** One that you only hold has a single picture. */
 export const picturesOf = (name: string): ReadonlyArray<string> => {
   const file = PICTURES[name]
-  if (file === undefined) return []
+  if (file === undefined) {
+    return []
+  }
   return (file === "side-plank" || file === "plank" ? [1] : [1, 2]).map((n) => `/exercises/${file}-${n}.svg`)
 }
 

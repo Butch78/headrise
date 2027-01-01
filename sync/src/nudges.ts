@@ -5,13 +5,16 @@ import { SqlClient } from "effect/sql"
 import { dayName } from "../app/day.ts"
 import { TARGET } from "../app/meals.ts"
 import { birthdays, dueNow } from "../app/people.ts"
-import { type Behind, behind, type Day } from "../app/today.ts"
-import { type Device, type Nudge, type NudgeAction, type Nudges, NUDGES, type Quiet } from "./api.ts"
+import { behind } from "../app/today.ts"
+import type { Behind, Day } from "../app/today.ts"
+import { NUDGES } from "./api.ts"
+import type { Device, Nudge, NudgeAction, Nudges, Quiet } from "./api.ts"
 import { digest } from "./door.ts"
 import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
 import { PeopleStore } from "./people.ts"
-import { type Message, type Post, send, signer } from "./push.ts"
+import { send, signer } from "./push.ts"
+import type { Message, Post } from "./push.ts"
 import { ReadingStore } from "./reading.ts"
 import { WaterStore } from "./water.ts"
 
@@ -81,12 +84,14 @@ export const message = (time: (typeof TIMES)[number], day: Day, on: ReadonlyArra
       ? [{ page: words.page, text: words.says(one) }]
       : []
   })
-  if (said.length === 0) return null
+  if (said.length === 0) {
+    return null
+  }
   const pages = new Set(said.map(({ page }) => page))
   return {
     title: time.title,
     body: said.map(({ text }) => text).join("\n"),
-    page: pages.size === 1 ? said[0]!.page : "/",
+    page: pages.size === 1 ? (said[0]?.page ?? "/") : "/",
     tag: "reminder"
   }
 }
@@ -130,16 +135,19 @@ export const act = Effect.fnUntraced(function* (cookie: Redacted.Redacted, actio
       yield* sql`DELETE FROM push_devices WHERE visitor = ${visitor} AND endpoint <> ${endpoint}`
       return
     }
-    case "TurnOff":
+    case "TurnOff": {
       yield* sql`DELETE FROM push_devices WHERE visitor = ${visitor}`
       return
-    case "Choose":
+    }
+    case "Choose": {
       yield* keep(action.nudge, action.on ? 1 : 0)
       return
-    case "KeepQuiet":
+    }
+    case "KeepQuiet": {
       yield* keep("quiet_from", action.quiet.from)
       yield* keep("quiet_to", action.quiet.to)
       return
+    }
   }
 })
 
@@ -152,7 +160,9 @@ const tell = Effect.fnUntraced(function* (
 ) {
   const sql = yield* SqlClient.SqlClient
   const said = yield* send(token, device, message, now, post)
-  if (said === "gone") yield* sql`DELETE FROM push_devices WHERE endpoint = ${device.endpoint}`
+  if (said === "gone") {
+    yield* sql`DELETE FROM push_devices WHERE endpoint = ${device.endpoint}`
+  }
   return said
 })
 
@@ -162,7 +172,9 @@ export const attempt = Effect.fnUntraced(function* (cookie: Redacted.Redacted, t
   const now = yield* Clock.currentTimeMillis
   const [device] =
     yield* sql<Device>`SELECT endpoint, p256dh, auth FROM push_devices WHERE visitor = ${yield* visitorOf(cookie)}`
-  if (device === undefined) return { said: "gone" as const }
+  if (device === undefined) {
+    return { said: "gone" as const }
+  }
   const message = {
     title: "Headrise can reach you",
     body: "This is what a reminder looks like.",
@@ -224,17 +236,28 @@ export const look = Effect.fnUntraced(function* (token: Redacted.Redacted, now: 
   const { day, minute } = clock(now)
   const { on, quiet } = yield* settings
   const time = timeFor(quiet, minute)
-  if (time === undefined) return
+  if (time === undefined) {
+    return
+  }
   const devices = yield* sql<Device>`
     SELECT endpoint, p256dh, auth FROM push_devices JOIN visitors ON digest = visitor WHERE until >= ${now}
   `
-  if (devices.length === 0 || !(yield* first(day, time.name))) return
+  if (devices.length === 0 || !(yield* first(day, time.name))) {
+    return
+  }
   yield* sql`DELETE FROM nudged WHERE day < date(${day}, '-30 days')`
   const facts = yield* today(day, minute)
   const said = message(time, facts, on)
-  if (said === null) return
-  if (facts.people!.due.length > 0 && on.includes("people") && (time.about as ReadonlyArray<Nudge>).includes("people"))
+  if (said === null) {
+    return
+  }
+  if (
+    (facts.people?.due.length ?? 0) > 0 &&
+    on.includes("people") &&
+    (time.about as ReadonlyArray<Nudge>).includes("people")
+  ) {
     yield* first(day, "people")
+  }
   yield* Effect.forEach(devices, (device) => tell(token, device, said, now, post), { concurrency: 4, discard: true })
 })
 

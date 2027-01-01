@@ -14,7 +14,7 @@ export type Standing = typeof Standing.Type
 
 export const readStanding = (): Standing => ({
   permission:
-    "serviceWorker" in navigator && "PushManager" in window && "Notification" in window
+    "serviceWorker" in navigator && "PushManager" in globalThis && "Notification" in globalThis
       ? Notification.permission
       : "none",
   installed: matchMedia("(display-mode: standalone)").matches
@@ -22,15 +22,21 @@ export const readStanding = (): Standing => ({
 
 /** The browser answers null when you did not allow it. */
 const subscribe = async (key: string): Promise<Device | null> => {
-  if ((await Notification.requestPermission()) !== "granted") return null
+  if ((await Notification.requestPermission()) !== "granted") {
+    return null
+  }
   await navigator.serviceWorker.register("/sw.js")
   const { pushManager } = await navigator.serviceWorker.ready
   // One for an older key would be refused.
-  await (await pushManager.getSubscription())?.unsubscribe()
-  const { endpoint, keys } = (
-    await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
-  ).toJSON()
-  return { endpoint: endpoint!, p256dh: keys!["p256dh"]!, auth: keys!["auth"]! }
+  const older = await pushManager.getSubscription()
+  await older?.unsubscribe()
+  const subscription = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+  const { endpoint, keys } = subscription.toJSON()
+  const [p256dh, auth] = [keys?.["p256dh"], keys?.["auth"]]
+  if (endpoint === undefined || p256dh === undefined || auth === undefined) {
+    throw new TypeError("The browser gave no address or keys")
+  }
+  return { endpoint, p256dh, auth }
 }
 
 export class Subscribe extends Command.Service<Subscribe>()("app/Subscribe", {

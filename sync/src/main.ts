@@ -51,7 +51,9 @@ const fromWatch = Effect.gen(function* () {
   yield* HealthStore.keep(days)
   yield* HealthStore.lifted(workouts)
   yield* Console.log(`Your watch knows ${days.length} of the last 28 days.`)
-  if (days.some(({ water }) => (water ?? 0) > 0)) yield* Console.log("It also knows what you drank.")
+  if (days.some(({ water }) => (water ?? 0) > 0)) {
+    yield* Console.log("It also knows what you drank.")
+  }
   yield* (yield* client(yield* url)).history.watch({ payload: { days } })
   yield* shareGym(yield* url)
 }).pipe(Effect.provide(Database))
@@ -75,7 +77,9 @@ const showDays = Effect.gen(function* () {
   const days = yield* api.history.days({
     query: { since: now.getTime() - 14 * 24 * 3600 * 1000, offset: -now.getTimezoneOffset() }
   })
-  if (days.length === 0) yield* Console.log("Nothing yet.")
+  if (days.length === 0) {
+    yield* Console.log("Nothing yet.")
+  }
   for (const { day, device, good, seen } of days) {
     yield* Console.log(
       `${day}  ${String(Math.round((100 * good) / seen)).padStart(3)}% good of ${seen} checks  ${device}`
@@ -85,24 +89,26 @@ const showDays = Effect.gen(function* () {
 
 const program = Effect.gen(function* () {
   switch (process.argv[2]) {
-    case "push":
+    case "push": {
       return yield* sendNew
-    case "days":
+    }
+    case "days": {
       return yield* showDays
-    case "garmin":
+    }
+    case "garmin": {
       return yield* fromWatch
-    case "code":
+    }
+    case "code": {
       return yield* code
-    case "out":
+    }
+    case "out": {
       return yield* out
-    default:
+    }
+    default: {
       yield* Console.error("Say push, days, garmin, code or out.")
       process.exitCode = 2
+    }
   }
 })
 
-program.pipe(
-  Effect.provide(authorize(Config.Redacted("HEADRISE_TOKEN"))),
-  Effect.provide(FetchHttpClient.layer),
-  NodeRuntime.runMain
-)
+program.pipe(Effect.provide([authorize(Config.Redacted("HEADRISE_TOKEN")), FetchHttpClient.layer]), NodeRuntime.runMain)

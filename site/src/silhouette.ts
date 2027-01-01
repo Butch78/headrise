@@ -78,9 +78,13 @@ export const torso = <M>(h: Html.H<M>) =>
 
 type Joint = readonly [x: number, y: number, radius: number]
 
+/** The joint at `i`, or the last one on that side. */
+const near = (joints: ReadonlyArray<Joint>, i: number): Joint =>
+  joints[Math.min(Math.max(i, 0), joints.length - 1)] ?? [0, 0, 0]
+
 /** Points along a smooth curve (Catmull-Rom) that passes through every joint. */
 const smooth = (joints: ReadonlyArray<Joint>): ReadonlyArray<Joint> => {
-  const at = (i: number) => joints[Math.min(Math.max(i, 0), joints.length - 1)]!
+  const at = (i: number) => near(joints, i)
   const steps = 10
   return joints.slice(1).flatMap((_, i) =>
     Array.from({ length: steps + (i === joints.length - 2 ? 1 : 0) }, (_, step): Joint => {
@@ -99,14 +103,14 @@ const limb = <M>(h: Html.H<M>, joints: ReadonlyArray<Joint>) => {
   const line = smooth(joints)
   const side = (sign: 1 | -1) =>
     line.map(([x, y, r], i) => {
-      const [x1, y1] = line[Math.max(i - 1, 0)]!
-      const [x2, y2] = line[Math.min(i + 1, line.length - 1)]!
+      const [x1, y1] = near(line, i - 1)
+      const [x2, y2] = near(line, i + 1)
       const length = Math.hypot(x2 - x1, y2 - y1)
       return `${(x - (sign * r * (y2 - y1)) / length).toFixed(1)} ${(y + (sign * r * (x2 - x1)) / length).toFixed(1)}`
     })
-  const ends = [joints[0]!, joints[joints.length - 1]!]
+  const ends = [near(joints, 0), near(joints, joints.length)]
   return [
-    h.path.class("skin").attr("d", `M${[...side(1), ...side(-1).reverse()].join(" L")} Z`),
+    h.path.class("skin").attr("d", `M${[...side(1), ...side(-1).toReversed()].join(" L")} Z`),
     ...ends.map(([x, y, r]) => h.circle.class("skin").attrs({ cx: String(x), cy: String(y), r: String(r) }))
   ]
 }

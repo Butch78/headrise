@@ -3,7 +3,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { Gym, type Water, type WaterAction } from "../src/api.ts"
+import { Gym } from "../src/api.ts"
+import type { Water, WaterAction } from "../src/api.ts"
 import {
   Drink,
   LookAgain,
@@ -24,7 +25,8 @@ import { dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
 import { credit, Pictures } from "./pictures.ts"
 import { AppRoute } from "./routes.ts"
-import { AIM, behind, type Day, hours, litres, number, SLEEP } from "./today.ts"
+import { AIM, behind, hours, litres, SLEEP } from "./today.ts"
+import type { Day } from "./today.ts"
 
 /** A glass, a can, a small bottle and a large one, in ml. */
 const SIZES = [250, 330, 500, 750] as const
@@ -161,6 +163,8 @@ export const TodayPage = Html.component({
       const kcal = eaten === null ? null : eaten.eaten.reduce((sum, { kcal }) => sum + (kcal ?? 0), 0)
       const weight = eaten?.weights[0]
       const open = learning?.homework.filter(({ done }) => !done) ?? []
+      const [next] = open
+      const newest = drinks?.drinks.at(-1)
       const pages = night?.noted.reduce((sum, { pages }) => sum + pages, 0) ?? 0
       const day: Day = {
         hour: model.hour,
@@ -308,12 +312,12 @@ export const TodayPage = Html.component({
                     drinks.drinks.reduce((sum, { ml }) => sum + ml, 0)
                   )}. The larger one counts, so no drink counts twice.`
                 ),
-            drinks.drinks.length > 0 &&
+            newest !== undefined &&
               h.button
                 .attr("type", "button")
                 .disabled(busy)
-                .on("click", TodayMessage.ClickedRemove(drinks.drinks.at(-1)!))
-                .children(`Take back the last ${drinks.drinks.at(-1)!.ml} ml`)
+                .on("click", TodayMessage.ClickedRemove(newest))
+                .children(`Take back the last ${newest.ml} ml`)
           ),
         h.section(
           h.h2("Today so far"),
@@ -341,9 +345,9 @@ export const TodayPage = Html.component({
                   "German",
                   "German",
                   learning.done ? "Done" : "Not yet",
-                  open.length === 0
+                  next === undefined
                     ? null
-                    : `${open.length} homework open, next ${open[0]!.due === today ? "today" : shown(open[0]!.due)}`
+                    : `${open.length} homework open, next ${next.due === today ? "today" : shown(next.due)}`
                 ),
               night !== null &&
                 fact(

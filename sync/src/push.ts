@@ -64,8 +64,11 @@ export const signer = async (token: Redacted.Redacted) => {
     32
   )
   const whole = await crypto.subtle.importKey("pkcs8", join(BEFORE, number), P256, true, ["sign"])
-  const { x, y } = (await crypto.subtle.exportKey("jwk", whole)) as JsonWebKey
-  return { sign: whole, key: letters(join(Uint8Array.of(4), unletters(x!), unletters(y!))) }
+  const { x, y } = await crypto.subtle.exportKey("jwk", whole)
+  if (x === undefined || y === undefined) {
+    throw new TypeError("The key has no public half")
+  }
+  return { sign: whole, key: letters(join(Uint8Array.of(4), unletters(x), unletters(y))) }
 }
 
 const signed = async ({ sign, key }: Awaited<ReturnType<typeof signer>>, endpoint: string, now: number) => {
@@ -83,9 +86,9 @@ export const encrypt = async (
   pair?: CryptoKeyPair
 ) => {
   const ECDH = { name: "ECDH", namedCurve: "P-256" } as const
-  const mine = pair ?? ((await crypto.subtle.generateKey(ECDH, true, ["deriveBits"])) as CryptoKeyPair)
+  const mine = pair ?? (await crypto.subtle.generateKey(ECDH, true, ["deriveBits"]))
   const theirs = unletters(p256dh)
-  const sender = new Uint8Array((await crypto.subtle.exportKey("raw", mine.publicKey)) as ArrayBuffer)
+  const sender = new Uint8Array(await crypto.subtle.exportKey("raw", mine.publicKey))
   const shared = new Uint8Array(
     await crypto.subtle.deriveBits(
       { name: "ECDH", public: await crypto.subtle.importKey("raw", theirs, ECDH, false, []) },
@@ -118,29 +121,38 @@ export const send = Effect.fnUntraced(function* (
   now: number,
   post: Post
 ) {
-  const once = Effect.tryPromise(async () => {
-    const body = await encrypt(device, JSON.stringify(message))
-    const { status } = await post(device.endpoint, {
-      method: "POST",
-      // Followed, a redirect could lead anywhere.
-      redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        Authorization: await signed(await signer(token), device.endpoint, now),
-        "Content-Encoding": "aes128gcm",
-        "Content-Type": "application/octet-stream",
-        TTL: String(KEEP),
-        // A phone that lies still would otherwise wait until you pick it up.
-        Urgency: "high"
-      },
-      body
-    })
-    return status
-  }).pipe(Effect.catch(() => Effect.succeed(0)))
+  const once = Effect.tryPromise({
+    try: async () => {
+      const body = await encrypt(device, JSON.stringify(message))
+      const { status } = await post(device.endpoint, {
+        method: "POST",
+        // Followed, a redirect could lead anywhere.
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          Authorization: await signed(await signer(token), device.endpoint, now),
+          "Content-Encoding": "aes128gcm",
+          "Content-Type": "application/octet-stream",
+          TTL: String(KEEP),
+          // A phone that lies still would otherwise wait until you pick it up.
+          Urgency: "high"
+        },
+        body
+      })
+      return status
+    },
+    catch: () => "trouble" as const
+  }).pipe(Effect.orElseSucceed(() => 0))
   let status = yield* once
-  if (status === 0 || status >= 500) status = yield* once
-  if (status >= 200 && status < 300) return "sent" as const
-  if (status === 404 || status === 410) return "gone" as const
+  if (status === 0 || status >= 500) {
+    status = yield* once
+  }
+  if (status >= 200 && status < 300) {
+    return "sent" as const
+  }
+  if (status === 404 || status === 410) {
+    return "gone" as const
+  }
   yield* Effect.logError(`The push service answered ${status}`)
   return "trouble" as const
 })

@@ -13,7 +13,7 @@ const card = <M>(
   seconds: number,
   text: string,
   viewBox: string,
-  drawing: (h: Html.H<M>) => ReadonlyArray<View.Input<M, never>>
+  drawing: (h: Html.H<M>) => ReadonlyArray<View.Input<M>>
 ) =>
   h.li
     .class("stretch")

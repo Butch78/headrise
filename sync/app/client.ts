@@ -6,7 +6,9 @@ import { Command, UiHttpApi } from "effect/ui"
 
 import { BrowserApi } from "../src/api.ts"
 
-export class Client extends Context.Service<Client, HttpApiClient.ForApi<typeof BrowserApi>>()("app/Client") {
+export class Client extends Context.Service<Client, HttpApiClient.ForApi<typeof BrowserApi>>()(
+  "headrise-sync/app/client"
+) {
   static readonly layer = Layer.effect(Client, HttpApiClient.make(BrowserApi))
 }
 

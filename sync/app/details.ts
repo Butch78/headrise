@@ -36,10 +36,14 @@ const whole = (typed: string, min: number, max: number) => {
 /** Null if something is missing or cannot be. A birthday needs its day and month, or nothing at all. */
 export const detailsOf = (typed: Typed, year: number): PersonDetails | null => {
   const name = typed.name.trim()
-  if (name === "") return null
+  if (name === "") {
+    return null
+  }
   const rest = { name, about: typed.about.trim(), every: typed.every === "" ? null : Number(typed.every) }
   const [date, born] = [typed.date.trim(), typed.born.trim()]
-  if (date === "" && typed.month === "" && born === "") return { ...rest, birthday: null, born: null }
+  if (date === "" && typed.month === "" && born === "") {
+    return { ...rest, birthday: null, born: null }
+  }
   // 2000 had a 29 February.
   const day = typed.month === "" ? null : whole(date, 1, new Date(2000, Number(typed.month), 0).getDate())
   const known = born === "" ? null : whole(born, 1900, year)

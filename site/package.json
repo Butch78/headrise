@@ -6,6 +6,7 @@
     "dev": "vp dev",
     "build": "vp build",
     "check": "effect-tsgo vp check",
+    "fix": "effect-tsgo vp check --fix",
     "test": "vp test run"
   },
   "dependencies": {

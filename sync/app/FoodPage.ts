@@ -3,23 +3,12 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { type Food, FOOD_LIMITS, type FoodAction, Portion } from "../src/api.ts"
+import { FOOD_LIMITS, Portion } from "../src/api.ts"
+import type { Food, FoodAction } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
 import { COFFEE, COMMON } from "./common.ts"
-import {
-  ingredients,
-  type Meal,
-  mealFor,
-  MEALS,
-  outlook,
-  portionOf,
-  shopping,
-  type Slot,
-  SLOTS,
-  Swaps,
-  swapsOf,
-  TARGET
-} from "./meals.ts"
+import { ingredients, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, Swaps, swapsOf, TARGET } from "./meals.ts"
+import type { Meal, Slot } from "./meals.ts"
 import { amount, dayName, short, shown, Wheel } from "./parts.ts"
 import { shopFood, SHOPS } from "./shops.ts"
 import { SaveSwaps } from "./swaps.ts"
@@ -316,24 +305,22 @@ export const FoodPage = Html.component({
       const news = day === null ? null : outlook({ protein, goal: aim, end: day.end, left: day.rest.length })
       return [
         h.section(
-          h.div
-            .class("wheels")
-            .children(
-              Wheel(h, {
-                label: "Protein",
-                value: protein,
-                planned: day === null ? 0 : day.end.protein - protein,
-                target: aim,
-                unit: "g"
-              }),
-              Wheel(h, {
-                label: "Calories",
-                value: kcal,
-                planned: day === null ? 0 : day.end.kcal - kcal,
-                target: TARGET.kcal,
-                unit: "kcal"
-              })
-            ),
+          h.div.class("wheels").children(
+            Wheel(h, {
+              label: "Protein",
+              value: protein,
+              planned: day === null ? 0 : day.end.protein - protein,
+              target: aim,
+              unit: "g"
+            }),
+            Wheel(h, {
+              label: "Calories",
+              value: kcal,
+              planned: day === null ? 0 : day.end.kcal - kcal,
+              target: TARGET.kcal,
+              unit: "kcal"
+            })
+          ),
           news !== null && h.p.class("outlook", news.good && "good").children(news.says),
           news === null && goal !== null && protein >= goal && h.p.class("soft").children("You reached your goal."),
           day !== null &&
@@ -363,7 +350,7 @@ export const FoodPage = Html.component({
               )
             )
         ),
-        ...(day !== null ? plan(day) : []),
+        ...(day === null ? [] : plan(day)),
         h.section(
           h.h2(ago === 0 ? "Something else you ate" : "Add food"),
           usual.length > 0 && portions(usual),

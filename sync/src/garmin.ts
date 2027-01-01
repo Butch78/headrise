@@ -1,5 +1,5 @@
 // Reads your own data from Garmin, with the personal key that you made in Garmin Connect.
-import { Data, Effect, Redacted, Schedule, Schema } from "effect"
+import { Effect, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 
 import type { HealthDay } from "./api.ts"
@@ -7,7 +7,10 @@ import type { HealthDay } from "./api.ts"
 export const GARMIN = "https://personal.connectapi.garmin.com"
 
 /** Never holds what Garmin answered, since that could end up in a log. */
-export class GarminError extends Data.TaggedError("GarminError")<{ readonly status: number; readonly path: string }> {
+export class GarminError extends Schema.TaggedError<GarminError, { readonly brand: unique symbol }>()("GarminError", {
+  status: Schema.Int,
+  path: Schema.String
+}) {
   override get message() {
     const { status, path } = this
     const about =
@@ -43,10 +46,10 @@ export const open = Effect.fnUntraced(function* (key: Redacted.Redacted, base: s
       Effect.flatMap((response): Effect.Effect<string, unknown> =>
         response.status >= 200 && response.status < 300
           ? response.text
-          : Effect.fail(new GarminError({ status: response.status, path }))
+          : Effect.fail(GarminError.make({ status: response.status, path }))
       ),
       Effect.timeout("30 seconds"),
-      Effect.catch((error) => Effect.fail(error instanceof GarminError ? error : new GarminError({ status: 0, path })))
+      Effect.mapError((error) => (Schema.is(GarminError)(error) ? error : GarminError.make({ status: 0, path })))
     )
   const exchange = "/personalapitoken-service/personal-api/personal-api-key/token"
   const token = (yield* send(
@@ -61,14 +64,14 @@ export const open = Effect.fnUntraced(function* (key: Redacted.Redacted, base: s
         HttpClientRequest.bearerToken(token),
         HttpClientRequest.setHeader("accept", "application/json")
       ),
-      path.split("?")[0]!
+      path.split("?")[0] ?? path
     )
     // A day without data can be an empty answer.
     return text.trim() === ""
       ? null
       : yield* Effect.try({
           try: () => JSON.parse(text) as unknown,
-          catch: () => new GarminError({ status: 200, path: path.split("?")[0]! })
+          catch: () => GarminError.make({ status: 200, path: path.split("?")[0] ?? path })
         })
   })
 })
@@ -81,7 +84,7 @@ export const dayBefore = (now: Date, ago: number) => {
 }
 
 // Anything can be missing: a watch that was off, or one that does not measure it.
-const Maybe = Schema.optionalKey(Schema.NullOr(Schema.Number))
+const Maybe = Schema.optionalKey(Schema.NullOr(Schema.Finite))
 const part = <F extends Schema.Struct.Fields>(fields: F) => Schema.optionalKey(Schema.NullOr(Schema.Struct(fields)))
 
 const Days = Schema.Struct({
@@ -101,8 +104,8 @@ const Days = Schema.Struct({
 
 const Activities = Schema.Array(
   Schema.Struct({
-    activityId: Schema.Number,
-    beginTimestamp: Schema.Number,
+    activityId: Schema.Finite,
+    beginTimestamp: Schema.Finite,
     startTimeLocal: Schema.String,
     duration: Maybe,
     activityType: Schema.Struct({ typeKey: Schema.String })
@@ -122,12 +125,14 @@ export const understand = Effect.fnUntraced(
     const recorded = yield* Schema.decodeUnknownEffect(Activities)(activities ?? [])
     const long = (seconds: number, kind: RegExp) =>
       recorded.filter((a) => kind.test(a.activityType.typeKey) && (a.duration ?? 0) >= seconds)
-    const walks = long(WALK, /walk|hiking/)
+    const walks = long(WALK, /walk|hiking/u)
     const known = new Map<string, HealthDay>()
     for (const { calendarDate: day, movement, heartRate, stress, bodyBattery, intensityMinutes, hydration } of data) {
       const steps = whole(movement?.steps?.value)
       // More than one source can know a day. The one with most steps was on your wrist.
-      if ((known.get(day)?.steps ?? -1) > (steps ?? -1)) continue
+      if ((known.get(day)?.steps ?? -1) > (steps ?? -1)) {
+        continue
+      }
       const [moderate, vigorous] = [whole(intensityMinutes?.moderate), whole(intensityMinutes?.vigorous)]
       known.set(day, {
         day,
@@ -144,10 +149,10 @@ export const understand = Effect.fnUntraced(
     }
     return {
       days: [...known.values()],
-      workouts: long(WORKOUT, /strength/).map((a) => ({ id: a.activityId, at: Math.round(a.beginTimestamp) }))
+      workouts: long(WORKOUT, /strength/u).map((a) => ({ id: a.activityId, at: Math.round(a.beginTimestamp) }))
     }
   },
-  Effect.catchTag("SchemaError", () => Effect.fail(new GarminError({ status: 200, path: "days" })))
+  Effect.catchTag("SchemaError", () => Effect.fail(GarminError.make({ status: 200, path: "days" })))
 )
 
 /** The last four weeks. */
@@ -167,15 +172,23 @@ export const outline = (data: unknown): ReadonlyArray<string> => {
   const found = new Map<string, Set<string>>()
   const visit = (value: unknown, path: string) => {
     if (Array.isArray(value)) {
-      if (value.length === 0) note(path, "empty list")
-      for (const item of value) visit(item, `${path}[]`)
+      if (value.length === 0) {
+        note(path, "empty list")
+      }
+      for (const item of value) {
+        visit(item, `${path}[]`)
+      }
     } else if (typeof value === "object" && value !== null) {
-      if (Object.keys(value).length === 0) note(path, "empty")
+      if (Object.keys(value).length === 0) {
+        note(path, "empty")
+      }
       for (const [name, inner] of Object.entries(value)) {
         // Dates and ids can be names too, and those are yours.
-        visit(inner, `${path}.${/^[A-Za-z_](?!.*\d{4})\w*$/.test(name) ? name : "*"}`)
+        visit(inner, `${path}.${/^[A-Za-z_](?!.*\d{4})\w*$/u.test(name) ? name : "*"}`)
       }
-    } else note(path, kind(value))
+    } else {
+      note(path, kind(value))
+    }
   }
   const note = (path: string, what: string) => {
     const kinds = found.get(path) ?? new Set()
@@ -186,12 +199,12 @@ export const outline = (data: unknown): ReadonlyArray<string> => {
 }
 
 const kind = (value: unknown) =>
-  typeof value !== "string"
-    ? value === null
-      ? "nothing"
-      : typeof value
-    : /^\d{4}-\d{2}-\d{2}$/.test(value)
+  typeof value === "string"
+    ? /^\d{4}-\d{2}-\d{2}$/u.test(value)
       ? "date"
-      : /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)
+      : /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/u.test(value)
         ? "date and time"
         : "text"
+    : value === null
+      ? "nothing"
+      : typeof value

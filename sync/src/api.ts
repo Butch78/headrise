@@ -13,7 +13,7 @@ import { LiftId, Maxes, Plan, WorkoutId } from "./nsuns.ts"
 
 /** One look through the camera. The measurements stay on the device: they only fit its camera. */
 export const Check = Schema.Struct({
-  id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/)),
+  id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
   device: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   state: Schema.Literals(["good", "checking", "slipped", "away", "no-camera"]),
@@ -54,7 +54,7 @@ const days = HttpApiEndpoint.get("days", "/days", {
 
 const At = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 /** Weights that a person can have on a bar. Anything else is a slip. */
-const Kg = Schema.Number.check(Schema.isBetween({ minimum: 20, maximum: 500 }))
+const Kg = Schema.Finite.check(Schema.isBetween({ minimum: 20, maximum: 500 }))
 const Weights = Schema.Struct({ bench: Kg, squat: Kg, deadlift: Kg, press: Kg })
 const Days = Schema.Int.check(Schema.isBetween({ minimum: 4, maximum: 5 }))
 const Goal = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 }))
@@ -65,7 +65,7 @@ const Short = Schema.String.check(Schema.isMaxLength(500))
 export const GymRecords = Schema.Struct({
   gym: Schema.Array(
     Schema.Struct({
-      id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/)),
+      id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
       device: Schema.String.check(Schema.isMaxLength(100)),
       at: At,
       source: Schema.Literals(["plan", "own", "calendar"]),
@@ -88,10 +88,10 @@ export const GymRecords = Schema.Struct({
 export type GymRecords = typeof GymRecords.Type
 
 /** The date where you are, such as 2026-12-24. */
-export const DayName = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/))
+export const DayName = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))
 
 /** How a day of eating went. All that devices learn: what you ate stays in the database. */
-export const FoodDay = Schema.Struct({ day: DayName, protein: Schema.Number, goal: Schema.NullOr(Schema.Int) })
+export const FoodDay = Schema.Struct({ day: DayName, protein: Schema.Finite, goal: Schema.NullOr(Schema.Int) })
 export type FoodDay = typeof FoodDay.Type
 
 /** What a device needs to know about German. */
@@ -208,7 +208,7 @@ export const Action = Schema.TaggedUnion({
 export type Action = typeof Action.Type
 
 /** What went up, if anything did. */
-export const Raise = Schema.NullOr(Schema.Struct({ lift: LiftId, kg: Schema.Number }))
+export const Raise = Schema.NullOr(Schema.Struct({ lift: LiftId, kg: Schema.Finite }))
 
 const read = HttpApiEndpoint.get("read", "/api/gym", { success: Gym })
 /** A conflict means that another device was first. */
@@ -218,8 +218,8 @@ const signOut = HttpApiEndpoint.post("signOut", "/api/sign-out", { success: Sche
 
 export const FOOD_LIMITS = { protein: 300, kcal: 5000, goal: [30, 300], kg: [30, 350] } as const
 const Name = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80))
-const Protein = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: FOOD_LIMITS.protein }))
-const Kcal = Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: FOOD_LIMITS.kcal })))
+const Protein = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: FOOD_LIMITS.protein }))
+const Kcal = Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: FOOD_LIMITS.kcal })))
 
 /** Something to eat, with what one portion of it has. */
 export const Portion = Schema.Struct({ name: Name, protein: Protein, kcal: Kcal })
@@ -232,13 +232,13 @@ export const Food = Schema.Struct({
   /** What you eat most, to note again with one tap. */
   usual: Schema.Array(Portion),
   /** The newest first. */
-  weights: Schema.Array(Schema.Struct({ day: DayName, kg: Schema.Number }))
+  weights: Schema.Array(Schema.Struct({ day: DayName, kg: Schema.Finite }))
 })
 export type Food = typeof Food.Type
 
 export const FoodAction = Schema.TaggedUnion({
   /** The browser picks the id, so sending it twice notes it once. */
-  Eat: { id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/)), day: DayName, portion: Portion },
+  Eat: { id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)), day: DayName, portion: Portion },
   Remove: { id: Schema.String.check(Schema.isMaxLength(40)) },
   SetGoal: {
     day: DayName,
@@ -246,7 +246,7 @@ export const FoodAction = Schema.TaggedUnion({
   },
   Weigh: {
     day: DayName,
-    kg: Schema.Number.check(Schema.isBetween({ minimum: FOOD_LIMITS.kg[0], maximum: FOOD_LIMITS.kg[1] }))
+    kg: Schema.Finite.check(Schema.isBetween({ minimum: FOOD_LIMITS.kg[0], maximum: FOOD_LIMITS.kg[1] }))
   }
 })
 export type FoodAction = typeof FoodAction.Type
@@ -257,7 +257,7 @@ const eat = HttpApiEndpoint.post("eat", "/api/food", { payload: FoodAction, succ
 /** The last four weeks that the watch knows about, the newest first. */
 const readHealth = HttpApiEndpoint.get("readHealth", "/api/health", { success: Schema.Array(HealthDay) })
 
-const Id = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/))
+const Id = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u))
 const Text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
 export const Water = Schema.Struct({
@@ -380,7 +380,7 @@ const about = {
   name: Name,
   about: Note,
   /** Month and day, such as 04-23. Many people never tell you the year. */
-  birthday: Schema.NullOr(Schema.String.check(Schema.isPattern(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/))),
+  birthday: Schema.NullOr(Schema.String.check(Schema.isPattern(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/u))),
   born: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1900, maximum: 2100 }))),
   /** Days until it is time to be in touch again. Null for no reminder. */
   every: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 })))
@@ -428,7 +428,7 @@ export const Chat = Schema.Struct({
   /** What it noted about you. */
   remembered: Schema.Array(Schema.Struct({ id: Schema.String, fact: Schema.String })),
   /** Dollars this month, with what is set aside for an answer that is still coming. */
-  spent: Schema.Number
+  spent: Schema.Finite
 })
 export type Chat = typeof Chat.Type
 
@@ -436,7 +436,7 @@ export const Question = Schema.Struct({
   id: Id,
   words: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
   day: DayName,
-  time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/)),
+  time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)),
   /** Your time zone in minutes east of UTC. */
   offset: Schema.Int.check(Schema.isBetween({ minimum: -840, maximum: 840 }))
 })
@@ -478,12 +478,12 @@ export type Nudges = typeof Nudges.Type
 
 /** The push services of Chrome, Firefox, Safari and Edge. The Worker sends to no other address. */
 const SERVICES =
-  /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//
+  /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//u
 export const Device = Schema.Struct({
   endpoint: Schema.String.check(Schema.isMaxLength(1000), Schema.isPattern(SERVICES)),
   // 65 and 16 bytes, in the letters that addresses can have.
-  p256dh: Schema.String.check(Schema.isPattern(/^[\w-]{87}$/)),
-  auth: Schema.String.check(Schema.isPattern(/^[\w-]{22}$/))
+  p256dh: Schema.String.check(Schema.isPattern(/^[\w-]{87}$/u)),
+  auth: Schema.String.check(Schema.isPattern(/^[\w-]{22}$/u))
 })
 export type Device = typeof Device.Type
 

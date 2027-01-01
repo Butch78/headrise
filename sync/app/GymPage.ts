@@ -2,7 +2,8 @@ import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { type Action, Gym, MINUTES, Raise } from "../src/api.ts"
+import { Gym, MINUTES, Raise } from "../src/api.ts"
+import type { Action } from "../src/api.ts"
 import { LIFT_NAMES, LIFTS, Maxes } from "../src/nsuns.ts"
 import { Act, AddDevice, LookAgain, SignOut } from "./client.ts"
 import { Draft } from "./draft.ts"
@@ -30,15 +31,18 @@ export const GymMessage = UiSchema.TaggedEnum({
 
 const failed = (error: { readonly _tag: string }) => {
   switch (error._tag) {
-    case "Conflict":
+    case "Conflict": {
       return GymMessage.Failed({
         reason: "Something was already saved, here or on another device. This is how it looks now.",
         behind: true
       })
-    case "Unauthorized":
+    }
+    case "Unauthorized": {
       return GymMessage.Failed({ reason: "You are signed out.", behind: true })
-    default:
+    }
+    default: {
       return GymMessage.Failed({ reason: "That was not saved. Check your connection and try again.", behind: false })
+    }
   }
 }
 
@@ -95,7 +99,9 @@ export const GymPage = Html.component({
           : quiet.run(note({ _tag: "Done", workout: gym.programme.next.workout, reps, last: gym.last })),
       WentToTheGym: () => {
         const { now, ago } = $.props
-        if (ago === 0) return quiet.run(note({ _tag: "Own", last: gym.last }))
+        if (ago === 0) {
+          return quiet.run(note({ _tag: "Own", last: gym.last }))
+        }
         // Around noon is safely on that day. Not always the same moment, since one that was taken back stays so.
         const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago, 12).getTime()
         return quiet.run(change({ _tag: "OwnBefore", at: noon + (Date.now() % 3_600_000) }, "Saved."))
@@ -186,7 +192,7 @@ export const GymPage = Html.component({
         h.h1(
           programme === null
             ? "At the gym"
-            : `Next: ${programme.next.cut ? programme.next.exercises[0]!.name : WORKOUT_NAMES[programme.next.workout]}`
+            : `Next: ${(programme.next.cut ? programme.next.exercises[0]?.name : undefined) ?? WORKOUT_NAMES[programme.next.workout]}`
         ),
         h.p.class("soft").children(`${week} of ${gym.goal} sessions this week`)
       ),
@@ -248,7 +254,9 @@ export const GymPage = Html.component({
                       s.workout === null
                         ? FROM[s.source]
                         : WORKOUT_NAMES[s.workout] +
-                            (s.workout === "volume" || !s.reps ? "" : `, ${s.reps} in the top set`)
+                            (s.workout === "volume" || s.reps === null || s.reps === 0
+                              ? ""
+                              : `, ${s.reps} in the top set`)
                     )
                   )
               )

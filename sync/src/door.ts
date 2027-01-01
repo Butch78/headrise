@@ -17,7 +17,7 @@ const LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 const random = (bytes: number) => Effect.sync(() => crypto.getRandomValues(new Uint8Array(bytes)))
 
 /** People may type it in small letters, and with or without the dash. */
-const plain = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "")
+const plain = (code: string) => code.toUpperCase().replaceAll(/[^A-Z0-9]/gu, "")
 
 export const makeCode = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
@@ -35,7 +35,9 @@ export const enter = Effect.fnUntraced(function* (code: string) {
   const now = yield* Clock.currentTimeMillis
   const used =
     yield* sql`DELETE FROM codes WHERE digest = ${yield* digest(plain(code))} AND until >= ${now} RETURNING digest`
-  if (used.length === 0) return null
+  if (used.length === 0) {
+    return null
+  }
   const key = (yield* random(32)).toHex()
   yield* sql`INSERT INTO visitors (digest, until) VALUES (${yield* digest(key)}, ${now + Duration.toMillis(STAY)})`
   return Redacted.make(key)
@@ -47,10 +49,14 @@ export const check = Effect.fnUntraced(function* (key: Redacted.Redacted) {
   const now = yield* Clock.currentTimeMillis
   const id = yield* digest(Redacted.value(key))
   const [row] = yield* sql<{ until: number }>`SELECT until FROM visitors WHERE digest = ${id} AND until >= ${now}`
-  if (row === undefined) return { known: false, renew: false }
+  if (row === undefined) {
+    return { known: false, renew: false }
+  }
   const until = now + Duration.toMillis(STAY)
   const renew = until - row.until > Duration.toMillis(Duration.days(1))
-  if (renew) yield* sql`UPDATE visitors SET until = ${until} WHERE digest = ${id}`
+  if (renew) {
+    yield* sql`UPDATE visitors SET until = ${until} WHERE digest = ${id}`
+  }
   return { known: true, renew }
 })
 

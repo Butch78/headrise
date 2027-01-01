@@ -22,9 +22,10 @@ export const act = Effect.fnUntraced(function* (action: WaterAction) {
       yield* sql`INSERT OR IGNORE INTO drinks (id, day, at, ml) VALUES (${action.id}, ${action.day}, ${at}, ${action.ml})`
       return
     }
-    case "Remove":
+    case "Remove": {
       yield* sql`DELETE FROM drinks WHERE id = ${action.id}`
       return
+    }
   }
 })
 

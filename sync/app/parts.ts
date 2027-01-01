@@ -5,7 +5,7 @@ import type { Session } from "../src/api.ts"
 import type { WorkoutId } from "../src/nsuns.ts"
 import { dayName } from "./day.ts"
 
-export { dayName }
+export { dayName } from "./day.ts"
 
 export const WORKOUT_NAMES: Record<WorkoutId, string> = {
   volume: "Chest, volume",
@@ -140,7 +140,9 @@ export const shown = (day: string) =>
 
 /** How many days ago a date was. 0 for today, and for what is no day in the past two months. */
 export const daysAgo = (now: Date, day: string | undefined): number => {
-  if (day === undefined) return 0
+  if (day === undefined) {
+    return 0
+  }
   const ago = Array.from({ length: 60 }, (_, n) => n).find((n) => dayName(now, n) === day)
   return ago ?? 0
 }
