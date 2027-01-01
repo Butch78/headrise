@@ -89,6 +89,7 @@ export const Wheel = <M>(
           arc("planned", (value + planned) / target),
           arc(value >= target ? "eaten full" : "eaten", meter.percentage / 100),
           h.svgText
+            .key(`now ${Math.round(value)}`)
             .class("now")
             .attrs({ x: "60", y: "62", "text-anchor": "middle" })
             .children(String(Math.round(value))),

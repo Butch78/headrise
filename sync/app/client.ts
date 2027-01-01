@@ -81,7 +81,17 @@ export class Drink extends UiHttpApi.CommandService<Drink>()("app/Drink", {
   client: Client,
   group: "app",
   endpoint: "drink",
-  invalidates: () => [ReadWater]
+  invalidates: () => [ReadWater],
+  // Shown at once, and taken back by itself if it cannot be saved.
+  optimistic: ({ payload }) =>
+    payload._tag === "Drink"
+      ? [
+          ReadWater.patch({ query: { day: payload.day } }, (water) => ({
+            ...water,
+            drinks: [...water.drinks, { id: payload.id, ml: payload.ml }]
+          }))
+        ]
+      : [ReadWater.patchAll((water) => ({ ...water, drinks: water.drinks.filter(({ id }) => id !== payload.id) }))]
 }) {}
 
 export class ReadMorning extends UiHttpApi.QueryService<ReadMorning>()("app/ReadMorning", {
@@ -97,7 +107,10 @@ export class MarkMorning extends UiHttpApi.CommandService<MarkMorning>()("app/Ma
   client: Client,
   group: "app",
   endpoint: "markMorning",
-  invalidates: () => [ReadMorning]
+  invalidates: () => [ReadMorning],
+  optimistic: ({ payload: { day, done } }) => [
+    ReadMorning.patch({ query: { day } }, (morning) => ({ ...morning, done }))
+  ]
 }) {}
 
 export class NoteReading extends UiHttpApi.CommandService<NoteReading>()("app/NoteReading", {
@@ -193,7 +206,25 @@ export class Eat extends UiHttpApi.CommandService<Eat>()("app/Eat", {
   client: Client,
   group: "app",
   endpoint: "eat",
-  invalidates: () => [ReadFood]
+  invalidates: () => [ReadFood],
+  optimistic: ({ payload }) => {
+    switch (payload._tag) {
+      case "Eat": {
+        return [
+          ReadFood.patch({ query: { day: payload.day } }, (food) => ({
+            ...food,
+            eaten: [...food.eaten, { id: payload.id, ...payload.portion }]
+          }))
+        ]
+      }
+      case "Remove": {
+        return [ReadFood.patchAll((food) => ({ ...food, eaten: food.eaten.filter(({ id }) => id !== payload.id) }))]
+      }
+      default: {
+        return []
+      }
+    }
+  }
 }) {}
 
 export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {

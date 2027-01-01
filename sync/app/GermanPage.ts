@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import { HOURS } from "../src/api.ts"
 import type { German, GermanAction } from "../src/api.ts"
 import { Learn, LookAgain, NewId, ReadGerman } from "./client.ts"
+import { back, cheer, logged, oops } from "./feel.ts"
 import { dayName, shown, Stepper } from "./parts.ts"
 import { AppRoute } from "./routes.ts"
 
@@ -53,7 +54,10 @@ export const GermanPage = Html.component({
     const quiet = $.evolve({ said: null, trouble: null })
     return GermanMessage.match(message, {
       Typed: ({ field, value }) => $.evolve({ [field]: value }),
-      ClickedDone: ({ done }) => quiet.run(save({ _tag: "MarkDay", day, done }, done ? "Well done." : null)),
+      ClickedDone: ({ done }) =>
+        quiet
+          .run(save({ _tag: "MarkDay", day, done }, done ? "Well done." : null))
+          .run(cheer(done ? { kind: "goal", words: "German done!" } : back)),
       SubmittedHomework: () => {
         const { what, due } = $.model
         return what.trim() === "" || due === ""
@@ -63,14 +67,16 @@ export const GermanPage = Html.component({
             )
       },
       GotHomeworkId: ({ id, what, due }) =>
-        $.run(save({ _tag: "AddHomework", id, what, due }, "Homework added.", ["what", "due"])),
+        $.run(save({ _tag: "AddHomework", id, what, due }, "Homework added.", ["what", "due"])).run(cheer(logged())),
       ToggledHomework: ({ id, done }) =>
-        quiet.run(save({ _tag: "MarkHomework", id, done, day }, done ? "Well done." : null)),
+        quiet
+          .run(save({ _tag: "MarkHomework", id, done, day }, done ? "Well done." : null))
+          .run(cheer(done ? logged("Done!") : back)),
       ClickedRemoveHomework: ({ id }) => quiet.run(save({ _tag: "RemoveHomework", id }, "Removed.")),
       ChangedHour: ({ hour }) => quiet.run(save({ _tag: "SetHour", hour }, null)),
       Saved: ({ said, clear }) => $.evolve({ said, ...Object.fromEntries(clear.map((field) => [field, ""])) }),
       Failed: ({ behind }) => {
-        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
+        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." }).run(oops)
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
       }
     })

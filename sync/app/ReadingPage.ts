@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import { BOOK_LIMITS } from "../src/api.ts"
 import type { Book, Reading, ReadingAction } from "../src/api.ts"
 import { LookAgain, NewId, NoteReading, ReadReading } from "./client.ts"
+import { back, cheer, logged, oops } from "./feel.ts"
 import { amount, dayName, shown } from "./parts.ts"
 
 /** Days to finish a book in, for one a month. */
@@ -99,9 +100,11 @@ export const ReadingPage = Html.component({
         const pages = whole($.model.night, 1, BOOK_LIMITS.night)
         return pages === null
           ? $.model
-          : quiet.run(save({ _tag: "Note", day, book, pages }, `${count(pages)} saved.`, ["night"]))
+          : quiet
+              .run(save({ _tag: "Note", day, book, pages }, `${count(pages)} saved.`, ["night"]))
+              .run(cheer(logged(count(pages))))
       },
-      ClickedRemove: ({ book }) => quiet.run(save({ _tag: "Note", day, book, pages: 0 }, "Removed.")),
+      ClickedRemove: ({ book }) => quiet.run(save({ _tag: "Note", day, book, pages: 0 }, "Removed.")).run(cheer(back)),
       SubmittedBook: () => {
         const title = $.model.title.trim()
         const pages = whole($.model.pages, 1, BOOK_LIMITS.pages)
@@ -111,22 +114,26 @@ export const ReadingPage = Html.component({
           : quiet.run(NewId.make().pipe(Command.map((id) => ReadingMessage.GotBookId({ id, title, pages, before }))))
       },
       GotBookId: ({ id, title, pages, before }) =>
-        $.run(save({ _tag: "Start", id, title, pages, before, day }, "Enjoy your book.", ["title", "pages", "before"])),
+        $.run(
+          save({ _tag: "Start", id, title, pages, before, day }, "Enjoy your book.", ["title", "pages", "before"])
+        ).run(cheer(logged())),
       SubmittedChange: ({ book, title, pages }) =>
         quiet.run(save({ _tag: "Change", book, title, pages }, "Changed.", ["title", "pages"])),
       ClickedEnd: ({ book, finished }) =>
-        quiet.run(
-          save({ _tag: "End", book, day, finished }, finished ? "Well done, you finished a book." : "Put aside.", [
-            "night",
-            "title",
-            "pages"
-          ])
-        ),
+        quiet
+          .run(
+            save({ _tag: "End", book, day, finished }, finished ? "Well done, you finished a book." : "Put aside.", [
+              "night",
+              "title",
+              "pages"
+            ])
+          )
+          .run(cheer(finished ? { kind: "goal", words: "Book finished!" } : back)),
       ClickedReopen: ({ book }) => quiet.run(save({ _tag: "Reopen", book }, "It is your current book again.")),
       MovedNight: ({ ago }) => $.evolve({ ago: Math.max(ago, 0), night: "", said: null, trouble: null }),
       Saved: ({ said, clear }) => $.evolve({ said, ...Object.fromEntries(clear.map((field) => [field, ""])) }),
       Failed: ({ behind }) => {
-        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
+        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." }).run(oops)
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
       }
     })

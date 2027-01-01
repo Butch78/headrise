@@ -11,6 +11,7 @@ import { Act, LookAgain, SetNudges, SignIn } from "../app/client.ts"
 import { COFFEE } from "../app/common.ts"
 import { detailsOf, EMPTY, typedOf } from "../app/details.ts"
 import { SaveDraft } from "../app/draft.ts"
+import { back, Cheer, logged, towards } from "../app/feel.ts"
 import { goalFor } from "../app/FoodPage.ts"
 import { GymPage } from "../app/GymPage.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
@@ -77,8 +78,12 @@ describe("the app", () => {
         .click(top)
         .expect(top)
         .toHaveAttribute("aria-pressed", "true")
-        .expectExact(SaveDraft.make({ draft: { session: "a", ticked: ["0-0", "0-2"], reps: 3 } }))
+        .expectExact(
+          SaveDraft.make({ draft: { session: "a", ticked: ["0-0", "0-2"], reps: 3 } }),
+          Cheer.make({ feel: logged() })
+        )
         .resolve(SaveDraft, undefined)
+        .resolve(Cheer, undefined)
         .click(button("More: How many with 102.5 kg?"))
         .resolve(SaveDraft, undefined)
         .click(button("I did this"))
@@ -94,8 +99,9 @@ describe("the app", () => {
       const s = yield* page(gym)
       const undo = HtmlLocator.role("button", { name: /Take back/u })
       s.click(undo)
-        .expectExact(Act.make({ payload: { _tag: "Undo", last: 10 } }))
+        .expectExact(Act.make({ payload: { _tag: "Undo", last: 10 } }), Cheer.make({ feel: back }))
         .resolve(Act, null)
+        .resolve(Cheer, undefined)
         .expect(HtmlLocator.role("status"))
         .toHaveText("Taken back.")
         .click(undo)
@@ -103,6 +109,8 @@ describe("the app", () => {
         .expect(HtmlLocator.role("alert"))
         .toHaveText(/already saved/u)
         .resolve(LookAgain, undefined)
+        .resolve(Cheer, undefined)
+        .resolve(Cheer, undefined)
     })
   )
 
@@ -120,8 +128,9 @@ describe("the app", () => {
         .expect(button("I went to the gym that day"))
         .toBeAbsent()
         .click(button("Take it back"))
-        .expectExact(Act.make({ payload: { _tag: "TakeBack", at: noon } }))
+        .expectExact(Act.make({ payload: { _tag: "TakeBack", at: noon } }), Cheer.make({ feel: back }))
         .resolve(Act, null)
+        .resolve(Cheer, undefined)
     })
   )
 
@@ -597,3 +606,12 @@ it.effect("turns reminders on for this phone, and keeps the quiet hours", () =>
       .toHaveText(/Reminders are on/u)
   })
 )
+
+it("celebrates a goal once, with what takes you over it", () => {
+  const drink = (before: number, after: number) => towards("+500 ml", { before, after, goal: 3500 }, "Reached!")
+  expect(drink(0, 500)).toStrictEqual(logged("+500 ml"))
+  expect(drink(3000, 3500)).toStrictEqual({ kind: "goal", words: "Reached!" })
+  expect(drink(3500, 4000)).toStrictEqual(logged("+500 ml"))
+  // The watch counted more, so this drink changes nothing.
+  expect(drink(3600, 3600)).toStrictEqual(logged("+500 ml"))
+})

@@ -822,3 +822,175 @@ textarea {
 .moves img {
   width: 50%;
 }
+
+/* The springs: how a button comes back after a tap, and how a wheel fills up. */
+:root {
+  --bouncy: linear(
+    0,
+    0.068,
+    0.235,
+    0.451,
+    0.672,
+    0.87,
+    1.026,
+    1.132,
+    1.189,
+    1.205,
+    1.19,
+    1.155,
+    1.111,
+    1.065,
+    1.025,
+    0.994,
+    0.972,
+    0.961,
+    0.958,
+    0.961,
+    0.968,
+    0.978,
+    0.987,
+    0.995,
+    1
+  );
+  --spring: linear(
+    0,
+    0.072,
+    0.233,
+    0.423,
+    0.605,
+    0.757,
+    0.874,
+    0.955,
+    1.006,
+    1.034,
+    1.045,
+    1.045,
+    1.039,
+    1.031,
+    1.022,
+    1.014,
+    1.008,
+    1.004,
+    1.001,
+    0.999,
+    1
+  );
+}
+.bubble,
+.speck {
+  position: fixed;
+  z-index: 3;
+  pointer-events: none;
+}
+.bubble {
+  padding: 0.3rem 0.8rem;
+  border-radius: 2rem;
+  background: var(--ink);
+  color: var(--wall);
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bubble.goal {
+  background: #b04a06;
+  color: #fff;
+  font-size: 1.2rem;
+  padding: 0.5rem 1.1rem;
+}
+.speck {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #e06a10;
+}
+.speck:nth-child(3n) {
+  background: var(--ink);
+}
+.speck:nth-child(3n + 1) {
+  background: #f0bd93;
+}
+.switches {
+  display: grid;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.switch input {
+  appearance: none;
+  flex: none;
+  width: 3.25rem;
+  min-height: 0;
+  height: 1.9rem;
+  margin: 0;
+  padding: 0.15rem;
+  border: 0;
+  border-radius: 1rem;
+  background: #6d8680;
+  cursor: pointer;
+}
+.switch input::before {
+  content: "";
+  display: block;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: #fff;
+}
+.switch input:checked {
+  background: var(--ink);
+}
+.switch input:checked::before {
+  transform: translateX(1.35rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A save is mostly quicker than the eye, so the buttons fade only when it takes longer. */
+  button {
+    transition:
+      transform 0.55s var(--bouncy),
+      background-color 0.2s,
+      opacity 0.2s;
+  }
+  button:disabled {
+    transition:
+      transform 0.55s var(--bouncy),
+      background-color 0.2s,
+      opacity 0.2s 0.35s;
+  }
+  button:active:enabled {
+    transform: scale(0.93);
+    transition-duration: 0.08s;
+    transition-timing-function: ease-out;
+  }
+  .wheel circle {
+    transition:
+      stroke-dasharray 0.8s var(--spring),
+      stroke 0.4s;
+  }
+  .wheel .now {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pop 0.55s var(--bouncy);
+  }
+  progress::-webkit-progress-value {
+    transition: inline-size 0.8s var(--spring);
+  }
+  .news p {
+    animation: pop 0.45s var(--bouncy);
+  }
+  .switch input,
+  .switch input::before {
+    transition:
+      transform 0.45s var(--bouncy),
+      background-color 0.2s;
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0.8);
+  }
+}

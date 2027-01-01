@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 
 import { Plan } from "../src/nsuns.ts"
 import { Draft, SaveDraft } from "./draft.ts"
+import { back, cheer, logged } from "./feel.ts"
 import { Stepper } from "./parts.ts"
 import { credit, Pictures } from "./pictures.ts"
 
@@ -46,7 +47,7 @@ export const Workout = Html.component({
         keep({
           ...$.model,
           ticked: $.model.ticked.includes(set) ? $.model.ticked.filter((s) => s !== set) : [...$.model.ticked, set]
-        }),
+        }).run(cheer($.model.ticked.includes(set) ? back : logged())),
       ChangedReps: ({ reps }) => keep({ ...$.model, reps }),
       ClickedDone: () => $.emit(WorkoutEvents.Finished({ reps: $.props.plan.top === null ? 0 : $.model.reps })),
       ClickedOther: () => $.emit(WorkoutEvents.DidSomethingElse())

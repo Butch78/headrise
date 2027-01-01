@@ -7,6 +7,7 @@ import { Person } from "../src/api.ts"
 import type { PeopleAction, PersonNotes } from "../src/api.ts"
 import { LookAgain, NewId, NotePeople, ReadPerson } from "./client.ts"
 import { DetailFields, detailsOf, everyName, Typed, TypedField, typedOf } from "./details.ts"
+import { back, cheer, logged, oops } from "./feel.ts"
 import { dayName, shown } from "./parts.ts"
 import { ago, ahead, between, dueIn, nextBirthday } from "./people.ts"
 import { AppRoute } from "./routes.ts"
@@ -70,8 +71,10 @@ export const PersonPage = Html.component({
           ? $.model
           : quiet.run(NewId.make().pipe(Command.map((id) => PersonMessage.GotContactId({ id, day, note }))))
       },
-      GotContactId: ({ id, day, note }) => $.run(save({ _tag: "Contact", id, person, day, note }, "Noted.", "note")),
-      ClickedRemoveContact: ({ id }) => quiet.run(save({ _tag: "RemoveContact", id }, "Removed.", "nothing")),
+      GotContactId: ({ id, day, note }) =>
+        $.run(save({ _tag: "Contact", id, person, day, note }, "Noted.", "note")).run(cheer(logged("Noted!"))),
+      ClickedRemoveContact: ({ id }) =>
+        quiet.run(save({ _tag: "RemoveContact", id }, "Removed.", "nothing")).run(cheer(back)),
       ClickedChange: ({ person }) => $.evolve({ typed: typedOf(person), said: null, trouble: null }),
       Typed: ({ field, value }) =>
         $.model.typed === null ? $.model : $.evolve({ typed: { ...$.model.typed, [field]: value } }),
@@ -94,7 +97,7 @@ export const PersonPage = Html.component({
               ? $.evolve({ said, sure: false })
               : $.evolve({ said }),
       Failed: ({ behind }) => {
-        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
+        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." }).run(oops)
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
       }
     })

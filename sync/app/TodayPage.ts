@@ -20,6 +20,8 @@ import {
   MarkMorning,
   ReadMorning
 } from "./client.ts"
+import { back, canBuzz, cheer, oops, readChoice, towards } from "./feel.ts"
+import { FeelSwitches } from "./FeelSwitches.ts"
 import { TARGET } from "./meals.ts"
 import { dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
@@ -100,30 +102,48 @@ export const TodayPage = Html.component({
     const quiet = $.evolve({ said: null, trouble: null })
     return TodayMessage.match(message, {
       ClickedDrink: ({ ml }) => quiet.run(NewId.make().pipe(Command.map((id) => TodayMessage.GotId({ id, day, ml })))),
-      GotId: ({ id, day, ml }) => $.run(save({ _tag: "Drink", id, day, ml }, `${ml} ml added.`)),
-      ClickedRemove: ({ id, ml }) => quiet.run(save({ _tag: "Remove", id }, `${ml} ml taken back.`)),
+      GotId: ({ id, day, ml }) => {
+        const { drinks, watch } = AsyncResult.getOrElse($.queries.water, () => ({ drinks: [], watch: null }))
+        const sum = {
+          before: drunk({ drinks, watch }),
+          after: drunk({ drinks: [...drinks, { id, ml }], watch }),
+          goal: AIM.water
+        }
+        return $.run(save({ _tag: "Drink", id, day, ml }, `${ml} ml added.`)).run(
+          cheer(towards(`+${ml} ml`, sum, "Water goal reached!"))
+        )
+      },
+      ClickedRemove: ({ id, ml }) => quiet.run(save({ _tag: "Remove", id }, `${ml} ml taken back.`)).run(cheer(back)),
       ChoseSleep: ({ minutes }) =>
-        $.evolve({ said: null, trouble: null, changing: false }).run(
-          NoteSleep.make({ payload: { day, minutes } }).pipe(
-            Command.match({
-              onSuccess: () => TodayMessage.Saved({ said: `${hours(minutes)} of sleep noted.` }),
-              onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
-            })
+        $.evolve({ said: null, trouble: null, changing: false })
+          .run(
+            NoteSleep.make({ payload: { day, minutes } }).pipe(
+              Command.match({
+                onSuccess: () => TodayMessage.Saved({ said: `${hours(minutes)} of sleep noted.` }),
+                onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
+              })
+            )
           )
-        ),
+          .run(
+            cheer(
+              towards(hours(minutes), { before: 0, after: minutes, goal: SLEEP[0] }, `${hours(minutes)}, well slept!`)
+            )
+          ),
       ClickedChangeSleep: () => $.evolve({ changing: !$.model.changing }),
       MarkedMorning: ({ done }) =>
-        quiet.run(
-          MarkMorning.make({ payload: { day, done } }).pipe(
-            Command.match({
-              onSuccess: () => TodayMessage.Saved({ said: done ? "Morning routine done." : "Taken back." }),
-              onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
-            })
+        quiet
+          .run(
+            MarkMorning.make({ payload: { day, done } }).pipe(
+              Command.match({
+                onSuccess: () => TodayMessage.Saved({ said: done ? "Morning routine done." : "Taken back." }),
+                onFailure: (error) => TodayMessage.Failed({ behind: error._tag === "Unauthorized" })
+              })
+            )
           )
-        ),
+          .run(cheer(done ? { kind: "goal", words: "Morning routine done!" } : back)),
       Saved: ({ said }) => $.evolve({ said }),
       Failed: ({ behind }) => {
-        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
+        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." }).run(oops)
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
       },
       Ticked: () => $.evolve({ hour: $.props.hour ?? hourOf(new Date()) })
@@ -365,7 +385,11 @@ export const TodayPage = Html.component({
                 )
             )
         ),
-        h.p(h.a.attr("href", AppRoute.Reminders.href()).children("Reminders on this phone"))
+        h.section(
+          h.h2("On this device"),
+          FeelSwitches(h, { key: "feel", props: { initial: readChoice(), canBuzz: canBuzz() } }),
+          h.p(h.a.attr("href", AppRoute.Reminders.href()).children("Reminders"))
+        )
       )
     }
 

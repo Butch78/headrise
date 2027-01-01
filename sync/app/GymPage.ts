@@ -7,6 +7,7 @@ import type { Action } from "../src/api.ts"
 import { LIFT_NAMES, LIFTS, Maxes } from "../src/nsuns.ts"
 import { Act, AddDevice, LookAgain, SignOut } from "./client.ts"
 import { Draft } from "./draft.ts"
+import { back, cheer, oops } from "./feel.ts"
 import { dayName, daysThisWeek, shown, Stepper, withoutEchoes, WORKOUT_NAMES } from "./parts.ts"
 import { AppRoute } from "./routes.ts"
 import { Weights, WeightsEvents } from "./Weights.ts"
@@ -104,10 +105,12 @@ export const GymPage = Html.component({
         }
         // Around noon is safely on that day. Not always the same moment, since one that was taken back stays so.
         const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago, 12).getTime()
-        return quiet.run(change({ _tag: "OwnBefore", at: noon + (Date.now() % 3_600_000) }, "Saved."))
+        return quiet
+          .run(change({ _tag: "OwnBefore", at: noon + (Date.now() % 3_600_000) }, "Saved."))
+          .run(cheer({ kind: "goal", words: "Session noted!" }))
       },
-      ClickedTakeBack: ({ at }) => quiet.run(change({ _tag: "TakeBack", at }, "Taken back.")),
-      ClickedUndo: ({ last }) => quiet.run(change({ _tag: "Undo", last }, "Taken back.")),
+      ClickedTakeBack: ({ at }) => quiet.run(change({ _tag: "TakeBack", at }, "Taken back.")).run(cheer(back)),
+      ClickedUndo: ({ last }) => quiet.run(change({ _tag: "Undo", last }, "Taken back.")).run(cheer(back)),
       ChoseWeights: ({ maxes, days }) =>
         quiet.run(
           gym.programme === null
@@ -136,12 +139,24 @@ export const GymPage = Html.component({
         $.evolve({
           said: raise === null ? "Saved." : `Saved. ${LIFT_NAMES[raise.lift]} goes up ${raise.kg} kg.`,
           fresh: true
-        }),
+        }).run(
+          cheer({
+            kind: "goal",
+            // The list may or may not have this session yet, and both count it once.
+            words:
+              daysThisWeek(
+                [...gym.sessions, { at: Date.now(), source: "own", workout: null, reps: null }],
+                new Date()
+              ) === gym.goal
+                ? "Week goal reached!"
+                : "Session done!"
+          })
+        ),
       SucceededChange: ({ said }) => $.evolve({ said, fresh: false }),
       SucceededAddDevice: ({ code }) => $.evolve({ code }),
       SucceededSignOut: () => $.model,
       Failed: ({ reason, behind }) => {
-        const told = $.evolve({ trouble: reason, said: null })
+        const told = $.evolve({ trouble: reason, said: null }).run(oops)
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
       }
     })

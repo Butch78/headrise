@@ -210,6 +210,8 @@ The monitor itself still has no internet access. Then:
 - `sync/app.sh` opens your gym in the browser and shows a QR code for your phone. There is no password:
   each code works once, within 10 minutes, and a browser stays signed in for 90 days after you last used
   it. `sync/app.sh out` signs out every browser. The app needs a connection to save a session.
+- Noting something plays a soft note, and reaching a goal a longer one. Phones also buzz. Turn either off at the
+  bottom of the Today page.
 - `sync/garmin.sh` connects a Garmin watch with a personal key that you make in Garmin Connect. Every hour
   this computer reads the last four weeks and shares each day's steps, recorded walks, active minutes,
   resting heart rate, stress, Body Battery and logged water with your database. A workout with weights counts as a gym

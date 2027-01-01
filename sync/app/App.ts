@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import { ChatPage } from "./ChatPage.ts"
 import { live, LookAgain, ReadGym } from "./client.ts"
 import { Draft, SaveDraft } from "./draft.ts"
+import { Cheer, SaveChoice } from "./feel.ts"
 import { FoodPage } from "./FoodPage.ts"
 import { GermanPage } from "./GermanPage.ts"
 import { GymPage } from "./GymPage.ts"
@@ -120,5 +121,7 @@ export const App = AppNoDeps.pipe(
   Component.provide(live),
   Component.provide(SaveDraft.layer),
   Component.provide(SaveSwaps.layer),
-  Component.provide(Subscribe.layer)
+  Component.provide(Subscribe.layer),
+  Component.provide(Cheer.layer),
+  Component.provide(SaveChoice.layer)
 )

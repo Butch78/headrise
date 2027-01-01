@@ -7,6 +7,7 @@ import { FOOD_LIMITS, Portion } from "../src/api.ts"
 import type { Food, FoodAction } from "../src/api.ts"
 import { Eat, LookAgain, NewId, ReadFood } from "./client.ts"
 import { COFFEE, COMMON } from "./common.ts"
+import { back, cheer, logged, oops, towards } from "./feel.ts"
 import { ingredients, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, Swaps, swapsOf, TARGET } from "./meals.ts"
 import type { Meal, Slot } from "./meals.ts"
 import { amount, dayName, short, shown, Wheel } from "./parts.ts"
@@ -114,8 +115,15 @@ export const FoodPage = Html.component({
         return portion === null ? $.model : add(portion)
       },
       ChosePortion: ({ portion }) => add(portion),
-      GotId: ({ id, day, portion }) => $.run(save({ _tag: "Eat", id, day, portion }, `${portion.name} added.`)),
-      ClickedRemove: ({ id }) => quiet.run(save({ _tag: "Remove", id }, "Removed.")),
+      GotId: ({ id, day, portion }) => {
+        const food = AsyncResult.getOrElse($.queries.food, () => null)
+        const before = food?.eaten.reduce((sum, { protein }) => sum + protein, 0) ?? 0
+        const sum = { before, after: before + portion.protein, goal: food?.goal ?? TARGET.protein }
+        return $.run(save({ _tag: "Eat", id, day, portion }, `${portion.name} added.`)).run(
+          cheer(towards(`+${short(portion.protein)} g protein`, sum, "Protein goal reached!"))
+        )
+      },
+      ClickedRemove: ({ id }) => quiet.run(save({ _tag: "Remove", id }, "Removed.")).run(cheer(back)),
       SubmittedGoal: () => {
         const grams = amount($.model.goal, LEAST, MOST)
         return grams === null ? $.model : aim(Math.round(grams))
@@ -123,7 +131,9 @@ export const FoodPage = Html.component({
       ChoseGoal: ({ grams }) => aim(grams),
       SubmittedWeight: () => {
         const kg = amount($.model.weight, ...FOOD_LIMITS.kg)
-        return kg === null ? $.model : quiet.run(save({ _tag: "Weigh", day, kg }, "Weight saved."))
+        return kg === null
+          ? $.model
+          : quiet.run(save({ _tag: "Weigh", day, kg }, "Weight saved.")).run(cheer(logged(`${short(kg)} kg`)))
       },
       LostPhoto: ({ photo }) => $.evolve({ lost: [...$.model.lost, photo] }),
       MovedMeal: ({ slot, by }) => {
@@ -144,7 +154,7 @@ export const FoodPage = Html.component({
         })
       },
       Failed: ({ behind }) => {
-        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
+        const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." }).run(oops)
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
       }
     })
