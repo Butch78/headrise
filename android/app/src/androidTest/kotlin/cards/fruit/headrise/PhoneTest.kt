@@ -141,9 +141,11 @@ class PhoneTest {
         assertEquals("com.android.settings", device.currentPackageName)
         device.pressHome()
         Thread.sleep(2_000)
+        // The app may have sent by itself while the settings were still open.
+        requests.clear()
         val worker = TestListenableWorkerBuilder<SendWorker>(context).build()
         assertEquals(ListenableWorker.Result.success(), worker.doWork())
-        val sent = generateSequence { requests.poll(5, TimeUnit.SECONDS) }.first { "/days" in it.line }
+        val sent = generateSequence { requests.poll(5, TimeUnit.SECONDS) }.last { "/days" in it.line }
         assertEquals("Bearer k1", sent.key)
         val today = JSONObject(sent.body).getJSONArray("days").getJSONObject(0)
         assertEquals(LocalDate.now().toString(), today.getString("day"))
