@@ -52,7 +52,7 @@ export const HealthPage = Html.component({
       const newest = days[0]
       if (newest === undefined) {
         return h.p(
-          "Nothing from your watch in the last weeks. Wear it, and let it sync with Garmin Connect on your phone. To connect a Garmin, run sync/garmin.sh on your computer once."
+          "Nothing from your watch in the last weeks. Wear it, and let it sync with Garmin Connect on your phone. To connect a Garmin, see the README."
         )
       }
       const { steps, goal, resting, stress, battery, charged, walks } = newest

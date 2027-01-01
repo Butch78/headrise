@@ -107,18 +107,6 @@ export type GermanNews = typeof GermanNews.Type
 export const ReadingDay = Schema.Struct({ day: DayName, pages: Schema.Int, finished: Schema.Int })
 export type ReadingDay = typeof ReadingDay.Type
 
-/** A device sends its records, and gets back everybody's. */
-const gym = HttpApiEndpoint.post("gym", "/gym", {
-  payload: GymRecords,
-  // Optional, because devices and the Worker are not brought up to date at the same moment.
-  success: Schema.Struct({
-    ...GymRecords.fields,
-    food: Schema.optionalKey(Schema.Array(FoodDay)),
-    learning: Schema.optionalKey(GermanNews),
-    reading: Schema.optionalKey(Schema.Array(ReadingDay))
-  })
-})
-
 const Count = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 200_000 })))
 
 /** How a day went, by your watch. Nothing about where you were. */
@@ -140,6 +128,20 @@ export const HealthDay = Schema.Struct({
   water: Schema.optionalKey(Count)
 })
 export type HealthDay = typeof HealthDay.Type
+
+/** A device sends its records, and gets back everybody's. */
+const gym = HttpApiEndpoint.post("gym", "/gym", {
+  payload: GymRecords,
+  // Optional, because devices and the Worker are not brought up to date at the same moment.
+  success: Schema.Struct({
+    ...GymRecords.fields,
+    food: Schema.optionalKey(Schema.Array(FoodDay)),
+    learning: Schema.optionalKey(GermanNews),
+    reading: Schema.optionalKey(Schema.Array(ReadingDay)),
+    /** The days from your watch, once the Worker reads them itself, and when it last did. */
+    watch: Schema.optionalKey(Schema.Struct({ at: At, days: Schema.Array(HealthDay) }))
+  })
+})
 
 const watch = HttpApiEndpoint.post("watch", "/watch", {
   payload: Schema.Struct({ days: Schema.Array(HealthDay).check(Schema.isMaxLength(60)) }),

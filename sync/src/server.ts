@@ -20,6 +20,7 @@ import type { Post } from "./push.ts"
 import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
 import { SleepStore } from "./sleep.ts"
+import { WatchStore } from "./watch.ts"
 import { WaterStore } from "./water.ts"
 
 /** Compares digests in full, so the time taken says nothing about the token. */
@@ -96,9 +97,20 @@ const history = HttpApiBuilder.group(
         Records.merge(payload).pipe(
           Effect.andThen(Records.move(payload)),
           Effect.andThen(
-            Effect.all([Records.all, FoodStore.days, GermanStore.news, ReadingStore.days], { concurrency: 1 })
+            Effect.all(
+              [Records.all, FoodStore.days, GermanStore.news, ReadingStore.days, WatchStore.last, HealthStore.read],
+              {
+                concurrency: 1
+              }
+            )
           ),
-          Effect.map(([records, food, learning, reading]) => ({ ...records, food, learning, reading })),
+          Effect.map(([records, food, learning, reading, at, days]) => ({
+            ...records,
+            food,
+            learning,
+            reading,
+            ...(at === null ? {} : { watch: { at, days } })
+          })),
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.orDie
         )

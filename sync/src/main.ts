@@ -9,8 +9,9 @@ import { homedir } from "node:os"
 
 import { NodeRuntime } from "@effect/platform-node"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { Config, Console, Effect, Layer, Redacted } from "effect"
+import { Config, Console, Effect, Layer, Option, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { SqlClient } from "effect/sql"
 
 import { MINUTES } from "./api.ts"
 import { GARMIN, open, patiently, recent } from "./garmin.ts"
@@ -40,7 +41,19 @@ const sendNew = Effect.gen(function* () {
   yield* shared
 }).pipe(Effect.provide(History.layer.pipe(Layer.provideMerge(Database))))
 
+/** After this long without an answer from Garmin in the Worker, this computer asks by itself again. */
+const TRUST = 6 * 3600 * 1000
+
 const fromWatch = Effect.gen(function* () {
+  // One reader is enough. If the Worker cannot be reached, this computer still counts your steps.
+  const shared = yield* Effect.option(Effect.flatMap(url, shareGym))
+  const watched = Option.isSome(shared) ? shared.value.watched : null
+  if (watched !== null && Date.now() - watched < TRUST) {
+    yield* Console.log(
+      `Your app reads the watch by itself, last at ${new Date(watched).toLocaleTimeString("en-GB")}. This computer does not have to.`
+    )
+    return
+  }
   const file = yield* Config.String("HEADRISE_GARMIN_KEY").pipe(
     Config.withDefault(`${homedir()}/.config/headrise/garmin.key`)
   )
@@ -49,7 +62,9 @@ const fromWatch = Effect.gen(function* () {
   const { days, workouts } = yield* patiently(Effect.flatMap(open(key, base), (read) => recent(read, new Date())))
   // First here, for the points, so they count even if the Worker cannot be reached.
   yield* HealthStore.keep(days)
-  yield* HealthStore.lifted(workouts)
+  const sql = yield* SqlClient.SqlClient
+  const [device] = yield* sql<{ name: string }>`SELECT name FROM device`
+  yield* HealthStore.lifted(workouts, device?.name ?? "watch")
   yield* Console.log(`Your watch knows ${days.length} of the last 28 days.`)
   if (days.some(({ water }) => (water ?? 0) > 0)) {
     yield* Console.log("It also knows what you drank.")

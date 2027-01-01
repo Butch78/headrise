@@ -6,8 +6,8 @@ import { DatabaseSync } from "node:sqlite"
 import { NodeHttpServer } from "@effect/platform-node"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { expect, it } from "@effect/vitest"
-import { Effect, Layer, Redacted } from "effect"
-import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http"
+import { Context, Effect, Layer, Redacted } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse, HttpRouter } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -24,6 +24,7 @@ import type { Post } from "../src/push.ts"
 import { remind } from "../src/remind.ts"
 import * as Server from "../src/server.ts"
 import { authorize, client, push, shareGym } from "../src/sync.ts"
+import { WatchStore } from "../src/watch.ts"
 import nsuns from "./nsuns.json" with { type: "json" }
 
 /** Rows of SQLite have no prototype, which toStrictEqual takes for a difference. */
@@ -463,8 +464,8 @@ it.effect("shows the days and workouts from the watch", () =>
       const sql = yield* SqlClient.SqlClient
       yield* sql`INSERT INTO device VALUES ('wrist')`
       yield* sql`INSERT INTO gym VALUES (${id(1)}, 'wrist', 5, 'plan', 'volume', 0, NULL)`
-      yield* HealthStore.lifted([{ id: 7, at: 90 }])
-      yield* HealthStore.lifted([{ id: 7, at: 100 }])
+      yield* HealthStore.lifted([{ id: 7, at: 90 }], "wrist")
+      yield* HealthStore.lifted([{ id: 7, at: 100 }], "wrist")
       yield* shareGym("")
     }).pipe(Effect.provideContext(desk))
     const { sessions, last } = (yield* app("GET", "/api/gym")).body
@@ -475,6 +476,79 @@ it.effect("shows the days and workouts from the watch", () =>
     // Only what you noted yourself can be taken back or moves the programme on.
     expect(last).toBe(5)
   }).pipe(Effect.scoped, Effect.provide([authorize(Effect.succeed(token)), server("i")]))
+)
+
+it.effect("reads the watch in the Worker, and lets the devices know", () =>
+  Effect.gen(function* () {
+    const asked: Array<string> = []
+    let status = 200
+    const garmin = HttpClient.make((request, url) => {
+      asked.push(`${request.headers["authorization"]} ${url.pathname}${url.search}`)
+      const body = url.pathname.endsWith("/token")
+        ? "day-token"
+        : url.pathname.includes("dailysummaries")
+          ? JSON.stringify({
+              data: [
+                {
+                  calendarDate: "2026-12-24",
+                  movement: { steps: { value: 1234, goal: 7500 } },
+                  hydration: { consumedInFractionalMl: 250 }
+                }
+              ]
+            })
+          : JSON.stringify([
+              {
+                activityId: 9,
+                beginTimestamp: midnight,
+                startTimeLocal: "2026-12-23 01:00:00",
+                duration: 3000,
+                activityType: { typeKey: "strength_training" }
+              }
+            ])
+      return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body, { status })))
+    })
+    // Half past eleven at night in UTC is the next day where you are.
+    const late = Date.UTC(2026, 11, 23, 23, 30)
+    const minute = 60_000
+    const look = (key: string | null, now: number) =>
+      WatchStore.look(key === null ? null : Redacted.make(key), now).pipe(
+        Effect.provideService(HttpClient.HttpClient, garmin),
+        Effect.provide(database("cloud"))
+      )
+    const desk = yield* Layer.build(device("cloud-desk", 0))
+    const share = shareGym("").pipe(Effect.provideContext(desk))
+
+    yield* look(null, late)
+    yield* look(" ", late)
+    expect(asked).toStrictEqual([])
+    expect(yield* share).toStrictEqual({ watched: null })
+
+    yield* look("secret\n", late)
+    expect(asked).toHaveLength(3)
+    expect(asked[0]).toMatch(/^ApiKey secret \//u)
+    expect(asked[1]).toMatch(/^Bearer day-token .*startDate=2026-11-27&endDate=2026-12-24$/u)
+    // The next time is only for when this one had not worked.
+    yield* look("secret", late + 30 * minute)
+    expect(asked).toHaveLength(3)
+    yield* look("secret", late + 60 * minute)
+    expect(asked).toHaveLength(6)
+
+    expect(yield* share).toStrictEqual({ watched: late + 60 * minute })
+    const sql = Context.get(desk, SqlClient.SqlClient)
+    expect(plain(yield* sql`SELECT day, steps FROM health`)).toStrictEqual([{ day: "2026-12-24", steps: 1234 }])
+    expect(plain(yield* sql`SELECT device, at, event FROM gym`)).toStrictEqual([
+      { device: "watch", at: midnight, event: "garmin:9" }
+    ])
+
+    // Too busy: again the next time. A refused key: not before the one after.
+    status = 504
+    yield* Effect.flip(look("secret", late + 120 * minute))
+    status = 401
+    yield* Effect.flip(look("secret", late + 150 * minute))
+    yield* look("secret", late + 180 * minute)
+    expect(asked).toHaveLength(8)
+    expect(yield* share).toStrictEqual({ watched: late + 60 * minute })
+  }).pipe(Effect.scoped, Effect.provide([authorize(Effect.succeed(token)), server("cloud")]))
 )
 
 it.effect("keeps what you drank, from the app and from the watch", () =>

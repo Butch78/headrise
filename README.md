@@ -227,6 +227,9 @@ The monitor itself still has no internet access. Then:
   this computer reads the last four weeks and shares each day's steps, recorded walks, active minutes,
   resting heart rate, stress, Body Battery and logged water with your database. A workout with weights counts as a gym
   session. Where you were, your name and your heart rate through the day are left out.
+  To read it without a computer that is on, add the same key to the Worker in Cloudflare, under *Settings*,
+  *Variables and Secrets*, as a secret named `HEADRISE_GARMIN`. The computer then stops asking Garmin by itself,
+  and starts again if the Worker got nothing for six hours.
 - `sync/days.sh` shows the last two weeks from all devices.
 - After an update, run `sync/setup.sh` again to bring the app up to date. Or run `sync/automatic.sh` once: then
   GitHub deploys every pushed change in `sync/` after its tests pass (`.github/workflows/app.yml`). It stores the

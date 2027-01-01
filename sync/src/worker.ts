@@ -2,11 +2,12 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as SQL from "@alchemy.run/cloudflare/D1/SQL"
 import * as RemovalPolicy from "alchemy/RemovalPolicy"
 import { Config, Effect, Layer, Path } from "effect"
-import { Etag, HttpPlatform, HttpRouter } from "effect/http"
+import { Etag, FetchHttpClient, HttpPlatform, HttpRouter } from "effect/http"
 
 import { NudgeStore } from "./nudges.ts"
 import { post } from "./push.ts"
 import * as Server from "./server.ts"
+import { WatchStore } from "./watch.ts"
 
 // A run on GitHub starts without the local record, and finds what is there by these names. On your own
 // computer they are not set, and Alchemy keeps the names it made.
@@ -72,12 +73,21 @@ export default Cloudflare.Worker(
     const token = yield* Config.Redacted("HEADRISE_TOKEN")
     // You add this one to the Worker in Cloudflare yourself. A deployment leaves it alone as long as it is not set here.
     const key = yield* Config.Redacted("HEADRISE_CLAUDE_KEY").pipe(Config.withDefault(null))
+    // The same for your personal key from Garmin. Without it, the Worker reads nothing there.
+    const garmin = yield* Config.Redacted("HEADRISE_GARMIN").pipe(Config.withDefault(null))
     const d1 = yield* Cloudflare.D1.QueryDatabase(Database)
     // Looks every quarter of an hour whether there is something to say. Cloudflare's clock is UTC, so the hours are worked out there.
     yield* Cloudflare.Workers.cron("*/15 * * * *", ({ scheduledTime }) =>
       NudgeStore.look(token, scheduledTime, post).pipe(
         Effect.tapCause((cause) => Effect.logError("No reminders this time", cause)),
         Effect.provide(SQL.D1Layer(d1))
+      )
+    )
+    yield* Cloudflare.Workers.cron(WatchStore.WHEN, ({ scheduledTime }) =>
+      WatchStore.look(garmin, scheduledTime).pipe(
+        // Only the status and the address, never the key or what Garmin answered.
+        Effect.tapCause((cause) => Effect.logError("Nothing from Garmin this time", cause)),
+        Effect.provide([SQL.D1Layer(d1), FetchHttpClient.layer])
       )
     )
     return {

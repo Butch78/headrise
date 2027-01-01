@@ -24,17 +24,16 @@ export const read = Effect.gen(function* () {
 /** Workouts with weights count as gym sessions. Kept like events from the calendar, which never count
     twice on one day and leave the programme alone. */
 export const lifted = Effect.fnUntraced(function* (
-  workouts: ReadonlyArray<{ readonly id: number; readonly at: number }>
+  workouts: ReadonlyArray<{ readonly id: number; readonly at: number }>,
+  device: string
 ) {
   const sql = yield* SqlClient.SqlClient
-  const [device] = yield* sql<{ name: string }>`SELECT name FROM device`
-  for (const { id, at } of workouts) {
-    yield* sql`
-      INSERT INTO gym (id, device, at, source, event)
-      VALUES (${crypto.randomUUID().replaceAll("-", "")}, ${device?.name ?? "watch"}, ${at}, 'calendar', ${`garmin:${id}`})
-      ON CONFLICT (event) DO UPDATE SET at = excluded.at
-    `
-  }
+  yield* sql`
+    INSERT INTO gym (id, device, at, source, event)
+    SELECT lower(hex(randomblob(16))), ${device}, value ->> 'at', 'calendar', 'garmin:' || (value ->> 'id')
+    FROM json_each(${JSON.stringify(workouts)}) WHERE true
+    ON CONFLICT (event) DO UPDATE SET at = excluded.at
+  `
 })
 
 export * as HealthStore from "./health.ts"

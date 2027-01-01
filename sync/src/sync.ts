@@ -6,6 +6,7 @@ import { HttpApiClient, HttpApiMiddleware } from "effect/http-api"
 import { Authorized, HeadriseApi } from "./api.ts"
 import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
+import { HealthStore } from "./health.ts"
 import { History } from "./history.ts"
 import { ReadingStore } from "./reading.ts"
 import { Records } from "./records.ts"
@@ -50,4 +51,8 @@ export const shareGym = Effect.fn("Sync.shareGym")(function* (baseUrl: string) {
   if (everybody.reading !== undefined) {
     yield* ReadingStore.keep(everybody.reading)
   }
+  if (everybody.watch !== undefined) {
+    yield* HealthStore.keep(everybody.watch.days)
+  }
+  return { watched: everybody.watch?.at ?? null }
 })
