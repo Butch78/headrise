@@ -1,6 +1,8 @@
 package cards.fruit.headrise
 
 import android.app.NotificationManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -148,8 +150,20 @@ class PhoneTest {
         assertTrue(today.toString(), today.getInt("screen") >= 1)
         val apps = today.getJSONArray("apps")
         val named = (0 until apps.length()).map { apps.getJSONObject(it) }.associate { it.getString("app") to it.getInt("minutes") }
-        assertTrue(named.toString(), (named["Settings"] ?: 0) >= 1)
+        assertTrue("$named from ${happened()}", (named["Settings"] ?: 0) >= 1)
         assertEquals(80, store.today?.protein)
+    }
+
+    /** What Android says about the last minutes, to see why a count is wrong. */
+    private fun happened(): String {
+        val now = System.currentTimeMillis()
+        val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(now - 180_000, now)
+        val one = UsageEvents.Event()
+        val lines = mutableListOf<String>()
+        while (events.getNextEvent(one)) {
+            if (one.eventType in listOf(1, 2, 15, 16, 23, 26, 27)) lines += "${(one.timeStamp - now) / 100 / 10.0} ${one.eventType} ${one.packageName} ${one.className}"
+        }
+        return lines.joinToString("; ")
     }
 
     @Test
