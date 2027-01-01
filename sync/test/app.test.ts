@@ -34,7 +34,7 @@ import { GymPage } from "../app/GymPage.ts"
 import { activeThisWeek, usual } from "../app/HealthPage.ts"
 import { Leave, readAsked } from "../app/leave.ts"
 import { fat, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, swapsOf } from "../app/meals.ts"
-import { francs, MoneyPage } from "../app/MoneyPage.ts"
+import { francs, goalsOf, MoneyPage } from "../app/MoneyPage.ts"
 import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.ts"
 import { ago, ahead, birthdays, dueIn, dueNow, nextBirthday } from "../app/people.ts"
 import { backToApp, PhonePage } from "../app/PhonePage.ts"
@@ -812,23 +812,33 @@ it("says how long you were on your phone", () => {
   expect(usually([], "2027-01-01")).toBeNull()
 })
 
-it("writes amounts as on a Swiss bill", () => {
-  expect([francs(1_234_567), francs(20.5), francs(0)]).toStrictEqual(["CHF 1’234’567", "CHF 20.50", "CHF 0"])
+it("reads goals as you type them", () => {
+  expect([francs(1_234_567), francs(950), francs(0)]).toStrictEqual(["CHF 1’234’567", "CHF 950", "CHF 0"])
+  const row = { id: "tax" as const, saved: "1'200", target: "6000" }
+  expect(goalsOf([row, { id: "buffer", saved: "", target: "" }])).toStrictEqual([
+    { id: "tax", saved: 1200, target: 6000 },
+    { id: "buffer", saved: 0, target: null }
+  ])
+  expect(["-1", "12.5", "much"].map((target) => goalsOf([{ ...row, target }]))).toStrictEqual([null, null, null])
 })
 
-it.effect("notes that a bill is paid, and takes it back", () =>
+it.effect("changes what is put aside, and keeps the other goals", () =>
   Effect.gen(function* () {
-    const bill = { id: "a", name: "Example", amount: 95, due: "2026-12-20" }
-    const s = yield* HtmlScene.make(MoneyPage, { now: new Date(2026, 11, 31) })
-    s.loaded("bills", [bill])
-      .click(HtmlLocator.role("checkbox"))
-      .expectExact(ManageMoney.make({ payload: { _tag: "MarkBill", id: "a", paid: "2026-12-31" } }))
+    const s = yield* HtmlScene.make(MoneyPage, {})
+    s.loaded("goals", [{ id: "tax", saved: 100, target: 6000 }])
+      .click(button("Update"))
+      .click(button("Save"))
+      .expectExact(
+        ManageMoney.make({
+          payload: [
+            { id: "tax", saved: 100, target: 6000 },
+            { id: "buffer", saved: 0, target: null },
+            { id: "pillar", saved: 0, target: null }
+          ]
+        })
+      )
       .resolve(ManageMoney, undefined)
-      .loaded("bills", [])
-      .expect(HtmlLocator.role("status"))
-      .toHaveText(/Example is paid/u)
-    s.click(button("Undo"))
-      .expectExact(ManageMoney.make({ payload: { _tag: "MarkBill", id: "a", paid: null } }))
-      .resolve(ManageMoney, undefined)
+      .expect(button("Update"))
+      .toExist()
   })
 )

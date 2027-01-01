@@ -165,8 +165,8 @@ what you talked about. Removing a person removes every note about them.
 
 ## Money
 
-The *Money* page of [the app](#in-the-browser-and-on-several-devices) lists the bills you still have to pay, the next one
-first, and what they come to. Tick one when you have paid it.
+The *Money* page of [the app](#in-the-browser-and-on-several-devices) shows how far you are with three goals: tax, a
+safety buffer and pillar 3a. *Update* changes what you have put aside and how much it should become.
 
 ## Chat
 

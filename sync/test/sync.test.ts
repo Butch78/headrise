@@ -1692,31 +1692,28 @@ it.effect("lets the phone in once, to send its days and nothing else", () =>
   }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("phone")]))
 )
 
-it.effect("keeps your bills until they are paid, and tells devices nothing about them", () =>
+it.effect("keeps your money goals, and tells devices nothing about them", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(midnight)
     const app = yield* browser
     expect((yield* app("GET", "/api/money")).status).toBe(401)
-    expect((yield* app("POST", "/api/money", { _tag: "MarkBill", id: id(1), paid: null })).status).toBe(401)
+    expect((yield* app("POST", "/api/money", [])).status).toBe(401)
     yield* app("POST", "/api/sign-in", { code: yield* invite })
-    const act = (body: unknown) => app("POST", "/api/money", body).pipe(Effect.map((r) => r.status))
-    const names = app("GET", "/api/money").pipe(Effect.map((r) => r.body.map((bill: { name: string }) => bill.name)))
-    expect(yield* names).toStrictEqual([])
+    const keep = (body: unknown) => app("POST", "/api/money", body).pipe(Effect.map((r) => r.status))
+    const goals = app("GET", "/api/money").pipe(Effect.map((r) => r.body))
+    expect(yield* goals).toStrictEqual([])
 
-    const later = { _tag: "AddBill", id: id(1), name: "Later", amount: 20.5, due: "2027-02-01" }
-    expect(yield* act({ ...later, amount: -1 })).toBe(400)
-    yield* act(later)
-    yield* act(later)
-    yield* act({ _tag: "AddBill", id: id(2), name: "Sooner", amount: 10, due: "2027-01-01" })
-    expect(yield* names).toStrictEqual(["Sooner", "Later"])
+    const tax = { id: "tax", saved: 54_321, target: 65_432 }
+    const buffer = { id: "buffer", saved: 0, target: null }
+    expect(yield* keep([{ ...tax, saved: -1 }])).toBe(400)
+    expect(yield* keep([{ ...tax, id: "car" }])).toBe(400)
+    yield* keep([tax, buffer])
+    yield* keep([{ ...tax, saved: 54_322 }])
+    expect(yield* goals).toHaveLength(2)
+    expect(yield* goals).toStrictEqual(expect.arrayContaining([{ ...tax, saved: 54_322 }, buffer]))
     const answer = yield* (yield* client("")).history.gym({
       payload: { gym: [], lifts: [], settings: [], undone: [] }
     })
-    expect(JSON.stringify(answer)).not.toMatch(/Sooner|Later/u)
-
-    yield* act({ _tag: "MarkBill", id: id(2), paid: "2026-12-23" })
-    expect(yield* names).toStrictEqual(["Later"])
-    yield* act({ _tag: "MarkBill", id: id(2), paid: null })
-    expect(yield* names).toStrictEqual(["Sooner", "Later"])
+    expect(JSON.stringify(answer)).not.toMatch(/5432|65432/u)
   }).pipe(Effect.scoped, Effect.provide([authorize(Effect.succeed(token)), server("m")]))
 )

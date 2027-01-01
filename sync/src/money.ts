@@ -1,27 +1,24 @@
-// Money: the bills that you still have to pay. Migration 0019 made tables for a plan and spending too, which nothing uses now.
+// Money: what is put aside for a few goals. They are in the table "pots" of migration 0019, whose other tables nothing uses.
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
-import type { Bill, MoneyAction } from "./api.ts"
+import { GoalId } from "./api.ts"
+import type { MoneyGoal } from "./api.ts"
 
-/** The next one to pay first. */
+/** Only the ones that you have filled in. */
 export const read = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
-  return yield* sql<Bill>`SELECT id, name, amount, due FROM bills WHERE paid IS NULL ORDER BY due, rowid`
+  return yield* sql<MoneyGoal>`SELECT id, before AS saved, target FROM pots WHERE ${sql.in("id", GoalId.literals)}`
 })
 
-export const act = Effect.fnUntraced(function* (action: MoneyAction) {
+/** Replaces what was there for each of these. */
+export const keep = Effect.fnUntraced(function* (goals: ReadonlyArray<MoneyGoal>) {
   const sql = yield* SqlClient.SqlClient
-  switch (action._tag) {
-    case "AddBill": {
-      yield* sql`INSERT OR IGNORE INTO bills (id, name, amount, due) VALUES (${action.id}, ${action.name}, ${action.amount}, ${action.due})`
-      return
-    }
-    case "MarkBill": {
-      yield* sql`UPDATE bills SET paid = ${action.paid} WHERE id = ${action.id}`
-      return
-    }
-  }
+  const rows = JSON.stringify(goals)
+  yield* sql`
+    INSERT OR REPLACE INTO pots (id, name, kind, monthly, target, before)
+    SELECT value ->> 'id', value ->> 'id', 'saving', 0, value ->> 'target', value ->> 'saved' FROM json_each(${rows})
+  `
 })
 
 export * as MoneyStore from "./money.ts"

@@ -876,14 +876,36 @@ textarea {
 .facts.about strong {
   font-size: 1.2rem;
 }
-.bills small {
-  display: block;
-  font-size: 0.9rem;
-  color: var(--soft);
+.goals {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1.5rem;
 }
-.bills .late {
-  color: #8f2f00;
-  font-weight: 600;
+.goals li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.4rem 1rem;
+}
+.goals strong {
+  font-size: 1.15rem;
+}
+.goals span {
+  font-variant-numeric: tabular-nums;
+}
+.goals progress {
+  grid-column: 1 / -1;
+}
+.goal {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.goal legend {
+  padding: 0 0 0.35rem;
+  font-size: 1.15rem;
+  font-weight: 700;
 }
 .chat {
   list-style: none;

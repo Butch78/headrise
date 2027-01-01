@@ -134,7 +134,7 @@ export const AppNoDeps = Html.component({
                     : route._tag === "Chat"
                       ? ChatPage(h, { key: "chat", props: {} })
                       : route._tag === "Money"
-                        ? MoneyPage(h, { key: "money", props: { now: today } })
+                        ? MoneyPage(h, { key: "money", props: {} })
                         : route._tag === "Settings"
                           ? SettingsPage(h, {
                               key: "settings",

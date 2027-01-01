@@ -221,7 +221,7 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
         )
         .handle("readMoney", () => MoneyStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
         .handle("manageMoney", ({ payload }) =>
-          MoneyStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+          MoneyStore.keep(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
         )
         .handle("readChat", () =>
           ChatStore.read(assistant).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)

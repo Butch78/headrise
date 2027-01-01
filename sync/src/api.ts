@@ -648,23 +648,16 @@ export class PhoneGroup extends HttpApiGroup.make("phone")
   .middleware(PhoneKey) {}
 
 export const MONEY_LIMITS = { amount: 1_000_000 } as const
-/** One that you still have to pay. */
-export const Bill = Schema.Struct({ id: Schema.String, name: Schema.String, amount: Schema.Finite, due: DayName })
-export type Bill = typeof Bill.Type
-export const MoneyAction = Schema.TaggedUnion({
-  AddBill: {
-    id: Id,
-    name: Name,
-    amount: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: MONEY_LIMITS.amount })),
-    due: DayName
-  },
-  /** Null takes it back. */
-  MarkBill: { id: Id, paid: Schema.NullOr(DayName) }
-})
-export type MoneyAction = typeof MoneyAction.Type
+const Francs = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MONEY_LIMITS.amount }))
+export const GoalId = Schema.Literals(["tax", "buffer", "pillar"])
+export type GoalId = typeof GoalId.Type
+/** What is put aside for one thing, and how much it should become. */
+export const MoneyGoal = Schema.Struct({ id: GoalId, saved: Francs, target: Schema.NullOr(Francs) })
+export type MoneyGoal = typeof MoneyGoal.Type
+const MoneyGoals = Schema.Array(MoneyGoal).check(Schema.isMaxLength(GoalId.literals.length))
 
-const readMoney = HttpApiEndpoint.get("readMoney", "/api/money", { success: Schema.Array(Bill) })
-const manageMoney = HttpApiEndpoint.post("manageMoney", "/api/money", { payload: MoneyAction, success: Schema.Void })
+const readMoney = HttpApiEndpoint.get("readMoney", "/api/money", { success: MoneyGoals })
+const manageMoney = HttpApiEndpoint.post("manageMoney", "/api/money", { payload: MoneyGoals, success: Schema.Void })
 
 export class AppGroup extends HttpApiGroup.make("app")
   .add(
