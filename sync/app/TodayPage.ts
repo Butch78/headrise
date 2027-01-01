@@ -29,7 +29,7 @@ import { byClaude, dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts
 import { birthdays, dueNow } from "./people.ts"
 import { credit, Pictures } from "./pictures.ts"
 import { AppRoute } from "./routes.ts"
-import { AIM, behind, drunk, hours, litres, noted, SLEEP } from "./today.ts"
+import { AIM, behind, drunk, hours, litres, noted, SLEEP, thisPastWeek } from "./today.ts"
 import type { Day } from "./today.ts"
 
 /** A glass, a can, a small bottle and a large one, in ml. */
@@ -215,7 +215,7 @@ export const TodayPage = Html.component({
               },
         read: night === null || (night.current === null && night.noted.length === 0) ? null : night.noted.length > 0,
         gym: { week, goal: gym.goal, left: 7 - ((now.getDay() + 6) % 7) - (went ? 1 : 0) },
-        weighed: eaten === null ? null : weight?.day === today,
+        weighed: eaten === null ? null : thisPastWeek(weight?.day, today),
         people:
           everyone === null
             ? null
@@ -229,11 +229,9 @@ export const TodayPage = Html.component({
       const ready = routine?.steps.includes("ready") === true
       // In the morning it comes first, and stays there once you are ready. Later it is folded further down.
       const first = routine !== null && isOpen(model.hour)
-      // The open list asks for the weight already.
-      const list = behind(day).filter(({ what }) => !(first && !ready && what === "Weight"))
+      const list = behind(day)
       const ticked = (step: MorningStep) => routine?.steps.includes(step) === true
       const did: Record<Step, boolean> = {
-        weight: day.weighed === true,
         water: (day.water ?? 0) > 0,
         exercises: routine?.done === true,
         shower: ticked("shower"),
@@ -241,7 +239,7 @@ export const TodayPage = Html.component({
         german: learning?.done === true,
         ready
       }
-      const tap = (step: Exclude<Step, "weight" | "water">) => {
+      const tap = (step: Exclude<Step, "water">) => {
         const done = !did[step]
         return step === "german"
           ? TodayMessage.MarkedGerman({ done })
@@ -257,16 +255,10 @@ export const TodayPage = Html.component({
             .children(did[step] ? "✓" : "")
         ]
         const button = h.button.attr("type", "button")
-        // Weight and water are taken back where they are noted.
-        if (step === "weight" || step === "water") {
-          if (did[step]) {
-            return h.div.class("step done").children(...words, h.span.class("hidden").children("Done"))
-          }
-          return step === "weight"
-            ? h.a
-                .class("step")
-                .attr("href", AppRoute.Health.href())
-                .children(...words)
+        // Water is taken back where it is noted.
+        if (step === "water") {
+          return did.water
+            ? h.div.class("step done").children(...words, h.span.class("hidden").children("Done"))
             : button
                 .class("step")
                 .disabled(busy)

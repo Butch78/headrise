@@ -149,7 +149,7 @@ a month. A night you read is worth 10 points, and a finished book 100.
 [The app](#in-the-browser-and-on-several-devices) opens on *Today*: protein, calories, water and steps, your habits,
 and what is behind for the time of day, so an empty morning is not a failure. One tap adds a glass or a bottle of water,
 and another notes how long you slept.
-Until noon it begins with your morning, step by step from getting up to going out: weight, water, exercises, shower,
+Until noon it begins with your morning, step by step from getting up to going out: water, exercises, shower,
 breakfast, German. What you noted elsewhere is ticked already, and a tick for water or German counts there too.
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.

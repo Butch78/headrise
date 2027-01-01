@@ -49,7 +49,7 @@ import { spent, usually } from "../app/ScreenTime.ts"
 import { goalFor, PHONE_SETTINGS, SettingsPage } from "../app/SettingsPage.ts"
 import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
-import { behind, drunk, litres, pace as pacing } from "../app/today.ts"
+import { behind, drunk, litres, pace as pacing, thisPastWeek } from "../app/today.ts"
 import type { Day } from "../app/today.ts"
 import { MORNING, TodayPage } from "../app/TodayPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
@@ -463,6 +463,9 @@ it("says what is behind by the time of day", () => {
     names({ hour: 23, protein: null, kcal: null, water: null, steps: null, german: null, read: null, weighed: null })
   ).toStrictEqual([])
   expect(pacing("water", 14)).toBe(0.5)
+  expect(
+    [undefined, "2026-12-28", "2026-12-29", "2027-01-04"].map((day) => thisPastWeek(day, "2027-01-04"))
+  ).toStrictEqual([false, false, true, true])
   expect([500, 1250, 330, 3000].map(litres)).toStrictEqual(["0.5 l", "1.25 l", "0.33 l", "3.0 l"])
 })
 
@@ -718,7 +721,7 @@ it.effect("goes through the morning, and folds it once you are ready", () =>
     const at = Effect.fnUntraced(function* (hour: number, steps: ReadonlyArray<"shower" | "ready">) {
       const s = yield* HtmlScene.make(TodayPage, { now: new Date(2027, 0, 4), gym, hour })
       return s
-        .loaded("food", { eaten: [], goal: null, usual: [], weights: [{ day, kg: 104.6 }] })
+        .loaded("food", { eaten: [], goal: null, usual: [], weights: [] })
         .loaded("water", { drinks: [], food: [], watch: null })
         .loaded("sleep", { minutes: 480, week: null })
         .loaded("morning", { done: false, steps })
@@ -729,7 +732,7 @@ it.effect("goes through the morning, and folds it once you are ready", () =>
     })
     const step = (name: RegExp) => HtmlLocator.role("button", { name })
     const s = yield* at(7.1, ["shower"])
-    s.expect(HtmlLocator.role("heading", { name: "Your morning, 2 of 7" }))
+    s.expect(HtmlLocator.role("heading", { name: "Your morning, 1 of 6" }))
       .toExist()
       .expect(step(/Shower/u))
       .toHaveAttribute("aria-pressed", "true")

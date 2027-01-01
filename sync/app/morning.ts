@@ -8,7 +8,6 @@ export const OPEN = [4, 12] as const
 export const GLASS = 500
 
 export const STEPS = [
-  { step: "weight", after: 0, what: "Weigh yourself", how: "Before you drink anything" },
   { step: "water", after: 0, what: "Drink a big glass of water", how: `Adds ${GLASS} ml to your water` },
   { step: "exercises", after: 5, what: "Do the exercises", how: "Ten easy minutes, shown below" },
   { step: "shower", after: 15, what: "Shower and skincare", how: null },

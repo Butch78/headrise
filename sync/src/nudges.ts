@@ -5,7 +5,7 @@ import { SqlClient } from "effect/sql"
 import { dayName } from "../app/day.ts"
 import { TARGET } from "../app/meals.ts"
 import { birthdays, dueNow } from "../app/people.ts"
-import { behind, drunk } from "../app/today.ts"
+import { behind, drunk, thisPastWeek } from "../app/today.ts"
 import type { Behind, Day } from "../app/today.ts"
 import { NUDGES } from "./api.ts"
 import type { Device, Nudge, NudgeAction, Nudges, Quiet } from "./api.ts"
@@ -67,7 +67,7 @@ const WORDS: Record<
   { readonly nudge: Nudge; readonly page: string; readonly says: (behind: Behind) => string }
 > = {
   Reading: { nudge: "reading", page: "/reading", says: () => "Note last night's pages." },
-  Weight: { nudge: "weight", page: "/health", says: () => "Weigh yourself before breakfast." },
+  Weight: { nudge: "weight", page: "/health", says: () => "No weight noted for a week." },
   Water: { nudge: "food", page: "/", says: ({ says }) => `Water: ${says}` },
   Protein: { nudge: "food", page: "/food", says: ({ says }) => `Protein: ${says}` },
   Homework: { nudge: "german", page: "/german", says: () => "Homework is due." },
@@ -210,7 +210,7 @@ const today = Effect.fnUntraced(function* (name: string, minute: number) {
     },
     read: night.current === null && night.noted.length === 0 ? null : night.noted.length > 0,
     gym: { week: 0, goal: 0, left: 7 },
-    weighed: food.weights[0]?.day === name,
+    weighed: thisPastWeek(food.weights[0]?.day, name),
     people: {
       birthdays: birthdays(people, name, 0)
         .filter(({ person }) => person.last !== name)

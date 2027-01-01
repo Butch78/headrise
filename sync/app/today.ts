@@ -15,7 +15,7 @@ const SLACK = 0.15
 const EVENING = 17
 /** After this, a lot of water only costs sleep. */
 const LATE = 21
-/** Weighed after breakfast, a weight does not compare with other mornings. */
+/** Until when a missing weight is worth a word: once a day is enough. */
 const MORNING = 11
 
 /** What part of the day's goal you would have by now, at an even pace. */
@@ -35,6 +35,10 @@ export const noted = ({ drinks, food }: Pick<Water, "drinks" | "food">): number 
 /** The larger count, since a drink that is in both should not count twice. */
 export const drunk = (water: Water): number => Math.max(noted(water), water.watch ?? 0)
 
+/** Whether a day is within the past week. The scales may be at the gym, so a weight is not asked for daily. */
+export const thisPastWeek = (day: string | undefined, today: string): boolean =>
+  day !== undefined && Date.parse(today) - Date.parse(day) < 7 * 24 * 3600 * 1000
+
 /** Null where nothing is known, which is not the same as nothing done. */
 export interface Day {
   /** Such as 14.5 for half past two. */
@@ -51,6 +55,7 @@ export interface Day {
   readonly read: boolean | null
   /** `left` is how many days this week still has, today included unless you went already. */
   readonly gym: { readonly week: number; readonly goal: number; readonly left: number }
+  /** Whether a weight was noted in the past week. */
   readonly weighed: boolean | null
   /** Names: whose birthday is today, unless you were in touch, and who it is time to be in touch with. */
   readonly people: { readonly birthdays: ReadonlyArray<string>; readonly due: ReadonlyArray<string> } | null
@@ -129,7 +134,7 @@ export const behind = (day: Day): ReadonlyArray<Behind> => {
     add("Reading", "Note last night's pages.", "Reading")
   }
   if (day.weighed === false && hour < MORNING) {
-    add("Weight", "Weigh yourself before breakfast.", "Health")
+    add("Weight", "None noted for a week. Weigh yourself at the gym, before you train.", "Health")
   }
   if (day.people !== null && day.people.due.length > 0) {
     const [first, ...more] = day.people.due

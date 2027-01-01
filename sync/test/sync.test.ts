@@ -1214,7 +1214,7 @@ it("encrypts notifications as in the example of the standard", async () => {
       expect(yield* at("2027-01-04T07:00")).toStrictEqual([
         {
           title: "Good morning",
-          body: "Note last night's pages.\nWeigh yourself before breakfast.",
+          body: "Note last night's pages.\nNo weight noted for a week.",
           page: "/",
           tag: "reminder"
         }

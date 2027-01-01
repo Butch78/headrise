@@ -11,7 +11,7 @@ import { readStanding, Standing, Subscribe } from "./push.ts"
 
 const ABOUT: Record<Nudge, { readonly name: string; readonly when: string }> = {
   reading: { name: "Last night's pages", when: "in the morning, if you have not noted them" },
-  weight: { name: "Weigh yourself", when: "in the morning, before breakfast" },
+  weight: { name: "Weigh yourself", when: "in the morning, after a week without a weight" },
   food: { name: "Water and protein", when: "in the afternoon and evening, if you are behind" },
   german: { name: "German and homework", when: "in the evening, if there is some to do" },
   people: { name: "Birthdays and keeping in touch", when: "in the afternoon, without names" }
