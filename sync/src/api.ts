@@ -521,6 +521,16 @@ const readNudges = HttpApiEndpoint.get("readNudges", "/api/nudges", { success: N
 const setNudges = HttpApiEndpoint.post("setNudges", "/api/nudges", { payload: NudgeAction, success: Schema.Void })
 const tryNudge = HttpApiEndpoint.post("tryNudge", "/api/nudges/try", { success: Tried })
 
+/** Your conversation or project in Claude, which the chat icon opens. Null for the chat of this app. */
+export const ClaudeAddress = Schema.String.check(
+  Schema.isPattern(/^https:\/\/claude\.ai\/[\w\-./?=&%#~]+$/u),
+  Schema.isMaxLength(300)
+)
+export const ChatLink = Schema.Struct({ address: Schema.NullOr(ClaudeAddress) })
+export type ChatLink = typeof ChatLink.Type
+const readChatLink = HttpApiEndpoint.get("readChatLink", "/api/chat-link", { success: ChatLink })
+const keepChatLink = HttpApiEndpoint.post("keepChatLink", "/api/chat-link", { payload: ChatLink, success: Schema.Void })
+
 /** The only one that may ask to read from outside, and the only address that its code is sent to. */
 export const CLAUDE = { id: "claude", back: "https://claude.ai/api/mcp/auth_callback" } as const
 
@@ -663,6 +673,8 @@ export class AppGroup extends HttpApiGroup.make("app")
     readNudges,
     setNudges,
     tryNudge,
+    readChatLink,
+    keepChatLink,
     readClaude,
     allowClaude,
     stopClaude,

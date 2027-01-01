@@ -176,6 +176,9 @@ second one.
 - It keeps short notes about what you tell it. The page lists them, and you can remove each one.
 - Your questions, the notes and what it looks up go to Anthropic. The conversation and the notes stay in your database.
 
+To open a project or conversation of yours in Claude instead, paste its link under *Connections* in *Settings*. The chat
+icon then opens that. The link is kept in your database.
+
 ## Claude reads along
 
 [Claude](https://claude.ai/) can look up what the app has recorded and note things for you, in any of your chats. In Claude, add a custom connector

@@ -66,7 +66,8 @@ const server = (name: string, assistant?: Assistant, post?: Post) =>
         "../migrations/0014_claude.sql",
         "../migrations/0015_claude_adds.sql",
         "../migrations/0016_phone.sql",
-        "../migrations/0017_visits.sql"
+        "../migrations/0017_visits.sql",
+        "../migrations/0018_links.sql"
       )
     ),
     Layer.provideMerge(NodeHttpServer.layerTest)
@@ -640,6 +641,26 @@ it.effect("keeps the morning routine", () =>
     yield* app("POST", "/api/morning", { day, done: false })
     expect((yield* app("GET", path)).body).toStrictEqual({ done: false })
   }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("morning")]))
+)
+
+it.effect("keeps the link of the chat icon, and only one to Claude", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    const path = "/api/chat-link"
+    const address = "https://claude.ai/code/project/chan_1"
+    expect((yield* app("GET", path)).status).toBe(401)
+    expect((yield* app("POST", path, { address })).status).toBe(401)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    expect((yield* app("GET", path)).body).toStrictEqual({ address: null })
+    yield* app("POST", path, { address })
+    for (const wrong of ["https://claude.ai.example.com/a", "http://claude.ai/a", "intent://claude.ai/a"]) {
+      expect((yield* app("POST", path, { address: wrong })).status).toBe(400)
+    }
+    expect((yield* app("GET", path)).body).toStrictEqual({ address })
+    yield* app("POST", path, { address: null })
+    expect((yield* app("GET", path)).body).toStrictEqual({ address: null })
+  }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("links")]))
 )
 
 it.effect("keeps your German, and reminds you once at the desk", () =>

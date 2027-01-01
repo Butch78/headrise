@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 
 import { Allow } from "../src/api.ts"
 import { ChatPage } from "./ChatPage.ts"
-import { live, LookAgain, ReadGym } from "./client.ts"
+import { live, LookAgain, ReadChatLink, ReadGym } from "./client.ts"
 import { ConnectPage } from "./ConnectPage.ts"
 import { Draft, SaveDraft } from "./draft.ts"
 import { canBuzz, Cheer, readChoice, SaveChoice } from "./feel.ts"
@@ -60,7 +60,7 @@ export const AppNoDeps = Html.component({
   }),
   model: Schema.Struct({ route: AppRoute }),
   message: AppMessage,
-  queries: { gym: { query: ReadGym, args: () => ({}) } }
+  queries: { gym: { query: ReadGym, args: () => ({}) }, link: { query: ReadChatLink, args: () => ({}) } }
 }).make({
   init: ($) => ({ route: $.props.route }),
   subscriptions: ({ model }) => [
@@ -75,6 +75,8 @@ export const AppNoDeps = Html.component({
     // Midnight, so that the pages change only when the day does.
     const today = new Date(new Date().toDateString())
     const ago = "search" in route && "day" in route.search ? daysAgo(today, route.search.day) : 0
+    // Until you keep an address in Settings, the chat is the one of this app.
+    const project = AsyncResult.getOrElse(h.queries.link, () => ({ address: null })).address
     return AsyncResult.matchWithError(h.queries.gym, {
       onInitial: () => h.main.attr("aria-busy", "true").children(h.p.class("soft").children("Loading…")),
       onSuccess: ({ value }) =>
@@ -89,7 +91,11 @@ export const AppNoDeps = Html.component({
           ),
           h.div.class("tools").children(
             h.a
-              .attrs({ href: AppRoute.Chat.href(), "aria-label": "Chat", "aria-current": mark(route, "Chat", []) })
+              .attrs(
+                project === null
+                  ? { href: AppRoute.Chat.href(), "aria-label": "Chat", "aria-current": mark(route, "Chat", []) }
+                  : { href: project, target: "_blank", rel: "noreferrer", "aria-label": "Chat in Claude" }
+              )
               .children(Icon(h, "Chat")),
             h.a
               .attrs({

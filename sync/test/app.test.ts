@@ -14,6 +14,7 @@ import {
   AllowClaude,
   AllowPhone,
   Eat,
+  KeepChatLink,
   Learn,
   LookAgain,
   SetNudges,
@@ -656,6 +657,7 @@ it.effect("has every setting on one page", () =>
         .loaded("food", { eaten: [], goal: null, usual: [], weights: [{ day: "2026-12-31", kg: 105 }] })
         .loaded("german", { done: false, homework: [], hour: 17 })
         .loaded("nudges", { here: true, key: "key", on: [], quiet: { from: 1260, to: 450 } })
+        .loaded("link", { address: null })
         .loaded("claude", { connected: true, adds: true, added: [] })
         .loaded("screen", { connected: true, days: [], apps: [] })
     })
@@ -674,6 +676,10 @@ it.effect("has every setting on one page", () =>
       .click(button("Stop reminding me at my computer"))
       .expectExact(Learn.make({ payload: { _tag: "SetHour", hour: null } }))
       .resolve(Learn, undefined)
+      .type(HtmlLocator.label("Your Claude project"), " https://claude.ai/code/project/chan_1 ")
+      .submit(HtmlLocator.label("Your Claude project"))
+      .expectExact(KeepChatLink.make({ payload: { address: "https://claude.ai/code/project/chan_1" } }))
+      .resolve(KeepChatLink, undefined)
       .click(button("Open phone settings"))
       .expectExact(Leave.make({ to: PHONE_SETTINGS }))
       .resolve(Leave, undefined)

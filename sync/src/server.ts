@@ -13,6 +13,7 @@ import { FoodStore } from "./food.ts"
 import { GermanStore } from "./german.ts"
 import { GymStore } from "./gym.ts"
 import { HealthStore } from "./health.ts"
+import { LinkStore } from "./links.ts"
 import { MorningStore } from "./morning.ts"
 import { NudgeStore } from "./nudges.ts"
 import { PeopleStore } from "./people.ts"
@@ -225,6 +226,12 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
         )
         .handle("tidyChat", ({ payload }) =>
           ChatStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readChatLink", () =>
+          LinkStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("keepChatLink", ({ payload }) =>
+          LinkStore.keep(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
         )
         .handle("readNudges", () =>
           Effect.flatMap(HttpApiBuilder.securityDecode(cookie), (key) => NudgeStore.read(key, token)).pipe(

@@ -3,15 +3,17 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-import { FOOD_LIMITS, Gym, HOURS, MINUTES } from "../src/api.ts"
-import type { Action, Food } from "../src/api.ts"
+import { ClaudeAddress, FOOD_LIMITS, Gym, HOURS, MINUTES } from "../src/api.ts"
+import type { Action, ChatLink, Food } from "../src/api.ts"
 import { LIFTS, Maxes } from "../src/nsuns.ts"
 import {
   Act,
   AddDevice,
   Eat,
+  KeepChatLink,
   Learn,
   LookAgain,
+  ReadChatLink,
   ReadClaude,
   ReadFood,
   ReadGerman,
@@ -48,6 +50,9 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   ChoseCut: { cut: Schema.Boolean },
   ChoseWeights: { maxes: Maxes },
   ChangedHour: { hour: Schema.NullOr(Schema.Int) },
+  TypedLink: { value: Schema.String },
+  SubmittedLink: {},
+  ClickedForgetLink: {},
   ClickedPhoneSettings: {},
   ClickedStopPhone: {},
   ClickedAddDevice: {},
@@ -56,6 +61,9 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   Saved: { said: Schema.NullOr(Schema.String) },
   Failed: { behind: Schema.Boolean }
 })
+
+const isClaude = Schema.is(ClaudeAddress)
+const LINKED = "Saved. The chat icon opens it from now on."
 
 const failed = (error: { readonly _tag: string }) =>
   SettingsMessage.Failed({ behind: error._tag === "Unauthorized" || error._tag === "Conflict" })
@@ -76,6 +84,7 @@ export const SettingsPage = Html.component({
   }),
   model: Schema.Struct({
     protein: Schema.String,
+    link: Schema.String,
     code: Schema.NullOr(Schema.String),
     said: Schema.NullOr(Schema.String),
     trouble: Schema.NullOr(Schema.String)
@@ -85,11 +94,12 @@ export const SettingsPage = Html.component({
     food: { query: ReadFood, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     german: { query: ReadGerman, args: ({ props }) => ({ query: { day: dayName(props.now) } }) },
     nudges: { query: ReadNudges, args: () => ({}) },
+    link: { query: ReadChatLink, args: () => ({}) },
     claude: { query: ReadClaude, args: () => ({}) },
     screen: { query: ReadScreen, args: ({ props }) => ({ query: { day: dayName(props.now) } }) }
   }
 }).make({
-  init: () => ({ protein: "", code: null, said: null, trouble: null }),
+  init: () => ({ protein: "", link: "", code: null, said: null, trouble: null }),
   update: ($, message) => {
     const quiet = $.evolve({ said: null, trouble: null })
     const aim = (grams: number) =>
@@ -111,6 +121,19 @@ export const SettingsPage = Html.component({
       ChoseWeights: ({ maxes }) => quiet.run(act({ _tag: "SetMaxes", maxes }, "Weights saved.")),
       ChangedHour: ({ hour }) =>
         quiet.run(Learn.make({ payload: { _tag: "SetHour", hour } }).pipe(Command.match(saved(null)))),
+      TypedLink: ({ value }) => $.evolve({ link: value }),
+      SubmittedLink: () => {
+        const address = $.model.link.trim()
+        return isClaude(address)
+          ? quiet.run(KeepChatLink.make({ payload: { address } }).pipe(Command.match(saved(LINKED))))
+          : $.model
+      },
+      ClickedForgetLink: () =>
+        quiet.run(
+          KeepChatLink.make({ payload: { address: null } }).pipe(
+            Command.match(saved("The chat icon opens the chat in this app again."))
+          )
+        ),
       ClickedPhoneSettings: () => $.run(Leave.make({ to: PHONE_SETTINGS }).pipe(Command.asNoop)),
       ClickedStopPhone: () =>
         quiet.run(
@@ -126,7 +149,12 @@ export const SettingsPage = Html.component({
         ),
       GotCode: ({ code }) => $.evolve({ code }),
       ClickedSignOut: () => quiet.run(SignOut.make({}).pipe(Command.match(saved(null)))),
-      Saved: ({ said }) => $.evolve({ said, ...(said === "Protein goal saved." ? { protein: "" } : {}) }),
+      Saved: ({ said }) =>
+        $.evolve({
+          said,
+          ...(said === "Protein goal saved." ? { protein: "" } : {}),
+          ...(said === LINKED ? { link: "" } : {})
+        }),
       Failed: ({ behind }) => {
         const told = $.evolve({ trouble: "That was not saved. Check your connection and try again." })
         return behind ? told.run(LookAgain.make().pipe(Command.asNoop)) : told
@@ -136,8 +164,9 @@ export const SettingsPage = Html.component({
   view: (h, model) => {
     const { gym, address, initialFeel, canBuzz, android } = h.props
     const { programme } = gym
-    const { food, german, nudges, claude, screen } = h.queries
-    const busy = h.isRunning(Act) || h.isRunning(Eat) || h.isRunning(Learn) || h.isRunning(StopPhone)
+    const { food, german, nudges, link, claude, screen } = h.queries
+    const busy =
+      h.isRunning(Act) || h.isRunning(Eat) || h.isRunning(Learn) || h.isRunning(KeepChatLink) || h.isRunning(StopPhone)
     /** One part that does not load leaves the others as they are. */
     const loaded = <A, E, B>(result: AsyncResult.AsyncResult<A, E>, show: (value: A) => B) =>
       AsyncResult.match(result, {
@@ -258,6 +287,47 @@ export const SettingsPage = Html.component({
             .children("Stop reminding me at my computer")
       )
 
+    const chat = ({ address }: ChatLink) =>
+      h.div.class("part").children(
+        h.form
+          .class("inline")
+          .attr("novalidate", "")
+          .on("submit", SettingsMessage.SubmittedLink())
+          .children(
+            h.label.class("field").children(
+              h.span("Your Claude project"),
+              h.input
+                .attrs({
+                  type: "url",
+                  inputmode: "url",
+                  autocomplete: "off",
+                  maxlength: "300",
+                  placeholder: "https://claude.ai/…"
+                })
+                .value(model.link)
+                .on("input", ({ value }) => SettingsMessage.TypedLink({ value }))
+            ),
+            h.button
+              .attr("type", "submit")
+              .disabled(busy || !isClaude(model.link.trim()))
+              .children("Save")
+          ),
+        h.p
+          .class("soft")
+          .children(
+            address === null
+              ? "Paste its link, and the chat icon at the top opens it. Now it opens the chat in this app."
+              : "The chat icon at the top opens your project in Claude. Paste another link to change it."
+          ),
+        address !== null && h.p(h.a.attr("href", AppRoute.Chat.href()).children("Open the chat in this app")),
+        address !== null &&
+          h.button
+            .attr("type", "button")
+            .disabled(busy)
+            .on("click", SettingsMessage.ClickedForgetLink())
+            .children("Forget the link")
+      )
+
     const phone = (connected: boolean) =>
       connected
         ? h.div
@@ -321,6 +391,7 @@ export const SettingsPage = Html.component({
           "Claude in your chats",
           state(claude, ({ connected }) => (connected ? "Connected" : "Not connected"))
         ),
+        loaded(link, chat),
         loaded(screen, ({ connected }) => phone(connected))
       ),
       h.section(
