@@ -89,10 +89,10 @@ export const Workout = Html.component({
                   .attrs({
                     type: "button",
                     "aria-pressed": done ? "true" : "false",
-                    "aria-label": `${extra.name}, set ${n + 1}: ${extra.reps.replace("-", " to ")} repeats`
+                    "aria-label": `${extra.name}, set ${n + 1}: ${extra.reps.replace("-", " to ")} ${extra.unit}`
                   })
                   .on("click", WorkoutMessage.ToggledSet({ set: id }))
-                  .children(h.strong(extra.reps.replace("-", "–")), h.span("repeats"))
+                  .children(h.strong(extra.reps.replace("-", "–")), h.span(extra.unit))
               )
             })
           )
@@ -100,7 +100,13 @@ export const Workout = Html.component({
       ),
       h.p.class("soft").children(
         plan.cut
-          ? "Tap a set when it is done. + means as many as you can do well, but stop with one or two left. 6 or more raise the weight. Where no weight is given, add some once every set reaches the higher number."
+          ? (plan.top === null
+            ? "Tap a set when it is done, and stop each with two or three good repeats left. "
+            : "Tap a set when it is done. + means as many as you can do well, but stop with two or three left. 6 or more raise the weight. ") +
+            (plan.workout === "squat" || plan.workout === "deadlift"
+              ? "Squats and deadlifts do not get heavier by themselves: change them under Weights and goal once a few weeks felt good. "
+              : "") +
+            "Where no weight is given, add some once every set reaches the higher number."
           : "Tap a set when it is done. + means as many as you can do well."
       ),
       plan.top !== null && Stepper(h, {

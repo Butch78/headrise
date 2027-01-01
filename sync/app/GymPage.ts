@@ -193,7 +193,7 @@ export const GymPage = Html.component({
               h.span(
                 s.workout === null
                   ? FROM[s.source]
-                  : WORKOUT_NAMES[s.workout] + (s.workout === "volume" ? "" : `, ${s.reps} in the top set`)
+                  : WORKOUT_NAMES[s.workout] + (s.workout === "volume" || !s.reps ? "" : `, ${s.reps} in the top set`)
               )
             )
           )
@@ -220,7 +220,9 @@ export const GymPage = Html.component({
           .on("click", GymMessage.ChoseCut({ cut: !programme.next.cut }))
           .children(programme.next.cut ? "Go back to full nSuns" : "Use the version for a cut"),
         programme !== null && h.p.class("soft").children(
-          "These are your training maxes, about 90% of what you can lift once. They go up by themselves after a good set. If a lift stalls, take a tenth off."
+          programme.next.cut
+            ? "These are your training maxes, about 90% of what you can lift once. In this version only the bench goes up by itself. If a lift stalls, take a tenth off."
+            : "These are your training maxes, about 90% of what you can lift once. They go up by themselves after a good set. If a lift stalls, take a tenth off."
         ),
         programme !== null && Weights(h, {
           key: LIFTS.map((lift) => programme.maxes[lift]).join(" "),

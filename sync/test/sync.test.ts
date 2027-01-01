@@ -116,7 +116,7 @@ it("reckons nSuns like the desktop does", () => {
       top: mine.top,
       names: mine.exercises.map((e) => e.name),
       sets: mine.exercises.map((e) => e.sets.map((s) => [s.kg, s.reps, s.orMore])),
-      extras: mine.extras.map((e) => [e.name, e.sets, e.reps])
+      extras: mine.extras.map((e) => [e.name, e.sets, e.reps, e.unit])
     }).toEqual(said)
   }
   for (const [raises, cut] of [[nsuns.raises, false], [nsuns.cutRaises, true]] as const) {
@@ -302,7 +302,7 @@ it.effect("begins the programme in the browser", () =>
     // The version for a cut keeps the weights, raises them later, and goes on from the bench to the deadlift.
     yield* app("POST", "/api/gym", { _tag: "SetCut", cut: true })
     let last: number | null = null
-    for (const [workout, reps, raise] of [["volume", 0, null], ["squat", 5, null], ["bench", 8, { lift: "bench", kg: 2.5 }]]) {
+    for (const [workout, reps, raise] of [["volume", 0, null], ["squat", 12, null], ["bench", 8, { lift: "bench", kg: 2.5 }]]) {
       const next = (yield* app("GET", "/api/gym")).body
       expect(next.programme.next).toMatchObject({ workout, cut: true })
       expect((yield* app("POST", "/api/gym", { _tag: "Done", workout, reps, last })).body).toEqual(raise)

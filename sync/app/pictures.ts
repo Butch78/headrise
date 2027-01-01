@@ -16,17 +16,18 @@ export const PICTURES: Readonly<Record<string, string>> = {
   "Lateral raise": "lateral-raise",
   "Triceps pushdown": "tricep-pushdown",
   "Calf raise": "calf-raise",
-  "Cable crunch": "cable-crunch",
+  "Pallof press": "pallof-press",
   "Pull-up or pulldown": "pull-up",
   "Seated cable row": "seated-row",
   "Biceps curl": "bicep-curl",
   "Leg press": "leg-press",
   "Incline curl": "incline-dumbbell-curl",
   "Overhead triceps extension": "overhead-tricep-extension",
-  "Hanging knee raise": "hanging-knee-raise",
+  Plank: "plank",
+  "One-dumbbell carry": "farmer-carry",
   "Push-ups": "push-up",
   Squats: "bodyweight-squat",
-  "Dead bugs": "dead-bug",
+  "Bird dog": "bird-dog",
   "Side plank": "side-plank"
 }
 
@@ -34,7 +35,7 @@ export const PICTURES: Readonly<Record<string, string>> = {
 export const picturesOf = (name: string): ReadonlyArray<string> => {
   const file = PICTURES[name]
   if (file === undefined) return []
-  return (file === "side-plank" ? [1] : [1, 2]).map((n) => `/exercises/${file}-${n}.svg`)
+  return (file === "side-plank" || file === "plank" ? [1] : [1, 2]).map((n) => `/exercises/${file}-${n}.svg`)
 }
 
 export const Pictures = <M>(h: Html.H<M>, name: string) => {

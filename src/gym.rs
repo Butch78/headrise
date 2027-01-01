@@ -39,7 +39,7 @@ fn list(plan: &Plan) -> String {
         }
     }
     for e in plan.extras {
-        text += &format!("{}\n  {} x {}\n", e.name, e.sets, e.reps);
+        text += &format!("{}\n  {} x {} {}\n", e.name, e.sets, e.reps, e.unit);
     }
     text + "\n+ means as many as you can do well."
 }

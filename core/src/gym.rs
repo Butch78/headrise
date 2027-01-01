@@ -121,9 +121,9 @@ const SECOND_LEGS: Sets = &[
 
 // While you eat less: fewer heavy sets, none close to your limit, and the week starts with the incline.
 const CUT_HEAVY: Sets = &[(70, 5), (80, 5), (90, 5), (80, 6), (80, 6), (75, 8)];
-const CUT_DEADLIFT: Sets = &[(70, 5), (80, 5), (90, 5), (80, 5)];
+const CUT_DEADLIFT: Sets = &[(60, 5), (70, 5), (75, 5), (75, 5)];
 const CUT_INCLINE: Sets = &[(70, 8), (80, 6), (85, 6), (85, 6), (80, 8)];
-const CUT_ROMANIAN: Sets = &[(60, 8), (65, 8), (65, 8)];
+const CUT_ROMANIAN: Sets = &[(50, 8), (55, 8), (55, 8)];
 
 /// The set that decides whether the training max goes up: as many as you can with 95%, or 90% in a cut.
 const TOP: usize = 2;
@@ -141,6 +141,8 @@ pub struct Extra {
     pub name: &'static str,
     pub sets: u32,
     pub reps: &'static str,
+    /// What is counted, such as repeats or seconds.
+    pub unit: &'static str,
 }
 
 struct Workout {
@@ -159,7 +161,16 @@ const fn part(name: &'static str, lift: Lift, share: f32, sets: Sets) -> Part {
 }
 
 const fn extra(name: &'static str, sets: u32, reps: &'static str) -> Extra {
-    Extra { name, sets, reps }
+    held(name, sets, reps, "repeats")
+}
+
+const fn held(name: &'static str, sets: u32, reps: &'static str, unit: &'static str) -> Extra {
+    Extra {
+        name,
+        sets,
+        reps,
+        unit,
+    }
 }
 
 static WORKOUTS: [Workout; 5] = [
@@ -227,7 +238,7 @@ static CUT_WORKOUTS: [Workout; 4] = [
         extras: &[
             extra("Lateral raise", 3, "12-20"),
             extra("Calf raise", 3, "10-15"),
-            extra("Cable crunch", 3, "10-15"),
+            held("Pallof press", 3, "10-12", "each side"),
         ],
     },
     Workout {
@@ -238,6 +249,7 @@ static CUT_WORKOUTS: [Workout; 4] = [
             extra("Seated cable row", 3, "10-12"),
             extra("Lateral raise", 4, "12-20"),
             extra("Biceps curl", 3, "8-12"),
+            held("One-dumbbell carry", 2, "30-40", "m each side"),
         ],
     },
     Workout {
@@ -248,7 +260,7 @@ static CUT_WORKOUTS: [Workout; 4] = [
             extra("Lateral raise", 4, "12-20"),
             extra("Incline curl", 3, "10-12"),
             extra("Overhead triceps extension", 3, "10-15"),
-            extra("Hanging knee raise", 3, "8-15"),
+            held("Plank", 3, "30-45", "seconds"),
         ],
     },
 ];
@@ -258,8 +270,13 @@ const CUT: u32 = 0;
 
 impl Workout {
     /// The bench is trained twice a week, and only the heavy day has a set that decides.
-    fn decides(&self) -> bool {
-        self.id != "volume"
+    /// In a cut, you raise the squat and the deadlift yourself.
+    fn decides(&self, days: u32) -> bool {
+        if days == CUT {
+            self.id == "bench"
+        } else {
+            self.id != "volume"
+        }
     }
 
     fn main(&self) -> Lift {
@@ -269,14 +286,13 @@ impl Workout {
     /// How much the training max goes up after this many repeats in the set that decides, in kg.
     fn raise(&self, reps: u32, days: u32) -> f32 {
         let lift = self.main();
-        if !self.decides() {
+        if !self.decides(days) {
             0.0
         } else if days != CUT {
             lift.raise(reps)
         } else {
             match reps {
                 0..=5 => 0.0,
-                8.. if matches!(lift, Lift::Squat | Lift::Deadlift) => 5.0,
                 _ => 2.5,
             }
         }
@@ -337,7 +353,8 @@ fn plan(workout: &'static Workout, days: u32, maxes: [f32; 4]) -> Plan {
             reps: *reps,
             // In a cut only the set that decides is open-ended.
             or_more: p == 0
-                && ((days != CUT && n + 1 == part.sets.len()) || (n == TOP && workout.decides())),
+                && ((days != CUT && n + 1 == part.sets.len())
+                    || (n == TOP && workout.decides(days))),
         };
         Exercise {
             name: part.name,
@@ -348,7 +365,7 @@ fn plan(workout: &'static Workout, days: u32, maxes: [f32; 4]) -> Plan {
     Plan {
         days,
         maxes,
-        top: workout.decides().then(|| exercises[0].sets[TOP].kg),
+        top: workout.decides(days).then(|| exercises[0].sets[TOP].kg),
         exercises,
         extras: workout.extras,
     }
@@ -614,7 +631,8 @@ mod tests {
                         .iter()
                         .map(|e| format!("[{}]", sets(e)))
                         .collect();
-                    let extra = |e: &Extra| format!("[{:?},{},{:?}]", e.name, e.sets, e.reps);
+                    let extra =
+                        |e: &Extra| format!("[{:?},{},{:?},{:?}]", e.name, e.sets, e.reps, e.unit);
                     let extras: Vec<String> = p.extras.iter().map(extra).collect();
                     cases.push(format!(
                         "{{\"last\":{},\"days\":{days},\"maxes\":{m:?},\"workout\":{:?},\"top\":{},\"names\":{names:?},\"sets\":[{}],\"extras\":[{}]}}",
@@ -681,7 +699,8 @@ mod tests {
         assert_eq!(p.exercises[0].name, "Incline bench press");
         assert!(p.exercises[0].sets.iter().all(|s| !s.or_more));
         assert_eq!(h.finish_workout(0).unwrap(), None);
-        for (reps, up) in [(5, None), (7, Some((Lift::Bench, 2.5)))] {
+        // However many repeats, the squat waits for you.
+        for (reps, up) in [(12, None), (7, Some((Lift::Bench, 2.5)))] {
             std::thread::sleep(std::time::Duration::from_millis(3));
             assert_eq!(h.finish_workout(reps).unwrap(), up);
         }

@@ -107,7 +107,7 @@ Rectangle {
         width: parent.width
         visible: root.plan !== null && root.plan.extras.length > 0
         color: root.ink
-        text: root.plan ? root.plan.extras.map(([name, sets, reps]) => `${name}: ${sets} × ${reps.replace("-", "–")}`).join("\n") : ""
+        text: root.plan ? root.plan.extras.map(([name, sets, reps, unit]) => `${name}: ${sets} × ${reps.replace("-", "–")}${unit === "repeats" ? "" : " " + unit}`).join("\n") : ""
       }
       Stepper {
         id: reps

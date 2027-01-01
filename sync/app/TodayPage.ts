@@ -18,10 +18,11 @@ const SIZES = [250, 330, 500, 750] as const
 const NIGHTS = [4, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const
 /** Easy on purpose: it must not cost the heavy lifts anything. */
 export const MORNING = [
-  ["Push-ups", "10 to 15"],
-  ["Squats", "15"],
-  ["Dead bugs", "8 each side"],
-  ["Side plank", "20 to 30 seconds each side"]
+  ["Curl-up", "One knee bent, hands under your lower back. Lift only your head and shoulders, a little."],
+  ["Side plank", "On your knees if that is steadier."],
+  ["Bird dog", "Opposite arm and leg long, hips level."],
+  ["Push-ups", "10, well before it gets hard. None on a day with bench press."],
+  ["Squats", "10, slow and easy."]
 ] as const
 
 /** The larger count, since a drink that is in both should not count twice. */
@@ -187,7 +188,7 @@ export const TodayPage = Html.component({
             h.li.key(name).children(Pictures(h, name), h.strong(name), h.span(much))
           )),
           !routine.done && h.p.class("soft").children(
-            "Two easy rounds after you weigh yourself. One counts too. No push-ups on a day with bench press."
+            "After you weigh yourself. For the first three, hold for about 10 seconds: 3 times on each side, a short rest, then 2, then 1. Then one round of the rest. Only the first three count too."
           ),
           h.button.attrs({ type: "button", "aria-pressed": routine.done ? "true" : "false" }).disabled(h.isRunning(MarkMorning))
             .on("click", TodayMessage.MarkedMorning({ done: !routine.done }))

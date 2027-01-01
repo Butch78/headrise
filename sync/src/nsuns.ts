@@ -36,7 +36,7 @@ export const Exercise = Schema.Struct({ name: Schema.String, sets: Schema.Array(
 export type Exercise = typeof Exercise.Type
 
 /** Smaller work without a training max: the weight is the one you can do that many repeats with. */
-export const Extra = Schema.Struct({ name: Schema.String, sets: Schema.Int, reps: Schema.String })
+export const Extra = Schema.Struct({ name: Schema.String, sets: Schema.Int, reps: Schema.String, unit: Schema.String })
 export type Extra = typeof Extra.Type
 
 /** Percent of the training max, and repeats. */
@@ -51,9 +51,9 @@ const SECOND_LEGS: Sets = [[50, 5], ...SECOND.slice(1)]
 
 // While you eat less: fewer heavy sets, none close to your limit, and the week starts with the incline.
 const CUT_HEAVY: Sets = [[70, 5], [80, 5], [90, 5], [80, 6], [80, 6], [75, 8]]
-const CUT_DEADLIFT: Sets = [[70, 5], [80, 5], [90, 5], [80, 5]]
+const CUT_DEADLIFT: Sets = [[60, 5], [70, 5], [75, 5], [75, 5]]
 const CUT_INCLINE: Sets = [[70, 8], [80, 6], [85, 6], [85, 6], [80, 8]]
-const CUT_ROMANIAN: Sets = [[60, 8], [65, 8], [65, 8]]
+const CUT_ROMANIAN: Sets = [[50, 8], [55, 8], [55, 8]]
 
 /** The set that decides whether the training max goes up: as many as you can with 95%, or 90% in a cut. */
 const TOP = 2
@@ -74,7 +74,7 @@ interface Workout {
 
 const main = (lift: LiftId, sets: Sets): Part => ({ name: LIFT_NAMES[lift], of: [lift, 1], sets })
 const part = (name: string, lift: LiftId, share: number, sets: Sets): Part => ({ name, of: [lift, share], sets })
-const extra = (name: string, sets: number, reps: string): Extra => ({ name, sets, reps })
+const extra = (name: string, sets: number, reps: string, unit = "repeats"): Extra => ({ name, sets, reps, unit })
 
 const WORKOUTS: ReadonlyArray<Workout> = [
   { id: "volume", parts: [main("bench", VOLUME), part("Overhead press", "press", 1, SECOND)], extras: [] },
@@ -99,7 +99,7 @@ const CUT_WORKOUTS: ReadonlyArray<Workout> = [
   {
     id: "squat",
     parts: [main("squat", CUT_HEAVY), part("Romanian deadlift", "deadlift", 1, CUT_ROMANIAN)],
-    extras: [extra("Lateral raise", 3, "12-20"), extra("Calf raise", 3, "10-15"), extra("Cable crunch", 3, "10-15")]
+    extras: [extra("Lateral raise", 3, "12-20"), extra("Calf raise", 3, "10-15"), extra("Pallof press", 3, "10-12", "each side")]
   },
   {
     id: "bench",
@@ -108,7 +108,8 @@ const CUT_WORKOUTS: ReadonlyArray<Workout> = [
       extra("Pull-up or pulldown", 4, "6-10"),
       extra("Seated cable row", 3, "10-12"),
       extra("Lateral raise", 4, "12-20"),
-      extra("Biceps curl", 3, "8-12")
+      extra("Biceps curl", 3, "8-12"),
+      extra("One-dumbbell carry", 2, "30-40", "m each side")
     ]
   },
   {
@@ -119,7 +120,7 @@ const CUT_WORKOUTS: ReadonlyArray<Workout> = [
       extra("Lateral raise", 4, "12-20"),
       extra("Incline curl", 3, "10-12"),
       extra("Overhead triceps extension", 3, "10-15"),
-      extra("Hanging knee raise", 3, "8-15")
+      extra("Plank", 3, "30-45", "seconds")
     ]
   }
 ]
@@ -127,8 +128,8 @@ const CUT_WORKOUTS: ReadonlyArray<Workout> = [
 /** What the setting for the number of days says in a cut. Older versions take it for four days. */
 export const CUT = 0
 
-/** The bench is trained twice a week, and only the heavy day has a set that decides. */
-const decides = (workout: Workout) => workout.id !== "volume"
+/** The bench is trained twice a week, and only the heavy day has a set that decides. In a cut, you raise the squat and the deadlift yourself. */
+const decides = (id: WorkoutId, cut: boolean) => cut ? id === "bench" : id !== "volume"
 
 /** The four-day version leaves out the press day. */
 const after = (last: string | null, days: number): Workout => {
@@ -166,7 +167,7 @@ export const plan = (last: string | null, days: number, maxes: Maxes): Plan => {
         kg: onTheBar(f(f(max * percent) / 100)),
         reps,
         // In a cut only the set that decides is open-ended.
-        orMore: p === 0 && ((!cut && n + 1 === sets.length) || (n === TOP && decides(workout)))
+        orMore: p === 0 && ((!cut && n + 1 === sets.length) || (n === TOP && decides(workout.id, cut)))
       }))
     }
   })
@@ -175,7 +176,7 @@ export const plan = (last: string | null, days: number, maxes: Maxes): Plan => {
     cut,
     exercises,
     extras: workout.extras,
-    top: decides(workout) ? exercises[0]!.sets[TOP]!.kg : null
+    top: decides(workout.id, cut) ? exercises[0]!.sets[TOP]!.kg : null
   }
 }
 
@@ -183,8 +184,8 @@ export const plan = (last: string | null, days: number, maxes: Maxes): Plan => {
 export const raise = (id: WorkoutId, reps: number, cut: boolean): { readonly lift: LiftId; readonly kg: number } | null => {
   const workout = WORKOUTS.find((w) => w.id === id)!
   const [lift] = workout.parts[0].of
-  if (!decides(workout) || reps < (cut ? 6 : 2)) return null
+  if (!decides(id, cut) || reps < (cut ? 6 : 2)) return null
   const legs = lift === "squat" || lift === "deadlift"
-  if (cut) return { lift, kg: reps >= 8 && legs ? 5 : 2.5 }
+  if (cut) return { lift, kg: 2.5 }
   return { lift, kg: reps < 4 || (reps < 6 && !legs) ? 2.5 : 5 }
 }

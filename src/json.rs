@@ -78,7 +78,7 @@ pub fn gym(plan: Option<&Plan>, p: &Progress, said: &str) -> String {
         let extras: Vec<String> = plan
             .extras
             .iter()
-            .map(|e| format!("[{:?},{},{:?}]", e.name, e.sets, e.reps))
+            .map(|e| format!("[{:?},{},{:?},{:?}]", e.name, e.sets, e.reps, e.unit))
             .collect();
         format!(
             "{{\"days\":{},\"top\":{},\"maxes\":[{}],\"exercises\":[{}],\"extras\":[{}]}}",
