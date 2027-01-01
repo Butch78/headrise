@@ -1,4 +1,5 @@
 // How far the day is, and what is behind. By the time of day, so a morning is not a failure.
+import type { Water } from "../src/api.ts"
 import type { AppRoute } from "./routes.ts"
 
 /** For a day of the cut: ml, steps, and the most calories. The protein goal is on the food page. */
@@ -27,6 +28,12 @@ export const number = (n: number) => Math.round(n).toLocaleString("en-GB")
 /** Minutes as people say them, such as 7.5 h. */
 export const hours = (minutes: number) => `${Math.round(minutes / 6) / 10} h`
 export const litres = (ml: number) => `${(ml / 1000).toFixed(ml % 1000 === 0 || ml % 100 === 0 ? 1 : 2)} l`
+
+const sum = (list: ReadonlyArray<{ readonly ml: number }>) => list.reduce((all, { ml }) => all + ml, 0)
+/** What you noted here, as water and as food. */
+export const noted = ({ drinks, food }: Pick<Water, "drinks" | "food">): number => sum(drinks) + sum(food)
+/** The larger count, since a drink that is in both should not count twice. */
+export const drunk = (water: Water): number => Math.max(noted(water), water.watch ?? 0)
 
 /** Null where nothing is known, which is not the same as nothing done. */
 export interface Day {

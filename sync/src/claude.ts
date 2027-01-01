@@ -176,7 +176,7 @@ const answer = Effect.fnUntraced(function* (ask: typeof Ask.Type) {
   return {
     ok,
     text: ok
-      ? `It is ${time} on ${day}. Aims for a day: at most ${AIM.kcal} kcal, ${AIM.water} ml of water, ${AIM.steps} steps.\n${text}`
+      ? `It is ${time} on ${day}. Aims for a day: at most ${AIM.kcal} kcal, ${AIM.water} ml to drink (coffee and other drinks noted as food are already counted in the water), ${AIM.steps} steps.\n${text}`
       : text
   }
 })

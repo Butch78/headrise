@@ -8,7 +8,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 
 import { question } from "../app/ChatPage.ts"
 import { Act, AllowClaude, LookAgain, SetNudges, SignIn, StopClaude } from "../app/client.ts"
-import { COFFEE } from "../app/common.ts"
+import { COFFEE, COMMON } from "../app/common.ts"
 import { ConnectPage } from "../app/ConnectPage.ts"
 import { detailsOf, EMPTY, typedOf } from "../app/details.ts"
 import { SaveDraft } from "../app/draft.ts"
@@ -26,9 +26,9 @@ import { nightOf, pace } from "../app/ReadingPage.ts"
 import { minuteOf, RemindersPage, timeOf } from "../app/RemindersPage.ts"
 import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
-import { behind, litres, pace as pacing } from "../app/today.ts"
+import { behind, drunk, litres, pace as pacing } from "../app/today.ts"
 import type { Day } from "../app/today.ts"
-import { drunk, MORNING } from "../app/TodayPage.ts"
+import { MORNING } from "../app/TodayPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { Portion } from "../src/api.ts"
 import type { Gym, Person } from "../src/api.ts"
@@ -36,6 +36,7 @@ import { GarminError, outline, patiently, understand } from "../src/garmin.ts"
 import { plan } from "../src/nsuns.ts"
 import { isQuiet, timeFor } from "../src/nudges.ts"
 import { reminder } from "../src/remind.ts"
+import { mlOf } from "../src/water.ts"
 
 const maxes = { bench: 90, squat: 107.5, deadlift: 135, press: 55 }
 const gym: Gym = {
@@ -378,9 +379,27 @@ it("counts a drink once that is on the watch and in the app", () => {
     { id: "a", ml: 500 },
     { id: "b", ml: 250 }
   ]
-  expect([drunk({ drinks, watch: null }), drunk({ drinks, watch: 500 }), drunk({ drinks, watch: 1000 })]).toStrictEqual(
-    [750, 750, 1000]
-  )
+  const food = [{ id: "c", name: "Coffee", ml: 200 }]
+  expect([null, 500, 1000].map((watch) => drunk({ drinks, food, watch }))).toStrictEqual([950, 950, 1000])
+})
+
+it("knows which food is a drink, and how much of it", () => {
+  const ml = (name: string) => mlOf(name)
+  // All that the app offers with a size in its name, and the meals with a protein drink.
+  const offered = [
+    ...COFFEE,
+    ...COMMON,
+    ...Object.values(SHOPS).flatMap((foods) => foods.map(({ portion }) => portion))
+  ]
+  expect(offered.flatMap(({ name }) => (ml(name) > 0 ? [ml(name)] : []))).toStrictEqual([
+    250, 370, 370, 250, 500, 330, 330, 370, 370, 250, 350
+  ])
+  expect(ml("Protein drink and a banana")).toBe(500)
+  expect(["Cola 3.3 dl", "Beer, 0,5 l", "Oat drink 25 cl"].map(ml)).toStrictEqual([330, 500, 250])
+  expect(["Coffee", "Latte macchiato with oat milk", "Kaffee"].map(ml)).toStrictEqual([200, 200, 200])
+  expect(["Coffee cake", "Steak", "Olive oil, 15 ml", "Lasagne 400 g", "Water 90 l"].map(ml)).toStrictEqual([
+    0, 0, 0, 0, 0
+  ])
 })
 
 it("says what is behind by the time of day", () => {

@@ -5,7 +5,7 @@ import { SqlClient } from "effect/sql"
 import { dayName } from "../app/day.ts"
 import { TARGET } from "../app/meals.ts"
 import { birthdays, dueNow } from "../app/people.ts"
-import { behind } from "../app/today.ts"
+import { behind, drunk } from "../app/today.ts"
 import type { Behind, Day } from "../app/today.ts"
 import { NUDGES } from "./api.ts"
 import type { Device, Nudge, NudgeAction, Nudges, Quiet } from "./api.ts"
@@ -198,10 +198,7 @@ const today = Effect.fnUntraced(function* (name: string, minute: number) {
     hour: minute / 60,
     protein: { value: food.eaten.reduce((sum, { protein }) => sum + protein, 0), goal: food.goal ?? TARGET.protein },
     kcal: null,
-    water: Math.max(
-      water.drinks.reduce((sum, { ml }) => sum + ml, 0),
-      water.watch ?? 0
-    ),
+    water: drunk(water),
     steps: null,
     // It can only be made up for at night, so no reminder is about it.
     slept: null,

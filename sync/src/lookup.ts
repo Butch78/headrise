@@ -3,7 +3,9 @@
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
+import { drunk } from "../app/today.ts"
 import { DayName } from "./api.ts"
+import { drinksIn } from "./water.ts"
 
 export const AREAS = ["food", "weight", "water", "health", "gym", "german", "reading", "posture", "people"] as const
 /** What Claude may read from outside the app, once you allow it. Without the notes about other people, and no money. */
@@ -56,12 +58,25 @@ const area = Effect.fnUntraced(function* (name: Area, from: string, to: string, 
       return yield* sql`SELECT day, kg FROM body WHERE day BETWEEN ${from} AND ${to} ORDER BY day`
     }
     case "water": {
-      // The larger count is the one that counts, as on the Today page: a drink can be in both.
-      return yield* sql`
-        SELECT day, max(ml) AS ml FROM (
-          SELECT day, sum(ml) AS ml FROM drinks GROUP BY day UNION ALL SELECT day, ml FROM watch_water
-        ) WHERE day BETWEEN ${from} AND ${to} GROUP BY day ORDER BY day
-      `
+      // Counted as on the Today page, by the same code, so that both say the same.
+      const range = sql`day BETWEEN ${from} AND ${to}`
+      const drinks = yield* sql<{ day: string; id: string; ml: number }>`SELECT day, id, ml FROM drinks WHERE ${range}`
+      const foods = yield* sql<{
+        day: string
+        id: string
+        name: string
+      }>`SELECT day, id, name FROM foods WHERE ${range}`
+      const watch = yield* sql<{ day: string; ml: number }>`SELECT day, ml FROM watch_water WHERE ${range}`
+      const days = [...new Set([...drinks, ...foods, ...watch].map(({ day }) => day))].toSorted()
+      return days.flatMap((day) => {
+        const on = (row: { readonly day: string }) => row.day === day
+        const food = drinksIn(foods.filter(on))
+        const ml = drunk({ drinks: drinks.filter(on), food, watch: watch.find(on)?.ml ?? null })
+        // What was eaten says nothing about whether you drank.
+        return ml === 0 && !drinks.some(on) && !watch.some(on)
+          ? []
+          : [{ day, ml, logged_as_food_ml: food.reduce((sum, drink) => sum + drink.ml, 0) }]
+      })
     }
     case "health": {
       return yield* sql`

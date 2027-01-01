@@ -4,7 +4,7 @@ import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
 import { Gym } from "../src/api.ts"
-import type { Water, WaterAction } from "../src/api.ts"
+import type { WaterAction } from "../src/api.ts"
 import {
   Drink,
   LookAgain,
@@ -27,7 +27,7 @@ import { dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
 import { credit, Pictures } from "./pictures.ts"
 import { AppRoute } from "./routes.ts"
-import { AIM, behind, hours, litres, SLEEP } from "./today.ts"
+import { AIM, behind, drunk, hours, litres, noted, SLEEP } from "./today.ts"
 import type { Day } from "./today.ts"
 
 /** A glass, a can, a small bottle and a large one, in ml. */
@@ -43,13 +43,6 @@ export const MORNING = [
   ["Push-ups", "10, well before it gets hard. None on a day with bench press."],
   ["Squats", "10, slow and easy."]
 ] as const
-
-/** The larger count, since a drink that is in both should not count twice. */
-export const drunk = ({ drinks, watch }: Water): number =>
-  Math.max(
-    drinks.reduce((sum, { ml }) => sum + ml, 0),
-    watch ?? 0
-  )
 
 export const TodayMessage = UiSchema.TaggedEnum({
   ClickedDrink: { ml: Schema.Int },
@@ -103,10 +96,10 @@ export const TodayPage = Html.component({
     return TodayMessage.match(message, {
       ClickedDrink: ({ ml }) => quiet.run(NewId.make().pipe(Command.map((id) => TodayMessage.GotId({ id, day, ml })))),
       GotId: ({ id, day, ml }) => {
-        const { drinks, watch } = AsyncResult.getOrElse($.queries.water, () => ({ drinks: [], watch: null }))
+        const water = AsyncResult.getOrElse($.queries.water, () => ({ drinks: [], food: [], watch: null }))
         const sum = {
-          before: drunk({ drinks, watch }),
-          after: drunk({ drinks: [...drinks, { id, ml }], watch }),
+          before: drunk(water),
+          after: drunk({ ...water, drinks: [...water.drinks, { id, ml }] }),
           goal: AIM.water
         }
         return $.run(save({ _tag: "Drink", id, day, ml }, `${ml} ml added.`)).run(
@@ -323,14 +316,20 @@ export const TodayPage = Html.component({
                   .children(h.strong(String(ml)), h.span("ml"))
               )
             ),
+            drinks.food.length > 0 &&
+              h.p
+                .class("soft")
+                .children(
+                  `Already counted from your food: ${drinks.food
+                    .map(({ name, ml }) => (name.includes(`${ml} ml`) ? name : `${name}, ${ml} ml`))
+                    .join("; ")}. Do not add these here again.`
+                ),
             drinks.watch !== null &&
               drinks.watch > 0 &&
               h.p
                 .class("soft")
                 .children(
-                  `Your watch says ${litres(drinks.watch)}, and here you added ${litres(
-                    drinks.drinks.reduce((sum, { ml }) => sum + ml, 0)
-                  )}. The larger one counts, so no drink counts twice.`
+                  `Your watch says ${litres(drinks.watch)}, and here you noted ${litres(noted(drinks))}. The larger one counts, so no drink counts twice.`
                 ),
             newest !== undefined &&
               h.button

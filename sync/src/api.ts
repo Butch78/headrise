@@ -262,6 +262,8 @@ const Text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
 export const Water = Schema.Struct({
   drinks: Schema.Array(Schema.Struct({ id: Schema.String, ml: Schema.Int })),
+  /** What you drank of what is noted as food, such as a coffee. */
+  food: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, ml: Schema.Int })),
   /** What the watch counted for the whole day, in ml. It cannot say which drinks those were. */
   watch: Schema.NullOr(Schema.Int)
 })

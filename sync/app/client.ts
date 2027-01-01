@@ -206,7 +206,8 @@ export class Eat extends UiHttpApi.CommandService<Eat>()("app/Eat", {
   client: Client,
   group: "app",
   endpoint: "eat",
-  invalidates: () => [ReadFood],
+  // A coffee is a drink too.
+  invalidates: () => [ReadFood, ReadWater],
   optimistic: ({ payload }) => {
     switch (payload._tag) {
       case "Eat": {

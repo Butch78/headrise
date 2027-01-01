@@ -485,7 +485,7 @@ it.effect("keeps what you drank, from the app and from the watch", () =>
     expect((yield* app("GET", path)).status).toBe(401)
     expect((yield* app("POST", "/api/water", { _tag: "Drink", id: id(1), day, ml: 500 })).status).toBe(401)
     yield* app("POST", "/api/sign-in", { code: yield* invite })
-    expect((yield* app("GET", path)).body).toStrictEqual({ drinks: [], watch: null })
+    expect((yield* app("GET", path)).body).toStrictEqual({ drinks: [], food: [], watch: null })
     // Sent twice, it is one drink.
     for (const n of [1, 1, 2]) {
       yield* app("POST", "/api/water", { _tag: "Drink", id: id(n), day, ml: 250 * n })
@@ -493,6 +493,12 @@ it.effect("keeps what you drank, from the app and from the watch", () =>
     yield* app("POST", "/api/water", { _tag: "Drink", id: id(3), day: "2026-12-24", ml: 330 })
     expect((yield* app("POST", "/api/water", { _tag: "Drink", id: id(4), day, ml: 9000 })).status).toBe(400)
     yield* app("POST", "/api/water", { _tag: "Remove", id: id(1) })
+    for (const [n, name] of [
+      [5, "Coffee"],
+      [6, "Bread"]
+    ] as const) {
+      yield* app("POST", "/api/food", { _tag: "Eat", id: id(n), day, portion: { name, protein: 1, kcal: 10 } })
+    }
 
     const seen = {
       day,
@@ -509,7 +515,11 @@ it.effect("keeps what you drank, from the app and from the watch", () =>
     yield* history.watch({ payload: { days: [{ ...seen, water: 750 }] } })
     // A computer that does not ask Garmin for water yet leaves it alone.
     yield* history.watch({ payload: { days: [seen] } })
-    expect((yield* app("GET", path)).body).toStrictEqual({ drinks: [{ id: id(2), ml: 500 }], watch: 750 })
+    expect((yield* app("GET", path)).body).toStrictEqual({
+      drinks: [{ id: id(2), ml: 500 }],
+      food: [{ id: id(5), name: "Coffee", ml: 200 }],
+      watch: 750
+    })
     yield* history.watch({ payload: { days: [{ ...seen, water: 0 }] } })
     expect((yield* app("GET", path)).body.watch).toBe(0)
   }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("water")]))
@@ -833,7 +843,7 @@ it.effect("says when the chat has no key", () =>
         days: [{ day: "2026-12-24", protein_g: 24, kcal: 180 }],
         eaten: [{ name: "Skyr" }]
       })
-      expect(found.water).toStrictEqual([{ day: "2026-12-24", ml: 500 }])
+      expect(found.water).toStrictEqual([{ day: "2026-12-24", ml: 500, logged_as_food_ml: 0 }])
       expect(found.gym.sessions).toMatchObject([{ day: "2026-12-24", noted_by: "own" }])
       expect(first[1]).toMatchObject({ content: "Kept.", is_error: false })
       expect(wrong[0].is_error).toBe(true)

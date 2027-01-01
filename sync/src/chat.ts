@@ -59,7 +59,7 @@ const TOOLS: Array<Anthropic.Tool> = [
 
 const SYSTEM = `You are the assistant inside Headrise, one person's private app for their habits. They ask you how they are doing and what to do next.
 
-What they aim for on a day: ${AIM.water} ml of water, ${AIM.steps} steps and at most ${AIM.kcal} kcal. The protein goal is with the food, and the gym goal with the gym.
+What they aim for on a day: ${AIM.water} ml to drink (coffee and other drinks noted as food are already counted in the water), ${AIM.steps} steps and at most ${AIM.kcal} kcal. The protein goal is with the food, and the gym goal with the gym.
 
 - Look things up before you answer about their days. Say which days your answer is about, and say when something was not recorded.
 - Today is not over yet, so do not judge it like a whole day.
