@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.util.Log
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -172,6 +175,29 @@ class PhoneTest {
     private fun shown(tag: String) =
         context.getSystemService(NotificationManager::class.java).activeNotifications.find { it.tag == tag }?.notification?.extras?.getString("android.title")
 
+    /** The system's own view, so that a phone that stays on its Wi-Fi does not look like a fault of this app. */
+    private fun onWifi(): Boolean {
+        val networks = context.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        return networks.allNetworks.any { networks.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+    }
+
+    /** Just after it started, an emulated phone may not listen the first time. */
+    private fun leaveTheWifi() {
+        for (attempt in 1..4) {
+            shell("svc wifi disable")
+            repeat(30) {
+                if (!onWifi()) {
+                    Log.i("Headrise", "Test: the Wi-Fi is gone after $attempt attempts")
+                    return
+                }
+                Thread.sleep(500)
+            }
+            Log.i("Headrise", "Test: still on the Wi-Fi. ${shell("cmd wifi status").lines().take(2)}")
+        }
+        error("The phone stays on its Wi-Fi")
+    }
+
     private fun waitFor(what: String, seconds: Int = 60, seen: () -> Boolean) {
         repeat(seconds * 2) { if (seen()) return else Thread.sleep(500) }
         error("Never happened: $what")
@@ -199,7 +225,7 @@ class PhoneTest {
         Thread.sleep(3_000)
         assertNull(shown("bus"))
         try {
-            shell("svc wifi disable")
+            leaveTheWifi()
             waitFor("the bus") { shown("bus") != null }
             assertTrue(shown("bus"), shown("bus")!!.startsWith("Bus 30 at "))
             device.openNotification()
