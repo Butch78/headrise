@@ -268,6 +268,7 @@ class PhoneTest {
         Places.went(context, now)
         val sent = generateSequence { next() }.first { "/visit" in it.line }
         assertEquals(70 * 60_000L, JSONObject(sent.body).run { getLong("left") - getLong("arrived") })
+        waitFor("the notification", 10) { shown("gym") != null }
         assertEquals("70 minutes at the gym", shown("gym"))
         // Gone without having come says nothing.
         Places.went(context, now)
