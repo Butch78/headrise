@@ -13,6 +13,7 @@ import { FoodPage } from "./FoodPage.ts"
 import { GermanPage } from "./GermanPage.ts"
 import { GymPage } from "./GymPage.ts"
 import { HealthPage } from "./HealthPage.ts"
+import { Icon } from "./icons.ts"
 import { Leave } from "./leave.ts"
 import { MorePage } from "./MorePage.ts"
 import { daysAgo } from "./parts.ts"
@@ -36,12 +37,13 @@ export const AppMessage = UiSchema.TaggedEnum({
 /** An address that does not exist shows today. */
 const pageOf = (route: AppRoute) =>
   route._tag === "NotFound" ? "Today" : route._tag === "Today" && route.search.day !== undefined ? "Gym" : route._tag
-/** The ones at the top. More leads to all others, and is marked while you are on one of them. */
+/** The ones in the menu. More leads to all others, and is marked while you are on one of them. */
 const PAGES = ["Today", "Food", "Gym", "German", "More"] as const
-const tabOf = (route: AppRoute) => {
-  const page = pageOf(route)
-  return PAGES.find((tab) => tab === page) ?? "More"
-}
+const MORE: ReadonlyArray<string> = ["Health", "Reading", "People", "Chat"]
+const SETTINGS: ReadonlyArray<string> = ["Reminders", "Connect"]
+/** Marks the way to the page that you are on, or to one behind it. */
+const mark = (route: AppRoute, to: string, behind: ReadonlyArray<string>) =>
+  pageOf(route) === to ? "page" : behind.includes(pageOf(route)) ? "true" : undefined
 
 export const AppNoDeps = Html.component({
   name: "App",
@@ -79,11 +81,19 @@ export const AppNoDeps = Html.component({
                 .key(page)
                 .attrs({
                   href: AppRoute[page].href(),
-                  "aria-current": pageOf(route) === page ? "page" : tabOf(route) === page ? "true" : undefined
+                  "aria-current": mark(route, page, page === "More" ? MORE : [])
                 })
-                .children(page)
+                .children(Icon(h, page), h.span(page))
             )
           ),
+          h.a
+            .class("cog")
+            .attrs({
+              href: AppRoute.Settings.href(),
+              "aria-label": "Settings",
+              "aria-current": mark(route, "Settings", SETTINGS)
+            })
+            .children(Icon(h, "Settings")),
           pageOf(route) === "Today"
             ? TodayPage(h, { key: "today", props: { now: today, gym: value } })
             : route._tag === "Food"

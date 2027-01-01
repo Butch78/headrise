@@ -152,8 +152,8 @@ and another notes how long you slept.
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
 
-The pages that you need less often are under *More*, and so are the *Settings*: goals, training maxes, reminders, sounds,
-connections and devices, all in one place.
+The pages that you need less often are under *More*. The cog on every page opens the *Settings*: goals, training maxes,
+reminders, sounds, connections and devices, all in one place.
 
 ## People
 
@@ -310,7 +310,8 @@ taught it and cannot tell whether that posture was good. It is not medical advic
 ## Credits
 
 Pose tracking is Google's MoveNet (Apache 2.0), run with ONNX Runtime (MIT). `setup.sh` downloads
-both and checks them. The stretch card uses the Schibsted Grotesk typeface (SIL Open Font License, in `stretch/`). The idea comes from
+both and checks them. The stretch card uses the Schibsted Grotesk typeface (SIL Open Font License, in `stretch/`). The icons in
+the app's menu are Google's Material Symbols (Apache 2.0). The idea comes from
 Noodle and [Stretch Buddies](https://github.com/talhacaglar/stretch-buddies).
 
 ## License

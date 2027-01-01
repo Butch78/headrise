@@ -265,28 +265,113 @@ summary {
   text-transform: uppercase;
 }
 
+/* On a phone the menu is at the bottom, within reach of a thumb. */
+:root {
+  --bar: 4.25rem;
+  --below: env(safe-area-max-inset-bottom, 0px);
+  scroll-padding-block: 1rem calc(var(--bar) + var(--below) + 1rem);
+}
+.icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: currentColor;
+}
 nav {
+  position: fixed;
+  z-index: 2;
+  inset-inline: 0;
+  /* Slides behind Android's own bar without changing its height, as developer.chrome.com/docs/css-ui/edge-to-edge says. */
+  bottom: calc(env(safe-area-inset-bottom, 0px) - var(--below));
+  height: calc(var(--bar) + var(--below));
+  padding: 0 0.5rem var(--below);
   display: flex;
-  gap: 0.5rem;
-  width: min(34rem, 100% - 2rem);
-  margin-inline: auto;
-  padding-top: max(1rem, env(safe-area-inset-top));
+  background: var(--wall);
+  border-top: 1px solid var(--chair);
 }
 nav a {
   flex: 1;
-  padding: 0.6rem;
-  border-radius: 12px;
-  text-align: center;
-  font-weight: 650;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.15rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  font-weight: 600;
   color: var(--soft);
   text-decoration: none;
 }
+nav a:focus-visible {
+  outline-offset: -3px;
+}
+nav .icon {
+  box-sizing: content-box;
+  padding: 0.2rem 1rem;
+  border-radius: 1rem;
+}
 nav a[aria-current] {
+  color: var(--ink);
+}
+nav a[aria-current] .icon {
+  background: var(--chair);
+}
+.cog {
+  position: absolute;
+  top: max(1.25rem, env(safe-area-inset-top));
+  right: calc(50% - min(17rem, 50% - 1rem) - 0.5rem);
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  color: var(--soft);
+}
+.cog[aria-current] {
   background: var(--card);
   color: var(--ink);
 }
-nav + main {
-  padding-top: 1.5rem;
+.cog + main {
+  padding-bottom: calc(var(--bar) + var(--below) + 2rem);
+}
+.cog + main > header {
+  padding-right: 3rem;
+}
+/* With more room it is above the page. */
+@media (min-width: 40rem) {
+  :root {
+    scroll-padding-block: 1rem;
+  }
+  nav {
+    position: static;
+    height: auto;
+    width: 34rem;
+    margin-inline: auto;
+    padding: 1.25rem 3.25rem 0 0;
+    gap: 0.25rem;
+    border: 0;
+  }
+  nav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 3rem;
+    border-radius: 12px;
+    font-size: 1rem;
+  }
+  nav .icon,
+  nav a[aria-current] .icon {
+    padding: 0;
+    background: none;
+  }
+  nav a[aria-current] {
+    background: var(--card);
+  }
+  .cog + main {
+    padding-block: 1.5rem 3rem;
+  }
+  .cog + main > header {
+    padding-right: 0;
+  }
 }
 a {
   color: inherit;
@@ -553,12 +638,6 @@ body > [aria-live] {
   display: none;
 }
 
-nav {
-  gap: 0.25rem;
-}
-nav a {
-  padding-inline: 0.25rem;
-}
 input::placeholder {
   color: var(--soft);
   opacity: 1;

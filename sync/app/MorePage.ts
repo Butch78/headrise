@@ -7,8 +7,7 @@ const PAGES = [
   ["Health", "Steps, heart rate, and time on your phone"],
   ["Reading", "Your book, and last night's pages"],
   ["People", "Birthdays, and who to get in touch with"],
-  ["Chat", "Ask about your days"],
-  ["Settings", "Goals, reminders, sounds and devices"]
+  ["Chat", "Ask about your days"]
 ] as const
 
 export const MorePage = <M>(h: Html.H<M>) =>
