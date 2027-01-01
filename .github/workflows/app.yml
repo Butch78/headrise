@@ -50,6 +50,11 @@ jobs:
       - run: npm run build
       - name: Find the app by its address
         run: |
+          # The first part is the name of the Worker only at workers.dev. Anywhere else, a deployment would begin a new one.
+          case "$HEADRISE_URL" in
+            https://*.workers.dev) ;;
+            *) echo "HEADRISE_URL has to be the workers.dev address of the app." >&2; exit 1 ;;
+          esac
           name=${HEADRISE_URL#https://}
           name=${name%%.*}
           if [ -n "$name" ]; then echo "::add-mask::$name"; fi
@@ -65,6 +70,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ALCHEMY_TELEMETRY_DISABLED: 1
+          HEADRISE_DOMAIN: headrise.fruit.cards
       - name: Deploy
         run: npx --no-install alchemy deploy --stage main --yes
         env: *keys

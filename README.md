@@ -221,6 +221,8 @@ The monitor itself still has no internet access. Then:
   GitHub deploys every pushed change in `sync/` after its tests pass (`.github/workflows/app.yml`). It stores the
   key of your app as an encrypted secret of the repository, and needs a Cloudflare token that may edit
   Workers and D1. It stops if it would not reach the database you have.
+- For an address of your own, set `HEADRISE_DOMAIN` in `.github/workflows/app.yml` to a name under a domain in the same
+  Cloudflare account, or leave it out. In a fork, change it first. The workers.dev address keeps working.
 - On another device, copy `~/.config/headrise/sync.env` there first, then run `sync/setup.sh`.
 - `sync/setup.sh remove` stops it and deletes the app and the database in Cloudflare.
 

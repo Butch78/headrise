@@ -15,6 +15,10 @@ const named = (variable: string) => {
   return name === undefined || name === "" ? {} : { name }
 }
 
+// Your own address for the app, on a domain in the same Cloudflare account. The workers.dev address keeps working next
+// to it. Without it, a deployment leaves the addresses that the Worker already has alone.
+const domain = globalThis.process?.env?.["HEADRISE_DOMAIN"] ?? ""
+
 // No deployment may delete or replace your history. Only "./setup.sh remove" lifts this.
 export const Database = Cloudflare.D1.Database("History", {
   migrations: "./migrations",
@@ -37,6 +41,7 @@ export default Cloudflare.Worker(
   {
     main: import.meta.url,
     ...named("HEADRISE_WORKER"),
+    ...(domain === "" ? {} : { domain }),
     // The app in the browser. Only the shops' photos of their food come from elsewhere. Everything else is an answer from the code below.
     assets: {
       directory: "./dist",
