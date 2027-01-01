@@ -3,9 +3,9 @@ name: Gym app
 on:
   push:
     branches: [main]
-    paths: ["sync/**", "core/src/history.sql", ".github/workflows/app.yml"]
+    paths: ["sync/**", "lint.ts", "core/src/history.sql", ".github/workflows/app.yml"]
   pull_request:
-    paths: ["sync/**", "core/src/history.sql", ".github/workflows/app.yml"]
+    paths: ["sync/**", "lint.ts", "core/src/history.sql", ".github/workflows/app.yml"]
   workflow_dispatch:
 
 permissions:

@@ -1,4 +1,5 @@
 // Shows which fields your Garmin fills in, by name only. Reads the key from its file.
+
 import { NodeRuntime } from "@effect/platform-node"
 import { Console, Effect, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"

@@ -3,6 +3,7 @@
 // headrise-sync garmin fetches the last weeks from your watch
 // headrise-sync code   prints an address that opens the app in a browser once
 // headrise-sync out    signs out every browser
+
 import { NodeRuntime } from "@effect/platform-node"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { Config, Console, Effect, Layer, Redacted } from "effect"
