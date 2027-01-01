@@ -4,6 +4,10 @@ import { SqlClient } from "effect/sql"
 
 import type { Food, FoodAction, FoodDay, Portion } from "./api.ts"
 
+/** SQLite says 1 or 0. In the app, the mark is there or it is not. */
+export const marked = <A extends { readonly claude: number }>({ claude, ...row }: A) =>
+  claude === 1 ? { ...row, claude: true as const } : row
+
 const USUAL = 12
 const WEIGHTS = 8
 
@@ -17,16 +21,21 @@ export const read = Effect.fnUntraced(function* (day: string) {
   const sql = yield* SqlClient.SqlClient
   const [then] = yield* sql<{ goal: number }>`SELECT goal FROM food_days WHERE day = ${day}`
   const food: Food = {
-    eaten: yield* sql<Portion & { id: string }>`
-      SELECT id, name, protein, kcal FROM foods WHERE day = ${day} ORDER BY at, rowid
-    `,
+    eaten: (yield* sql<Portion & { id: string; claude: number }>`
+      SELECT id, name, protein, kcal, EXISTS (SELECT 1 FROM claude_notes WHERE claude_notes.id = foods.id) AS claude
+      FROM foods WHERE day = ${day} ORDER BY at, rowid
+    `).map(marked),
     goal: then?.goal ?? (yield* goalNow),
     // The columns beside max(at) come from that newest row, so a corrected portion is the one offered.
     usual: (yield* sql<Portion & { times: number; newest: number }>`
       SELECT name, protein, kcal, count(*) AS times, max(at) AS newest FROM foods
       WHERE day > date(${day}, '-60 days') GROUP BY lower(name) ORDER BY times DESC, newest DESC LIMIT ${USUAL}
     `).map(({ name, protein, kcal }) => ({ name, protein, kcal })),
-    weights: yield* sql<{ day: string; kg: number }>`SELECT day, kg FROM body ORDER BY day DESC LIMIT ${WEIGHTS}`
+    weights: (yield* sql<{ day: string; kg: number; claude: number }>`
+      SELECT day, kg, EXISTS (
+        SELECT 1 FROM claude_notes WHERE kind = 'weight' AND claude_notes.day = body.day AND value = kg
+      ) AS claude FROM body ORDER BY day DESC LIMIT ${WEIGHTS}
+    `).map(marked)
   }
   return food
 })

@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
 import type { Book, Reading, ReadingAction, ReadingDay } from "./api.ts"
+import { marked } from "./food.ts"
 
 const FINISHED = 24
 
@@ -14,9 +15,11 @@ export const read = Effect.fnUntraced(function* (day: string) {
   `
   const reading: Reading = {
     current: current ?? null,
-    noted: yield* sql<Reading["noted"][number]>`
-      SELECT book, title, nights.pages AS pages FROM nights JOIN books ON books.id = book WHERE day = ${day} ORDER BY nights.rowid
-    `,
+    noted: (yield* sql<{ book: string; title: string; pages: number; claude: number }>`
+      SELECT book, title, nights.pages AS pages, EXISTS (
+        SELECT 1 FROM claude_notes AS by WHERE kind = 'reading' AND by.day = nights.day AND by.book = nights.book AND value = nights.pages
+      ) AS claude FROM nights JOIN books ON books.id = book WHERE day = ${day} ORDER BY nights.rowid
+    `).map(marked),
     finished: yield* sql<Reading["finished"][number]>`
       SELECT id, title, ended AS day FROM books WHERE finished = 1 ORDER BY ended DESC, rowid DESC LIMIT ${FINISHED}
     `

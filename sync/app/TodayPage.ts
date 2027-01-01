@@ -23,7 +23,7 @@ import {
 import { back, canBuzz, cheer, oops, readChoice, towards } from "./feel.ts"
 import { FeelSwitches } from "./FeelSwitches.ts"
 import { TARGET } from "./meals.ts"
-import { dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
+import { byClaude, dayName, daysThisWeek, short, shown, Wheel } from "./parts.ts"
 import { birthdays, dueNow } from "./people.ts"
 import { credit, Pictures } from "./pictures.ts"
 import { AppRoute } from "./routes.ts"
@@ -250,7 +250,13 @@ export const TodayPage = Html.component({
           h.section.attr("id", "sleep").children(
             h.h2(slept.minutes === null ? "How long did you sleep?" : "Last night's sleep"),
             slept.minutes !== null &&
-              h.p.class("total").children(h.strong(hours(slept.minutes)), ` of ${SLEEP[0] / 60} to ${SLEEP[1] / 60} h`),
+              h.p
+                .class("total")
+                .children(
+                  h.strong(hours(slept.minutes)),
+                  ` of ${SLEEP[0] / 60} to ${SLEEP[1] / 60} h`,
+                  slept.claude === true && byClaude(h)
+                ),
             slept.week !== null &&
               slept.week.nights > 1 &&
               h.p
@@ -388,7 +394,7 @@ export const TodayPage = Html.component({
           h.h2("On this device"),
           FeelSwitches(h, { key: "feel", props: { initial: readChoice(), canBuzz: canBuzz() } }),
           h.p(h.a.attr("href", AppRoute.Reminders.href()).children("Reminders")),
-          h.p(h.a.attr("href", AppRoute.Connect.href()).children("Let Claude read"))
+          h.p(h.a.attr("href", AppRoute.Connect.href()).children("Claude in your chats"))
         )
       )
     }

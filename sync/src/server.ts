@@ -3,6 +3,7 @@ import { Effect, Layer, Redacted, Schema } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 
+import { Adding } from "./added.ts"
 import { Authorized, cookie, Day, HeadriseApi, SignedIn } from "./api.ts"
 import { ChatStore } from "./chat.ts"
 import type { Assistant } from "./chat.ts"
@@ -250,6 +251,9 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
             Effect.provideService(SqlClient.SqlClient, sql),
             Effect.orDie
           )
+        )
+        .handle("undoClaude", ({ payload }) =>
+          Adding.takeBack(payload.id).pipe(Effect.asVoid, Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
         )
         .handle("stopClaude", () =>
           Claude.disconnect.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)

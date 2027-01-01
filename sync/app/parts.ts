@@ -31,6 +31,9 @@ export const withoutEchoes = (sessions: ReadonlyArray<Session>): ReadonlyArray<S
   return sessions.filter(({ at, source }) => source !== "watch" || !noted.has(day(at)))
 }
 
+/** Beside what Claude added from a chat, so that you can tell it from your own. */
+export const byClaude = <M>(h: Html.H<M>) => h.span.class("by").children(" by Claude")
+
 /** A number with a button on either side, large enough for a thumb. */
 export const Stepper = <M>(
   h: Html.H<M>,

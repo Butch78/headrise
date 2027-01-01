@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { drunk } from "../app/today.ts"
+import { Adding } from "./added.ts"
 import { DayName } from "./api.ts"
 import { drinksIn } from "./water.ts"
 
@@ -19,7 +20,8 @@ export const SHARED = [
   "morning",
   "german",
   "reading",
-  "posture"
+  "posture",
+  "added_by_claude"
 ] as const
 type Area = (typeof AREAS)[number] | (typeof SHARED)[number]
 /** Days that one look may span. */
@@ -131,6 +133,10 @@ const area = Effect.fnUntraced(function* (name: Area, from: string, to: string, 
         SELECT ${day} AS day, count(*) AS checks, round(100.0 * sum(state = 'good') / count(*)) AS good_percent FROM checks
         WHERE state IN ('good', 'checking', 'slipped') AND ${day} BETWEEN ${from} AND ${to} GROUP BY 1 ORDER BY 1
       `
+    }
+    case "added_by_claude": {
+      // With the ids, which taking something back needs.
+      return yield* Adding.during(from, to)
     }
     case "people": {
       // Everyone, whatever the days, and what you noted in them. Long notes are cut, so that many people fit.

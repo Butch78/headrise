@@ -10,7 +10,7 @@ import { COFFEE, COMMON, HOME } from "./common.ts"
 import { back, cheer, logged, oops, towards } from "./feel.ts"
 import { ingredients, mealFor, MEALS, outlook, portionOf, shopping, SLOTS, Swaps, swapsOf, TARGET } from "./meals.ts"
 import type { Meal, Slot } from "./meals.ts"
-import { amount, dayName, short, shown, Wheel } from "./parts.ts"
+import { amount, byClaude, dayName, short, shown, Wheel } from "./parts.ts"
 import { shopFood, SHOPS } from "./shops.ts"
 import { SaveSwaps } from "./swaps.ts"
 
@@ -349,7 +349,7 @@ export const FoodPage = Html.component({
             h.ul.class("sessions eaten").children(
               eaten.map((food) =>
                 h.li.key(food.id).children(
-                  h.span(food.name),
+                  h.span(food.name, food.claude === true && byClaude(h)),
                   h.span(about(food)),
                   h.button
                     .attrs({ type: "button", "aria-label": `Remove ${food.name}` })
@@ -442,7 +442,9 @@ export const FoodPage = Html.component({
             h.ul
               .class("sessions")
               .children(
-                weights.map(({ day, kg }) => h.li.key(day).children(h.span(shown(day)), h.span(`${short(kg)} kg`)))
+                weights.map(({ day, kg, claude }) =>
+                  h.li.key(day).children(h.span(shown(day)), h.span(`${short(kg)} kg`, claude === true && byClaude(h)))
+                )
               ),
           // A day that is over keeps the goal it had.
           ago === 0 &&

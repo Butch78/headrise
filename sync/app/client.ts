@@ -251,6 +251,14 @@ export class StopClaude extends UiHttpApi.CommandService<StopClaude>()("app/Stop
   invalidates: () => [ReadClaude]
 }) {}
 
+export class UndoClaude extends UiHttpApi.CommandService<UndoClaude>()("app/UndoClaude", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "undoClaude",
+  invalidates: () => [ReadClaude, ReadFood, ReadWater, ReadSleep, ReadReading]
+}) {}
+
 export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
   api: BrowserApi,
   client: Client,
@@ -364,6 +372,7 @@ export const live = Layer.mergeAll(
   ReadClaude.layer,
   AllowClaude.layer,
   StopClaude.layer,
+  UndoClaude.layer,
   Learn.layer,
   Eat.layer,
   NewId.layer,

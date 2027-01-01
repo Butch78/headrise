@@ -7,7 +7,7 @@ import { TestClock } from "effect/testing"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 
 import { question } from "../app/ChatPage.ts"
-import { Act, AllowClaude, LookAgain, SetNudges, SignIn, StopClaude } from "../app/client.ts"
+import { Act, AllowClaude, LookAgain, SetNudges, SignIn, StopClaude, UndoClaude } from "../app/client.ts"
 import { COFFEE, COMMON } from "../app/common.ts"
 import { ConnectPage } from "../app/ConnectPage.ts"
 import { detailsOf, EMPTY, typedOf } from "../app/details.ts"
@@ -642,28 +642,44 @@ it.effect("asks before Claude may read, and only when it is Claude", () =>
     const back = "https://claude.ai/api/mcp/auth_callback"
     const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     const search = (to: string) =>
-      `?${new URLSearchParams({ response_type: "code", client_id: "claude", redirect_uri: to, code_challenge: challenge, code_challenge_method: "S256", state: "s" }).toString()}`
+      `?${new URLSearchParams({ response_type: "code", client_id: "claude", redirect_uri: to, code_challenge: challenge, code_challenge_method: "S256", state: "s", scope: "read write" }).toString()}`
     const asked = {
       client: "claude" as const,
       back: back as "https://claude.ai/api/mcp/auth_callback",
       challenge,
-      state: "s"
+      state: "s",
+      add: true
     }
     expect(readAsked(search(back))).toStrictEqual(asked)
     expect(readAsked(search("https://example.com/"))).toBeNull()
     expect(readAsked("")).toBeNull()
 
     const s = yield* HtmlScene.make(ConnectPage, { asked, address: "example.com" })
-    s.loaded("claude", { connected: false })
-      .click(button("Allow"))
+    s.loaded("claude", { connected: false, adds: false, added: [] })
+      .click(button("Allow reading and adding"))
       .expectExact(AllowClaude.make({ payload: asked }))
       .resolve(AllowClaude, { to: `${back}?code=c` })
       .expectExact(Leave.make({ to: `${back}?code=c` }))
       .resolve(Leave, undefined)
 
+    const less = yield* HtmlScene.make(ConnectPage, { asked, address: "example.com" })
+    less
+      .loaded("claude", { connected: false, adds: false, added: [] })
+      .click(button("Allow only reading"))
+      .expectExact(AllowClaude.make({ payload: { ...asked, add: false } }))
+      .resolve(AllowClaude, { to: back })
+      .resolve(Leave, undefined)
+
     const look = yield* HtmlScene.make(ConnectPage, { asked: null, address: "example.com" })
     look
-      .loaded("claude", { connected: true })
+      .loaded("claude", {
+        connected: true,
+        adds: true,
+        added: [{ id: "a", day: "2027-01-01", what: "500 ml of water" }]
+      })
+      .click(button("Take back 500 ml of water"))
+      .expectExact(UndoClaude.make({ payload: { id: "a" } }))
+      .resolve(UndoClaude, undefined)
       .click(button("Disconnect"))
       .expectExact(StopClaude.make())
       .resolve(StopClaude, undefined)

@@ -227,14 +227,17 @@ const Kcal = Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0, ma
 export const Portion = Schema.Struct({ name: Name, protein: Protein, kcal: Kcal })
 export type Portion = typeof Portion.Type
 
+/** There if Claude added it from outside. */
+const claude = Schema.optionalKey(Schema.Literal(true))
+
 export const Food = Schema.Struct({
-  eaten: Schema.Array(Schema.Struct({ id: Schema.String, ...Portion.fields })),
+  eaten: Schema.Array(Schema.Struct({ id: Schema.String, ...Portion.fields, claude })),
   /** Grams of protein to aim for on this day. */
   goal: Schema.NullOr(Schema.Int),
   /** What you eat most, to note again with one tap. */
   usual: Schema.Array(Portion),
   /** The newest first. */
-  weights: Schema.Array(Schema.Struct({ day: DayName, kg: Schema.Finite }))
+  weights: Schema.Array(Schema.Struct({ day: DayName, kg: Schema.Finite, claude }))
 })
 export type Food = typeof Food.Type
 
@@ -271,9 +274,14 @@ export const Water = Schema.Struct({
 })
 export type Water = typeof Water.Type
 
+export const WATER_LIMITS = [10, 3000] as const
 export const WaterAction = Schema.TaggedUnion({
   /** The browser picks the id, so sending it twice notes it once. */
-  Drink: { id: Id, day: DayName, ml: Schema.Int.check(Schema.isBetween({ minimum: 10, maximum: 3000 })) },
+  Drink: {
+    id: Id,
+    day: DayName,
+    ml: Schema.Int.check(Schema.isBetween({ minimum: WATER_LIMITS[0], maximum: WATER_LIMITS[1] }))
+  },
   Remove: { id: Id }
 })
 export type WaterAction = typeof WaterAction.Type
@@ -281,9 +289,11 @@ export type WaterAction = typeof WaterAction.Type
 const readWater = HttpApiEndpoint.get("readWater", "/api/water", { query: { day: DayName }, success: Water })
 const drink = HttpApiEndpoint.post("drink", "/api/water", { payload: WaterAction, success: Schema.Void })
 
+export const SLEEP_LIMITS = [30, 960] as const
 /** The night that ended on this day. */
 export const Sleep = Schema.Struct({
   minutes: Schema.NullOr(Schema.Int),
+  claude,
   /** The seven nights up to it, those that were noted. Null if none was. */
   week: Schema.NullOr(Schema.Struct({ nights: Schema.Int, average: Schema.Int }))
 })
@@ -292,7 +302,7 @@ const readSleep = HttpApiEndpoint.get("readSleep", "/api/sleep", { query: { day:
 const noteSleep = HttpApiEndpoint.post("noteSleep", "/api/sleep", {
   payload: Schema.Struct({
     day: DayName,
-    minutes: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 960 })))
+    minutes: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: SLEEP_LIMITS[0], maximum: SLEEP_LIMITS[1] })))
   }),
   success: Schema.Void
 })
@@ -344,7 +354,7 @@ export type Book = typeof Book.Type
 export const Reading = Schema.Struct({
   current: Schema.NullOr(Book),
   /** What you read on the night that began on this day. */
-  noted: Schema.Array(Schema.Struct({ book: Schema.String, title: Schema.String, pages: Schema.Int })),
+  noted: Schema.Array(Schema.Struct({ book: Schema.String, title: Schema.String, pages: Schema.Int, claude })),
   /** The newest first. */
   finished: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, day: DayName }))
 })
@@ -517,12 +527,29 @@ export const Allow = Schema.Struct({
   back: Schema.Literal(CLAUDE.back),
   /** A SHA-256 digest. Only Claude knows what it was made from. */
   challenge: Schema.String.check(Schema.isPattern(/^[\w-]{43}$/u)),
-  state: Schema.String.check(Schema.isMaxLength(4000))
+  state: Schema.String.check(Schema.isMaxLength(4000)),
+  /** Whether it may add entries too. */
+  add: Schema.Boolean
 })
 export type Allow = typeof Allow.Type
 
+/** Something that Claude added, in words. */
+export const Added = Schema.Struct({ id: Schema.String, day: DayName, what: Schema.String })
+export type Added = typeof Added.Type
+
 const readClaude = HttpApiEndpoint.get("readClaude", "/api/claude", {
-  success: Schema.Struct({ connected: Schema.Boolean })
+  success: Schema.Struct({
+    connected: Schema.Boolean,
+    /** Whether it may add entries too. */
+    adds: Schema.Boolean,
+    /** The newest first. */
+    added: Schema.Array(Added)
+  })
+})
+/** Takes back something that Claude added. */
+const undoClaude = HttpApiEndpoint.post("undoClaude", "/api/claude/undo", {
+  payload: Schema.Struct({ id: Id }),
+  success: Schema.Void
 })
 const allowClaude = HttpApiEndpoint.post("allowClaude", "/api/claude/allow", {
   payload: Allow,
@@ -559,6 +586,7 @@ export class AppGroup extends HttpApiGroup.make("app")
     readClaude,
     allowClaude,
     stopClaude,
+    undoClaude,
     addDevice,
     signOut
   )

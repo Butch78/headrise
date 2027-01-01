@@ -43,6 +43,12 @@ p {
 .soft {
   color: var(--soft);
 }
+.sessions .by,
+.by {
+  color: var(--soft);
+  font-size: 0.85em;
+  font-weight: 400;
+}
 .trouble {
   color: #8f2f00;
   font-weight: 600;

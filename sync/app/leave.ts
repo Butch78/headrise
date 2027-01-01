@@ -13,7 +13,8 @@ export const readAsked = (search: string): Allow | null => {
           client: asked.get("client_id"),
           back: asked.get("redirect_uri"),
           challenge: asked.get("code_challenge"),
-          state: asked.get("state") ?? ""
+          state: asked.get("state") ?? "",
+          add: (asked.get("scope") ?? "").split(" ").includes("write")
         })
       )
     : null

@@ -7,7 +7,7 @@ import { BOOK_LIMITS } from "../src/api.ts"
 import type { Book, Reading, ReadingAction } from "../src/api.ts"
 import { LookAgain, NewId, NoteReading, ReadReading } from "./client.ts"
 import { back, cheer, logged, oops } from "./feel.ts"
-import { amount, dayName, shown } from "./parts.ts"
+import { amount, byClaude, dayName, shown } from "./parts.ts"
 
 /** Days to finish a book in, for one a month. */
 const MONTH = 30
@@ -160,9 +160,9 @@ export const ReadingPage = Html.component({
       return h.section(
         noted.length > 0 &&
           h.ul.class("sessions eaten").children(
-            noted.map(({ book, title, pages }) =>
+            noted.map(({ book, title, pages, claude }) =>
               h.li.key(book).children(
-                h.span(title),
+                h.span(title, claude === true && byClaude(h)),
                 h.span(count(pages)),
                 h.button
                   .attrs({ type: "button", "aria-label": `Remove ${count(pages)} of ${title}` })

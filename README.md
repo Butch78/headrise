@@ -174,14 +174,16 @@ second one.
 
 ## Claude reads along
 
-[Claude](https://claude.ai/) can look up what the app has recorded, in any of your chats. In Claude, add a custom connector
+[Claude](https://claude.ai/) can look up what the app has recorded and note things for you, in any of your chats. In Claude, add a custom connector
 with the address of your app and `/mcp` behind it, such as `https://example.com/mcp`. Claude then opens the app, where you
-press *Allow*. The browser has to be signed in to Headrise.
+allow it, with or without adding. The browser has to be signed in to Headrise.
 
-- It can only read: food, weight, water, the watch's days, gym, sleep, the morning routine, German, reading and posture
+- It can read food, weight, water, the watch's days, gym, sleep, the morning routine, German, reading and posture
   (`SHARED` in `sync/src/lookup.ts`). *People* and anything about money are not among them.
+- If you allow it, it can add food, water, weight, sleep and pages (`sync/src/added.ts`), such as "I had two eggs and a
+  coffee". The app marks each as Claude's. It can take back only those, and never changes what you noted yourself.
 - What it looks up goes to Anthropic, as part of your chat.
-- *Let Claude read* on *Today* shows whether it is connected, and *Disconnect* ends it at once. So does `sync/app.sh out`.
+- *Claude in your chats* on *Today* shows whether it is connected and what it added, and *Disconnect* ends it at once. So does `sync/app.sh out`.
 
 ## Reminders on your phone
 

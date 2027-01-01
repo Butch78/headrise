@@ -6,11 +6,15 @@ import type { Sleep } from "./api.ts"
 
 export const read = Effect.fnUntraced(function* (day: string) {
   const sql = yield* SqlClient.SqlClient
-  const nights = yield* sql<{ day: string; minutes: number }>`
-    SELECT day, minutes FROM sleep WHERE day <= ${day} AND day > date(${day}, '-7 days')
+  const nights = yield* sql<{ day: string; minutes: number; claude: number }>`
+    SELECT day, minutes, EXISTS (
+      SELECT 1 FROM claude_notes WHERE kind = 'sleep' AND claude_notes.day = sleep.day AND value = minutes
+    ) AS claude FROM sleep WHERE day <= ${day} AND day > date(${day}, '-7 days')
   `
+  const last = nights.find((night) => night.day === day)
   const sleep: Sleep = {
-    minutes: nights.find((night) => night.day === day)?.minutes ?? null,
+    minutes: last?.minutes ?? null,
+    ...(last?.claude === 1 ? { claude: true } : {}),
     week:
       nights.length === 0
         ? null
