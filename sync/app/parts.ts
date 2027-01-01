@@ -89,6 +89,7 @@ export const Wheel = <M>(
       transform: "rotate(-90 60 60)"
     })
   return Meter(h, {
+    key: label,
     props: { value, max: target, valueText: `${Math.round(value)} of ${target} ${unit}` },
     view: (meter) =>
       meter.root(h.div.class("wheel")).children(

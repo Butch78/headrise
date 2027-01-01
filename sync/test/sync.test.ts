@@ -68,7 +68,8 @@ const server = (name: string, assistant?: Assistant, post?: Post) =>
         "../migrations/0016_phone.sql",
         "../migrations/0017_visits.sql",
         "../migrations/0018_links.sql",
-        "../migrations/0019_money.sql"
+        "../migrations/0019_money.sql",
+        "../migrations/0020_morning_steps.sql"
       )
     ),
     Layer.provideMerge(NodeHttpServer.layerTest)
@@ -637,10 +638,17 @@ it.effect("keeps the morning routine", () =>
     for (const _ of [1, 2]) {
       yield* app("POST", "/api/morning", { day, done: true })
     }
-    expect((yield* app("GET", path)).body).toStrictEqual({ done: true })
-    expect((yield* app("GET", "/api/morning?day=2027-01-02")).body).toStrictEqual({ done: false })
+    expect((yield* app("GET", path)).body).toStrictEqual({ done: true, steps: [] })
+    expect((yield* app("GET", "/api/morning?day=2027-01-02")).body).toStrictEqual({ done: false, steps: [] })
     yield* app("POST", "/api/morning", { day, done: false })
-    expect((yield* app("GET", path)).body).toStrictEqual({ done: false })
+    for (const step of ["shower", "ready", "ready"]) {
+      yield* app("POST", "/api/morning", { day, done: true, step })
+    }
+    expect((yield* app("GET", path)).body).toStrictEqual({ done: false, steps: ["shower", "ready"] })
+    yield* app("POST", "/api/morning", { day, done: false, step: "shower" })
+    expect((yield* app("GET", path)).body).toStrictEqual({ done: false, steps: ["ready"] })
+    expect((yield* app("GET", "/api/morning?day=2027-01-02")).body).toStrictEqual({ done: false, steps: [] })
+    expect((yield* app("POST", "/api/morning", { day, done: true, step: "nap" })).status).toBe(400)
   }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("morning")]))
 )
 
@@ -1358,7 +1366,7 @@ it.effect("lets Claude read once you allow it, and nobody else", () =>
     expect(JSON.parse(result.content[0].text.split("\n")[1])).toMatchObject({
       food: { days: [{ day, protein_g: 16, kcal: 450 }], eaten: [{ name: "Salmon poke bowl" }] },
       sleep: [{ woke_up_on: day, minutes: 450 }],
-      morning: { days_done: [] }
+      morning: { days_done: [], other_steps_done: [] }
     })
     for (const area of ["people", "money", "chat"]) {
       expect((yield* read({ areas: [area] })).body.result.isError).toBe(true)

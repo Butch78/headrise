@@ -13,11 +13,14 @@ import {
   AddDevice,
   AllowClaude,
   AllowPhone,
+  Drink,
   Eat,
   KeepChatLink,
   Learn,
   LookAgain,
   ManageMoney,
+  MarkMorning,
+  NewId,
   SetNudges,
   SignIn,
   SignOut,
@@ -48,7 +51,7 @@ import { PRODUCTS, shopFood, SHOPS } from "../app/shops.ts"
 import { SignInPage } from "../app/SignInPage.ts"
 import { behind, drunk, litres, pace as pacing } from "../app/today.ts"
 import type { Day } from "../app/today.ts"
-import { MORNING } from "../app/TodayPage.ts"
+import { MORNING, TodayPage } from "../app/TodayPage.ts"
 import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { Portion } from "../src/api.ts"
 import type { Gym, Person } from "../src/api.ts"
@@ -706,6 +709,61 @@ it.effect("has every setting on one page", () =>
     // There is no such screen on a computer.
     const computer = yield* settings(false)
     computer.expect(button("Open phone settings")).toBeAbsent()
+  })
+)
+
+it.effect("goes through the morning, and folds it once you are ready", () =>
+  Effect.gen(function* () {
+    const day = "2027-01-04"
+    const at = Effect.fnUntraced(function* (hour: number, steps: ReadonlyArray<"shower" | "ready">) {
+      const s = yield* HtmlScene.make(TodayPage, { now: new Date(2027, 0, 4), gym, hour })
+      return s
+        .loaded("food", { eaten: [], goal: null, usual: [], weights: [{ day, kg: 104.6 }] })
+        .loaded("water", { drinks: [], food: [], watch: null })
+        .loaded("sleep", { minutes: 480, week: null })
+        .loaded("morning", { done: false, steps })
+        .loaded("health", [])
+        .loaded("german", { done: false, homework: [], hour: null })
+        .loaded("lastNight", { current: null, noted: [], finished: [] })
+        .loaded("people", [])
+    })
+    const step = (name: RegExp) => HtmlLocator.role("button", { name })
+    const s = yield* at(7.1, ["shower"])
+    s.expect(HtmlLocator.role("heading", { name: "Your morning, 2 of 7" }))
+      .toExist()
+      .expect(step(/Shower/u))
+      .toHaveAttribute("aria-pressed", "true")
+      .click(step(/glass of water/u))
+      .resolve(NewId, "a")
+      .expectExact(
+        Drink.make({ payload: { _tag: "Drink", id: "a", day, ml: 500 } }),
+        Cheer.make({ feel: logged("+500 ml") })
+      )
+      .resolve(Drink, undefined)
+      .resolve(Cheer, undefined)
+      .click(step(/of German/u))
+      .expectExact(
+        Learn.make({ payload: { _tag: "MarkDay", day, done: true } }),
+        Cheer.make({ feel: logged("German done!") })
+      )
+      .resolve(Learn, undefined)
+      .resolve(Cheer, undefined)
+      .click(step(/Do the exercises/u))
+      .expectExact(MarkMorning.make({ payload: { day, done: true } }), Cheer.make({ feel: logged() }))
+      .resolve(MarkMorning, undefined)
+      .resolve(Cheer, undefined)
+      .click(step(/Get dressed/u))
+      .expectExact(
+        MarkMorning.make({ payload: { day, done: true, step: "ready" } }),
+        Cheer.make({ feel: { kind: "goal", words: "Ready to go!" } })
+      )
+      .resolve(MarkMorning, undefined)
+      .resolve(Cheer, undefined)
+    const heading = HtmlLocator.role("heading", { name: /Your morning/u })
+    const gone = yield* at(8, ["ready"])
+    gone.expect(heading).toBeAbsent()
+    const later = yield* at(14, [])
+    later.expect(heading).toBeAbsent()
   })
 )
 
