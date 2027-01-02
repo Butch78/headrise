@@ -99,6 +99,13 @@ export const PRODUCTS = {
     "6876664_001",
     "de/lebensmittel/getraenke/kalte-milchgetraenke/milchshakes-lassi/high-protein-drink-erdbeere/p/6876664"
   ),
+  pudding: {
+    name: "Lidl High Protein Pudding, 200 g",
+    price: 1.89,
+    photo:
+      "https://sortiment.lidl.ch/media/catalog/product/cache/01ac656d42d771456e2ee4639e4ecea8/1/7/172111_Caramel_Oben_PSXX.jpg",
+    page: "https://sortiment.lidl.ch/de/milchprodukte-eier/high-protein-pudding-0172111"
+  },
   feta: lidl("Feta AOP, 200 g", 2.59, "4/8/48087_PSXX", "id/13772/s/feta-aop-0048087/category/62/"),
   chicken: lidl("Pouletbrust, 700 g", 9.45, "1/5/158795_FKBF_1", "_ignore_category/1/id/14707/s/pouletbrust-0158795/"),
   strips: coop(

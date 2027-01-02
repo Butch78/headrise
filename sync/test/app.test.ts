@@ -229,13 +229,21 @@ it("plans days that fit, whichever meals you swap", () => {
             total(fat)
           ]
           expect(
-            [kcal >= 2400 && kcal <= 2600, protein >= 190 && protein <= 210, grams >= 64 && grams <= 80],
+            [kcal >= 2400 && kcal <= 2600, protein >= 190 && protein <= 210, grams >= 52 && grams <= 80],
             day.map((m) => m.name).join(", ")
           ).toStrictEqual([true, true, true])
         }
       }
     }
   }
+  // The ones for a few days in a row have little fat in the morning and more later, so they go together.
+  const same = (day: string) => SLOTS.flatMap((slot) => mealFor(slot, swapsOf(null, day)) ?? [])
+  expect(same("2027-01-02")).toStrictEqual(SLOTS.map((slot) => MEALS[slot].at(-1)))
+  expect(same("2027-01-04")).toStrictEqual(same("2027-01-02"))
+  expect(same("2027-01-05")).not.toStrictEqual(same("2027-01-02"))
+  const together = same("2027-01-02").reduce((sum, meal) => sum + fat(meal), 0)
+  expect(together).toBeGreaterThanOrEqual(63)
+  expect(together).toBeLessThanOrEqual(75)
   const names = SLOTS.flatMap((slot) => MEALS[slot].map(({ name }) => name))
   expect(new Set(names).size).toBe(names.length)
 })

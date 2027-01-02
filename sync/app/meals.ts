@@ -28,6 +28,7 @@ const FOOD = {
   quark: per100("low-fat quark (Magerquark)", 67, 12, 0.2),
   cottage: per100("high-protein cottage cheese", 80, 15, 0.7),
   drink: per100("high-protein milk drink, 500 ml", 57, 8, 1.4, { grams: 500, one: "bottle", many: "bottles" }),
+  pudding: per100("high-protein pudding, 200 g", 76, 10, 1.5, { grams: 200, one: "tub", many: "tubs" }),
   egg: per100("eggs", 143, 12.6, 9.5, { grams: 55, one: "", many: "" }),
   feta: per100("feta", 264, 14, 21),
   chicken: per100("chicken breast", 110, 23, 1.5),
@@ -93,6 +94,11 @@ export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
       name: "Avocado bread with cottage cheese",
       how: "Toast the bread and spread both on it.",
       grams: { bread: 130, cottage: 200, avocado: 70 }
+    },
+    {
+      name: "Quark with oats, berries and a banana",
+      how: "Stir together. No cooking.",
+      grams: { quark: 250, oats: 60, berries: 100, banana: 120 }
     }
   ],
   Lunch: [
@@ -125,6 +131,11 @@ export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
       name: "Caesar salad with chicken strips",
       how: "All from Coop, nothing to cook. Put the strips on the salad and use half of the dressing. Skyr and a banana after it.",
       grams: { caesar: 230, paprika: 130, skyr: 100, banana: 120 }
+    },
+    {
+      name: "Chicken and egg salad with avocado bread",
+      how: "Cook the chicken and boil the eggs ahead, for a day or two at once. Half an avocado on the bread.",
+      grams: { chicken: 140, egg: 110, salad: 150, bread: 120, avocado: 75 }
     }
   ],
   Snack: [
@@ -139,6 +150,11 @@ export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
       name: "Cottage cheese on bread",
       how: "Salt and pepper on top, almonds beside it.",
       grams: { cottage: 200, bread: 80, almonds: 10 }
+    },
+    {
+      name: "Cottage cheese, protein pudding and an apple",
+      how: "Nothing to prepare. Eat them together or through the day.",
+      grams: { cottage: 150, pudding: 200, apple: 150 }
     }
   ],
   Dinner: [
@@ -161,6 +177,11 @@ export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
       name: "Vegetable omelette with feta and potatoes",
       how: "Boil the potatoes, fry the vegetables, pour the eggs over them.",
       grams: { egg: 165, feta: 50, veg: 200, potato: 350, cottage: 100 }
+    },
+    {
+      name: "Chicken breast, potatoes and vegetables",
+      how: "Potato wedges in half of the oil, 35 minutes in the oven at 200 °C. Fry the chicken in the rest until no pink is left.",
+      grams: { chicken: 190, potato: 350, veg: 250, oil: 25 }
     }
   ]
 }
@@ -209,14 +230,18 @@ export type Swaps = typeof Swaps.Type
 
 export const swapsOf = (swaps: Swaps | null, day: string): Swaps => (swaps?.day === day ? swaps : { day, moved: {} })
 
-/** The meal for a slot on a day. Each day has the next one. Null if you skip it. */
+/** Days with the same meals, the last of each slot, so that one trip to the shop is enough. */
+const SAME = { from: "2027-01-02", to: "2027-01-04" } as const
+
+/** The meal for a slot on a day. Each day has the next one, or the same one for a while. Null if you skip it. */
 export const mealFor = (slot: Slot, { day, moved }: Swaps): Meal | null => {
   const by = moved[slot]
   if (by === null) {
     return null
   }
   const list = MEALS[slot]
-  return list[(Date.parse(day) / 86_400_000 + (by ?? 0)) % list.length] ?? null
+  const first = day >= SAME.from && day <= SAME.to ? list.length - 1 : Date.parse(day) / 86_400_000
+  return list[(first + (by ?? 0)) % list.length] ?? null
 }
 
 /** Whether a day is going well, in words. `end` is what it comes to with the planned meals that are left. */
