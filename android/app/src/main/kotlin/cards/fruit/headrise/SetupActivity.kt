@@ -256,8 +256,8 @@ class SetupActivity : ComponentActivity() {
         step(
             "Bus when you leave",
             listOfNotNull(
-                    if (done) "When the phone leaves $home, it says which stop to walk to for ${to?.name}, and what leaves there when."
-                    else "Says which stop to walk to, and what leaves there when, when the phone leaves your Wi-Fi at home.",
+                    if (done) "When the phone leaves $home, it says which stop to walk to for ${to?.name}, and the next bus there."
+                    else "Says which stop to walk to, and the next bus there, when the phone leaves your Wi-Fi at home.",
                     "The Swiss timetable at transport.opendata.ch learns your address and where you go, to choose the stop. Nobody else does.",
                 )
                 .joinToString(" "),
