@@ -212,8 +212,8 @@ what a page cannot do:
 - Steps and sleep from Health Connect, only what Garmin Connect put there. Hours that you noted yourself count first.
 - A widget with the protein and calories that are left, and water with one tap.
 - Reminders that pop up at the top of the screen.
-- Which stop to walk to, and the bus, tram or train to take there, when the phone leaves your Wi-Fi at home. You give
-  your address and where you go in the app. They stay on the phone, except that the timetable at
+- Which stop to walk to, and which bus leaves there at what time, when the phone leaves your Wi-Fi at home. You
+  give your address and where you go in the app. They stay on the phone, except that the timetable at
   [transport.opendata.ch](https://transport.opendata.ch/) learns both, as it does for
   [sbb-commute](https://github.com/Butch78/sbb-commute), which this idea is from. The link `headrise://bus` shows the same
   at any time.

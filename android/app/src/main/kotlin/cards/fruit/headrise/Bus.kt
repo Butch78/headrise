@@ -34,17 +34,15 @@ data class Stop(val id: String, val name: String) {
 }
 
 /**
- * One way to get there. `line` is what you get on first, such as Bus 12, at the stop `from` after `walk`. From an
- * address the timetable chooses the stop and knows the way on foot.
+ * One way to get there: you walk to the stop `from`, and `line`, such as Bus 12, leaves there. From an address the
+ * timetable chooses the stop and knows the way on foot.
  */
 data class Ride(
     val line: String,
     val from: String,
-    val towards: String,
     val walk: Duration,
     val leaves: Instant,
     val arrives: Instant,
-    val then: List<String>,
 ) {
     val go: Instant
         get() = leaves - walk
@@ -75,18 +73,15 @@ object Timetable {
     private fun ride(connection: JSONObject): Ride? {
         val sections = connection.getJSONArray("sections")
         // The others are on foot.
-        val rides = (0 until sections.length()).map { sections.getJSONObject(it) }.filter { !it.isNull("journey") }
-        val first = rides.firstOrNull() ?: return null
+        val first = (0 until sections.length()).map { sections.getJSONObject(it) }.firstOrNull { !it.isNull("journey") } ?: return null
         val start = first.getJSONObject("departure")
         val before = sections.getJSONObject(0).takeIf { it.isNull("journey") }?.optJSONObject("walk")?.optLong("duration") ?: 0
         return Ride(
             line(first.getJSONObject("journey")),
             start.getJSONObject("station").getString("name"),
-            first.getJSONObject("journey").optString("to"),
             Duration.ofSeconds(before),
             time(start, "departure") ?: return null,
             time(connection.getJSONObject("to"), "arrival") ?: return null,
-            rides.drop(1).map { line(it.getJSONObject("journey")) },
         )
     }
 
@@ -133,25 +128,18 @@ data class Words(val title: String, val text: String)
 /** Without the town, such as Messeplatz. */
 private fun short(name: String) = name.substringAfter(", ")
 
-/** The one that gets you there first, of those that you still reach on foot, and the next best. */
+/**
+ * The stop that gets you there first, of those that you still reach on foot, with the time and the line. Then the same of
+ * the other stop, or the next one from this stop if there is no other.
+ */
 fun say(rides: List<Ride>, now: Instant, zone: ZoneId): Words? {
-    fun clock(at: Instant) = at.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+    fun words(ride: Ride) = "${ride.leaves.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))} ${ride.line} · ${short(ride.from)}"
     // You are on your way already, so half a minute late is not too late. Of two that arrive together, the one that
     // leaves you more time.
     val reached = rides.filter { it.go >= now.minusSeconds(30) }.sortedWith(compareBy<Ride> { it.arrives }.thenByDescending { it.go })
     val ride = reached.firstOrNull() ?: return null
-    val wait = Duration.between(now, ride.go).toMinutes()
-    val walk = (ride.walk.seconds + 59) / 60
-    val change = if (ride.then.isEmpty()) "" else " Then ${ride.then.joinToString(", ")}."
-    val next =
-        reached
-            .firstOrNull { it.arrives > ride.arrives }
-            ?.let { "\nOr ${short(it.from)}: ${it.line} at ${clock(it.leaves)}, there at ${clock(it.arrives)}." }
-            .orEmpty()
-    return Words(
-        "${short(ride.from)}: ${ride.line} at ${clock(ride.leaves)}",
-        "${if (wait < 1) "Go now" else "Go in $wait min"}, $walk min on foot. Towards ${short(ride.towards)}.$change There at ${clock(ride.arrives)}.$next",
-    )
+    val other = reached.firstOrNull { it.from != ride.from } ?: reached.firstOrNull { it.leaves > ride.leaves }
+    return Words(words(ride), other?.let { "or ${words(it)}" }.orEmpty())
 }
 
 object Bus {
