@@ -34,10 +34,11 @@ data class Stop(val id: String, val name: String) {
 }
 
 /**
- * One way to get there: you walk to the stop `from`, and it leaves there. From an address the timetable chooses the
- * stop and knows the way on foot.
+ * One way to get there: you walk to the stop `from`, and `line`, such as Bus 12, leaves there. From an address the
+ * timetable chooses the stop and knows the way on foot.
  */
 data class Ride(
+    val line: String,
     val from: String,
     val walk: Duration,
     val leaves: Instant,
@@ -76,6 +77,7 @@ object Timetable {
         val start = first.getJSONObject("departure")
         val before = sections.getJSONObject(0).takeIf { it.isNull("journey") }?.optJSONObject("walk")?.optLong("duration") ?: 0
         return Ride(
+            line(first.getJSONObject("journey")),
             start.getJSONObject("station").getString("name"),
             Duration.ofSeconds(before),
             time(start, "departure") ?: return null,
@@ -88,6 +90,19 @@ object Timetable {
         val real = at.optJSONObject("prognosis")?.takeIf { !it.isNull(what) }?.getString(what)
         val planned = if (at.isNull(what)) null else at.getString(what)
         return (real ?: planned)?.let { OffsetDateTime.parse(it, TIME).toInstant() }
+    }
+
+    private fun line(journey: JSONObject): String {
+        val kind = if (journey.isNull("category")) "" else journey.getString("category")
+        val number = if (journey.isNull("number")) "" else journey.getString("number").trimStart('0')
+        return when (kind) {
+            "B", "BUS", "NFB" -> "Bus $number"
+            "T", "NFT" -> "Tram $number"
+            "S", "SN" -> "$kind$number"
+            // It sometimes leaves out the kind for the city of Zürich, where 2 to 17 are trams.
+            "" -> if (journey.optString("operator").startsWith("VBZ") && number.toIntOrNull() in 2..17) "Tram $number" else "Bus $number"
+            else -> "$kind $number"
+        }.trim()
     }
 
     private fun coded(words: String) = URLEncoder.encode(words, "UTF-8")
@@ -114,11 +129,11 @@ data class Words(val title: String, val text: String)
 private fun short(name: String) = name.substringAfter(", ")
 
 /**
- * The stop that gets you there first, of those that you still reach on foot, and when it leaves there. Then the same of
+ * The stop that gets you there first, of those that you still reach on foot, with the time and the line. Then the same of
  * the other stop, or the next one from this stop if there is no other.
  */
 fun say(rides: List<Ride>, now: Instant, zone: ZoneId): Words? {
-    fun words(ride: Ride) = "${short(ride.from)} ${ride.leaves.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))}"
+    fun words(ride: Ride) = "${ride.leaves.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))} ${ride.line} · ${short(ride.from)}"
     // You are on your way already, so half a minute late is not too late. Of two that arrive together, the one that
     // leaves you more time.
     val reached = rides.filter { it.go >= now.minusSeconds(30) }.sortedWith(compareBy<Ride> { it.arrives }.thenByDescending { it.go })

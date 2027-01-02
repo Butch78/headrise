@@ -251,7 +251,7 @@ class PhoneTest {
         try {
             leaveTheWifi()
             waitFor("the bus") { shown("bus") != null }
-            assertTrue(shown("bus"), Regex("Claraplatz \\d\\d:\\d\\d").matches(shown("bus")!!))
+            assertTrue(shown("bus"), Regex("\\d\\d:\\d\\d Bus 30 · Claraplatz").matches(shown("bus")!!))
             device.openNotification()
             Thread.sleep(2_000)
             picture("bus")
@@ -273,7 +273,7 @@ class PhoneTest {
         store.from = Stop("Basel, Clarastrasse 10", "Basel, Clarastrasse 10")
         shell(page)
         waitFor("the bus", 20) { shown("bus") != null }
-        assertTrue(shown("bus"), Regex("Claraplatz \\d\\d:\\d\\d").matches(shown("bus")!!))
+        assertTrue(shown("bus"), Regex("\\d\\d:\\d\\d Bus 30 · Claraplatz").matches(shown("bus")!!))
         assertTrue("The page stays", device.currentPackageName != context.packageName)
     }
 
