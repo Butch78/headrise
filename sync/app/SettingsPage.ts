@@ -48,6 +48,7 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   SubmittedProtein: {},
   ChoseProtein: { grams: Schema.Int },
   ChoseCut: { cut: Schema.Boolean },
+  ChangedPullUps: { most: Schema.Int },
   ChoseWeights: { maxes: Maxes },
   ChangedHour: { hour: Schema.NullOr(Schema.Int) },
   TypedLink: { value: Schema.String },
@@ -118,6 +119,7 @@ export const SettingsPage = Html.component({
       ChoseProtein: ({ grams }) => aim(grams),
       ChoseCut: ({ cut }) =>
         quiet.run(act({ _tag: "SetCut", cut }, cut ? "This is the lighter version now." : "Back to the full version.")),
+      ChangedPullUps: ({ most }) => quiet.run(act({ _tag: "SetPullUps", most }, "Pull-ups saved.")),
       ChoseWeights: ({ maxes }) => quiet.run(act({ _tag: "SetMaxes", maxes }, "Weights saved.")),
       ChangedHour: ({ hour }) =>
         quiet.run(Learn.make({ payload: { _tag: "SetHour", hour } }).pipe(Command.match(saved(null)))),
@@ -243,6 +245,18 @@ export const SettingsPage = Html.component({
           .disabled(busy)
           .on("click", SettingsMessage.ChoseCut({ cut: !cut }))
           .children(cut ? "Go back to full nSuns" : "Use the version for a cut"),
+        cut &&
+          Stepper(h, {
+            label: "Most pull-ups in one go",
+            value: gym.pullUps ?? 0,
+            min: 0,
+            max: 50,
+            change: (most) => SettingsMessage.ChangedPullUps({ most })
+          }),
+        cut &&
+          h.p
+            .class("soft")
+            .children("Your sets are about two thirds of it. Below 8, lat pulldowns make up for the rest."),
         h.details(
           h.summary("Training maxes"),
           h.p

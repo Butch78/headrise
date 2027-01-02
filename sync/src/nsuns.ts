@@ -280,3 +280,29 @@ export const raise = (
   }
   return { lift, kg: reps < 4 || (reps < 6 && !legs) ? 2.5 : 5 }
 }
+
+/** The place in the plan that is for pull-ups, before anybody said how many they can do. */
+const PULL_UPS = "Pull-up or pulldown"
+/** With this many in one go, pull-ups alone are enough work. */
+const ENOUGH = 8
+
+/** Sets pull-ups to about two thirds of the most you can do, and adds pulldowns while that is only a few. */
+export const withPullUps = (plan: Plan, most: number | null): Plan => {
+  if (most === null) {
+    return plan
+  }
+  const pulldowns: Extra = { name: "Lat pulldown", sets: 3, reps: "8-12", unit: "repeats" }
+  return {
+    ...plan,
+    extras: plan.extras.flatMap((extra) => {
+      if (extra.name !== PULL_UPS) {
+        return [extra]
+      }
+      if (most === 0) {
+        return [{ ...pulldowns, sets: extra.sets }]
+      }
+      const own = { ...extra, name: "Pull-up", reps: String(Math.max(1, Math.floor(most * 0.7))) }
+      return most < ENOUGH ? [own, pulldowns] : [own]
+    })
+  }
+}

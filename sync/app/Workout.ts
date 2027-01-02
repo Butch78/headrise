@@ -7,6 +7,7 @@ import { Draft, SaveDraft } from "./draft.ts"
 import { back, cheer, logged } from "./feel.ts"
 import { Stepper } from "./parts.ts"
 import { credit, Pictures } from "./pictures.ts"
+import { AppRoute } from "./routes.ts"
 
 export const WorkoutMessage = UiSchema.TaggedEnum({
   ToggledSet: { set: Schema.String },
@@ -25,6 +26,7 @@ export const Workout = Html.component({
   name: "Workout",
   props: Schema.Struct({
     plan: Plan,
+    pullUps: Schema.NullOr(Schema.Int),
     session: Schema.String,
     busy: Schema.Boolean,
     initialDraft: Schema.NullOr(Draft)
@@ -54,7 +56,7 @@ export const Workout = Html.component({
     })
   },
   view: (h, model) => {
-    const { plan, busy } = h.props
+    const { plan, pullUps, busy } = h.props
     return h.div.class("workout").children(
       plan.exercises.map((exercise, e) =>
         h.section.key(exercise.name).children(
@@ -83,9 +85,20 @@ export const Workout = Html.component({
         h.section.key(extra.name).children(
           h.h2(extra.name),
           Pictures(h, extra.name),
+          // Pull-ups come first on their day, or the pulldowns that stand in for them.
+          plan.cut &&
+            plan.workout === "bench" &&
+            e === 0 &&
+            h.p
+              .class("soft")
+              .children(
+                pullUps === null ? "How many pull-ups can you do? " : `Because the most you can do is ${pullUps}. `,
+                h.a.attr("href", AppRoute.Settings.href()).children(pullUps === null ? "Set it" : "Change it")
+              ),
           h.ol.class("sets").children(
             Array.from({ length: extra.sets }, (_, n) => {
-              const id = `extra-${e}-${n}`
+              // By name, since what is before it can change halfway through a session.
+              const id = `${extra.name}-${n}`
               const done = model.ticked.includes(id)
               return h.li.key(id).children(
                 h.button

@@ -186,6 +186,8 @@ export const Gym = Schema.Struct({
   /** None before the programme has begun. */
   programme: Schema.NullOr(Schema.Struct({ next: Plan, maxes: Maxes })),
   goal: Schema.Int,
+  /** The most pull-ups you can do in one go. Null until you say so. */
+  pullUps: Schema.NullOr(Schema.Int),
   /** The newest first, at least those of the last week. */
   sessions: Schema.Array(Session),
   /** The last session noted by hand. A new one says which it follows, so none is saved twice. */
@@ -207,6 +209,7 @@ export const Action = Schema.TaggedUnion({
   SetMaxes: { maxes: Weights },
   /** Switches between the lighter version for a cut and the four full days. The weights stay. */
   SetCut: { cut: Schema.Boolean },
+  SetPullUps: { most: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 50 })) },
   SetGoal: { sessions: Goal }
 })
 export type Action = typeof Action.Type

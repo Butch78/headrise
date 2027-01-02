@@ -5,7 +5,7 @@ import { SqlClient } from "effect/sql"
 import type { SqlError } from "effect/sql"
 
 import type { Action, Gym, Session } from "./api.ts"
-import { CUT, LIFTS, onTheBar, plan, raise } from "./nsuns.ts"
+import { CUT, LIFTS, onTheBar, plan, raise, withPullUps } from "./nsuns.ts"
 import type { Maxes } from "./nsuns.ts"
 
 /** The name that sessions noted in the browser carry. */
@@ -55,7 +55,7 @@ const programme = Effect.gen(function* () {
     SELECT workout FROM gym WHERE workout IS NOT NULL ORDER BY at DESC LIMIT 1
   `
   const all = { bench, squat, deadlift, press }
-  return { next: plan(last?.workout ?? null, days, all), maxes: all }
+  return { next: withPullUps(plan(last?.workout ?? null, days, all), (yield* setting("pull_ups")) ?? null), maxes: all }
 })
 
 const lastByHand = Effect.gen(function* () {
@@ -69,6 +69,7 @@ export const read: Effect.Effect<Gym, SqlError.SqlError, SqlClient.SqlClient> = 
   return {
     programme: yield* programme,
     goal: (yield* setting("gym_goal")) ?? GOAL,
+    pullUps: (yield* setting("pull_ups")) ?? null,
     sessions: yield* sql<Session>`
       SELECT at, iif(event LIKE 'garmin:%', 'watch', source) AS source, workout, reps FROM gym ORDER BY at DESC LIMIT ${SHOWN}
     `,
@@ -165,6 +166,11 @@ export const act = Effect.fnUntraced(function* (action: Action) {
     }
     case "SetCut": {
       yield* set("gym_days", action.cut ? CUT : 4, at)
+      return null
+    }
+    case "SetPullUps": {
+      // Devices do not hear of it: they only take the settings that they know.
+      yield* set("pull_ups", action.most, at)
       return null
     }
     case "SetGoal": {

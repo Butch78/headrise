@@ -254,7 +254,7 @@ it.effect("keeps the gym the same on the desktop and in the browser", () =>
     yield* app("POST", "/api/sign-in", { code: yield* invite })
     const act = (body: unknown) => app("POST", "/api/gym", body)
     const read = app("GET", "/api/gym").pipe(Effect.map((r) => r.body))
-    expect(yield* read).toStrictEqual({ programme: null, goal: 2, sessions: [], last: null, visits: [] })
+    expect(yield* read).toStrictEqual({ programme: null, goal: 2, pullUps: null, sessions: [], last: null, visits: [] })
 
     const desk = yield* Layer.build(device("desk", 0))
     const share = shareGym("").pipe(Effect.provideContext(desk))
@@ -361,6 +361,10 @@ it.effect("begins the programme in the browser", () =>
     expect(programme.maxes).toStrictEqual({ bench: 90, squat: 107.5, deadlift: 135, press: 55 })
     expect(programme.next.workout).toBe("volume")
 
+    expect((yield* app("POST", "/api/gym", { _tag: "SetPullUps", most: 51 })).status).toBe(400)
+    yield* app("POST", "/api/gym", { _tag: "SetPullUps", most: 3 })
+    expect((yield* app("GET", "/api/gym")).body.pullUps).toBe(3)
+
     // The version for a cut keeps the weights, raises them later, and goes on from the bench to the deadlift.
     yield* app("POST", "/api/gym", { _tag: "SetCut", cut: true })
     let last: number | null = null
@@ -371,6 +375,9 @@ it.effect("begins the programme in the browser", () =>
     ]) {
       const next = (yield* app("GET", "/api/gym")).body
       expect(next.programme.next).toMatchObject({ workout, cut: true })
+      if (workout === "bench") {
+        expect(next.programme.next.extras[0]).toMatchObject({ name: "Pull-up", reps: "2" })
+      }
       expect((yield* app("POST", "/api/gym", { _tag: "Done", workout, reps, last })).body).toStrictEqual(raise)
       yield* TestClock.adjust("1 day")
       const { body } = yield* app("GET", "/api/gym")

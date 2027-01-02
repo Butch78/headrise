@@ -18,6 +18,7 @@ export const PICTURES: Readonly<Record<string, string>> = {
   "Calf raise": "calf-raise",
   "Pallof press": "pallof-press",
   "Pull-up or pulldown": "pull-up",
+  "Pull-up": "pull-up",
   "Seated cable row": "seated-row",
   "Biceps curl": "bicep-curl",
   "Leg press": "leg-press",

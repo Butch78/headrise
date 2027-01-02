@@ -217,7 +217,13 @@ export const GymPage = Html.component({
           )
         : Workout(h, {
             key: `${programme.next.workout}:${last}`,
-            props: { plan: programme.next, session: `${programme.next.workout}:${last}`, busy, initialDraft },
+            props: {
+              plan: programme.next,
+              pullUps: gym.pullUps,
+              session: `${programme.next.workout}:${last}`,
+              busy,
+              initialDraft
+            },
             onEmit: WorkoutEvents.match({
               Finished: ({ reps }) => GymMessage.FinishedWorkout({ reps }),
               DidSomethingElse: () => GymMessage.WentToTheGym()

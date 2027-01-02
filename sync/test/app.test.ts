@@ -56,7 +56,7 @@ import { Workout, WorkoutEvents } from "../app/Workout.ts"
 import { Portion } from "../src/api.ts"
 import type { Gym, Person } from "../src/api.ts"
 import { GarminError, outline, patiently, understand } from "../src/garmin.ts"
-import { plan } from "../src/nsuns.ts"
+import { plan, withPullUps } from "../src/nsuns.ts"
 import { isQuiet, timeFor } from "../src/nudges.ts"
 import { reminder } from "../src/remind.ts"
 import { mlOf } from "../src/water.ts"
@@ -65,6 +65,7 @@ const maxes = { bench: 90, squat: 107.5, deadlift: 135, press: 55 }
 const gym: Gym = {
   programme: { next: plan("volume", 4, maxes), maxes },
   goal: 3,
+  pullUps: null,
   sessions: [{ at: 10, source: "plan", workout: "volume", reps: 0 }],
   last: 10,
   visits: []
@@ -94,11 +95,35 @@ it("has pictures of every exercise", () => {
   }
 })
 
+it("sets pull-ups by how many you can do", () => {
+  const day = plan("squat", 0, maxes)
+  const first = (most: number | null) =>
+    withPullUps(day, most)
+      .extras.slice(0, 2)
+      .map(({ name, sets, reps }) => `${name} ${sets} x ${reps}`)
+  expect(first(null)).toStrictEqual(["Pull-up or pulldown 4 x 6-10", "Seated cable row 3 x 10-12"])
+  expect(first(0)).toStrictEqual(["Lat pulldown 4 x 8-12", "Seated cable row 3 x 10-12"])
+  expect(first(1)).toStrictEqual(["Pull-up 4 x 1", "Lat pulldown 3 x 8-12"])
+  expect(first(3)).toStrictEqual(["Pull-up 4 x 2", "Lat pulldown 3 x 8-12"])
+  expect(first(10)).toStrictEqual(["Pull-up 4 x 7", "Seated cable row 3 x 10-12"])
+  // Other days have none.
+  expect(withPullUps(plan(null, 0, maxes), 3)).toStrictEqual(plan(null, 0, maxes))
+  for (const name of ["Pull-up", "Lat pulldown"]) {
+    expect(picturesOf(name)).toHaveLength(2)
+  }
+})
+
 describe("the app", () => {
   it.effect("ticks off sets and hands over the repeats", () =>
     Effect.gen(function* () {
       const next = plan("volume", 4, maxes)
-      const props = { plan: next, session: "a", busy: false, initialDraft: { session: "a", ticked: ["0-0"], reps: 3 } }
+      const props = {
+        plan: next,
+        pullUps: null,
+        session: "a",
+        busy: false,
+        initialDraft: { session: "a", ticked: ["0-0"], reps: 3 }
+      }
       const s = yield* HtmlScene.make(Workout, props)
       s.expect(button("Set 1: 80 kg, 5 repeats"))
         .toHaveAttribute("aria-pressed", "true")
@@ -118,6 +143,24 @@ describe("the app", () => {
       // Ticks from another session do not count for this one.
       const other = yield* HtmlScene.make(Workout, { ...props, session: "b" })
       other.expect(button("Set 1: 80 kg, 5 repeats")).toHaveAttribute("aria-pressed", "false")
+    })
+  )
+
+  it.effect("shows pull-ups that fit", () =>
+    Effect.gen(function* () {
+      const next = withPullUps(plan("squat", 0, maxes), 3)
+      const s = yield* HtmlScene.make(Workout, {
+        plan: next,
+        pullUps: 3,
+        session: "a",
+        busy: false,
+        initialDraft: null
+      })
+      s.expect(HtmlLocator.role("link", { name: "Change it" })).toHaveAttribute("href", "/settings")
+      s.expect(button("Pull-up, set 4: 2 repeats"))
+        .toExist()
+        .expect(button("Lat pulldown, set 1: 8 to 12 repeats"))
+        .toExist()
     })
   )
 
@@ -667,8 +710,8 @@ it.effect("has every setting on one page", () =>
   Effect.gen(function* () {
     const now = new Date(2026, 11, 31)
     const props = { now, gym, address: "example.com", initialFeel: { sound: true, buzz: true }, canBuzz: true }
-    const settings = Effect.fn(function* (android: boolean) {
-      const s = yield* HtmlScene.make(SettingsPage, { ...props, android })
+    const settings = Effect.fn(function* (android: boolean, mine = gym) {
+      const s = yield* HtmlScene.make(SettingsPage, { ...props, gym: mine, android })
       return s
         .loaded("food", { eaten: [], goal: null, usual: [], weights: [{ day: "2026-12-31", kg: 105 }] })
         .loaded("german", { done: false, homework: [], hour: 17 })
@@ -677,6 +720,13 @@ it.effect("has every setting on one page", () =>
         .loaded("claude", { connected: true, adds: true, added: [] })
         .loaded("screen", { connected: true, days: [], apps: [] })
     })
+    const cut = { next: plan("squat", 0, maxes), maxes }
+    const light = yield* settings(false, { ...gym, pullUps: 3, programme: cut })
+    light
+      .click(button("More: Most pull-ups in one go"))
+      .expectExact(Act.make({ payload: { _tag: "SetPullUps", most: 4 } }))
+      .resolve(Act, null)
+      .resolve(Cheer, undefined)
     const s = yield* settings(true)
     s.click(button("More: Gym sessions a week"))
       .expectExact(Act.make({ payload: { _tag: "SetGoal", sessions: 4 } }))
