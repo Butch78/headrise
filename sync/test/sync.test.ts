@@ -45,8 +45,8 @@ const database = (name: string, ...schemas: ReadonlyArray<string>) => {
 }
 
 /** The Worker's code on a real local port, over its real tables. */
-const server = (name: string, assistant?: Assistant, post?: Post) =>
-  HttpRouter.serve(Server.layer(token, assistant, post), { disableLogger: true }).pipe(
+const server = (name: string, assistant?: Assistant, post?: Post, web?: Layer.Layer<HttpClient.HttpClient>) =>
+  HttpRouter.serve(Server.layer(token, assistant, post, web), { disableLogger: true }).pipe(
     Layer.provide(
       database(
         name,
@@ -658,6 +658,64 @@ it.effect("keeps the morning routine", () =>
     expect((yield* app("POST", "/api/morning", { day, done: true, step: "nap" })).status).toBe(400)
   }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("morning")]))
 )
+
+/** As the feed of the show looks, with years of older ones after it. */
+const feed = `<?xml version="1.0"?><rss><channel><title>The Shotgun Start</title>${[
+  '<item><title>Masters &amp; more</title><itunes:title>Other</itunes:title><description><![CDATA[<title>No</title>]]></description><guid isPermaLink="false">one</guid><pubDate>Tue, 22 Dec 2026 22:40:00 +0000</pubDate><itunes:duration>8238</itunes:duration><enclosure url="https://example.com/a.mp3?b=1&amp;c=2" length="1" type="audio/mpeg"/></item>',
+  '<item><title><![CDATA[Andy&#8217;s "pick"]]></title><guid>two</guid><pubDate>Mon, 21 Dec 2026 08:00:00 +0000</pubDate><itunes:duration>1:02:03</itunes:duration><enclosure type="audio/mpeg" url="https://example.com/b.mp3"/></item>',
+  "<item><title>Only to read</title><guid>three</guid><pubDate>Mon, 21 Dec 2026 08:00:00 +0000</pubDate></item>"
+].join("")}`
+const older = (n: number) =>
+  `<item><title>${n}</title><guid>${n}</guid><pubDate>Mon, 7 Dec 2026 08:00:00 +0000</pubDate><enclosure url="https://example.com/${n}.mp3"/></item>`
+
+it.effect("reads the newest episodes of the podcast, and no more of its feed than that", () => {
+  let sent = 0
+  const show = Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request) =>
+      Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response(
+            new ReadableStream({
+              pull: (controller) => {
+                controller.enqueue(new TextEncoder().encode(sent === 0 ? feed : older(sent)))
+                sent += 1
+              }
+            })
+          )
+        )
+      )
+    )
+  )
+  return Effect.gen(function* () {
+    yield* TestClock.setTime(midnight)
+    const app = yield* browser
+    expect((yield* app("GET", "/api/podcast")).status).toBe(401)
+    expect(sent).toBe(0)
+    yield* app("POST", "/api/sign-in", { code: yield* invite })
+    const { body } = yield* app("GET", "/api/podcast")
+    expect(body).toHaveLength(14)
+    expect((body as ReadonlyArray<unknown>).slice(0, 3)).toStrictEqual([
+      {
+        id: "one",
+        title: "Masters & more",
+        at: Date.UTC(2026, 11, 22, 22, 40),
+        length: 8238,
+        url: "https://example.com/a.mp3?b=1&c=2"
+      },
+      {
+        id: "two",
+        title: 'Andy’s "pick"',
+        at: Date.UTC(2026, 11, 21, 8),
+        length: 3723,
+        url: "https://example.com/b.mp3"
+      },
+      { id: "1", title: "1", at: Date.UTC(2026, 11, 7, 8), length: null, url: "https://example.com/1.mp3" }
+    ])
+    expect(sent).toBeLessThan(20)
+  }).pipe(Effect.provide([authorize(Effect.succeed(token)), server("podcast", undefined, undefined, show)]))
+})
 
 it.effect("keeps the link of the chat icon, and only one to Claude", () =>
   Effect.gen(function* () {

@@ -156,8 +156,8 @@ night: clothes for tomorrow, teeth, and the phone away, with a book until the li
 What you log on a Garmin watch or in Garmin Connect is read too, about once an hour. The larger of the two counts is
 the one that counts, so log a drink in either place.
 
-The gym and *Health* are together under *Fitness*, German and *Reading* under *Learning*, and *People* and *Money* under
-*Life*. At the top right of every page are the chat and a cog. The cog opens the *Settings*: goals, training maxes, reminders, sounds, connections and devices,
+The gym and *Health* are together under *Fitness*, German and *Reading* under *Learning*, and *People*, *Money*
+and *Podcast* under *Life*. At the top right of every page are the chat and a cog. The cog opens the *Settings*: goals, training maxes, reminders, sounds, connections and devices,
 all in one place.
 
 ## People
@@ -171,6 +171,13 @@ what you talked about. Removing a person removes every note about them.
 
 The *Money* page of [the app](#in-the-browser-and-on-several-devices) shows how far you are with three goals: tax, a
 safety buffer and pillar 3a. *Update* changes what you have put aside and how much it should become.
+
+## Podcast
+
+The *Podcast* page of [the app](#in-the-browser-and-on-several-devices) plays the newest episodes of The Shotgun Start.
+It goes on while you look at other pages, with a small bar above the menu, and begins again where you stopped. Where
+that was stays in the browser. The sound comes straight from the show, so the show and its counters see that a browser
+asked for it. For another podcast, change `FEED` in `sync/src/podcast.ts` and `SHOW` in `sync/app/player.ts`.
 
 ## Chat
 

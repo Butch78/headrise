@@ -127,6 +127,14 @@ export class NoteReading extends UiHttpApi.CommandService<NoteReading>()("app/No
   invalidates: () => [ReadReading]
 }) {}
 
+export class ReadPodcast extends UiHttpApi.QueryService<ReadPodcast>()("app/ReadPodcast", {
+  api: BrowserApi,
+  client: Client,
+  group: "app",
+  endpoint: "readPodcast",
+  staleTime: "5 minutes"
+}) {}
+
 export class ReadPeople extends UiHttpApi.QueryService<ReadPeople>()("app/ReadPeople", {
   api: BrowserApi,
   client: Client,
@@ -332,6 +340,7 @@ export class SignIn extends UiHttpApi.CommandService<SignIn>()("app/SignIn", {
     ReadHealth,
     ReadGerman,
     ReadReading,
+    ReadPodcast,
     ReadWater,
     ReadMorning,
     ReadSleep,
@@ -357,6 +366,7 @@ export class SignOut extends UiHttpApi.CommandService<SignOut>()("app/SignOut", 
     ReadHealth,
     ReadGerman,
     ReadReading,
+    ReadPodcast,
     ReadWater,
     ReadMorning,
     ReadSleep,
@@ -402,6 +412,7 @@ export class LookAgain extends Command.Service<LookAgain>()("app/LookAgain", {
     ReadHealth,
     ReadGerman,
     ReadReading,
+    ReadPodcast,
     ReadWater,
     ReadMorning,
     ReadSleep,
@@ -424,6 +435,7 @@ export const live = Layer.mergeAll(
   ReadHealth.layer,
   ReadGerman.layer,
   ReadReading.layer,
+  ReadPodcast.layer,
   ReadWater.layer,
   ReadSleep.layer,
   NoteSleep.layer,

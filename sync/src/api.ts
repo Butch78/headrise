@@ -402,6 +402,19 @@ const noteReading = HttpApiEndpoint.post("noteReading", "/api/reading", {
   success: Schema.Void
 })
 
+/** One of a podcast. */
+export const Episode = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  at: Schema.Finite,
+  /** Seconds. */
+  length: Schema.NullOr(Schema.Finite),
+  url: Schema.String
+})
+export type Episode = typeof Episode.Type
+/** The newest first. */
+const readPodcast = HttpApiEndpoint.get("readPodcast", "/api/podcast", { success: Schema.Array(Episode) })
+
 /** A person's id, also in the address of their page. */
 export const PersonId = Id
 const Note = Schema.String.check(Schema.isMaxLength(2000))
@@ -683,6 +696,7 @@ export class AppGroup extends HttpApiGroup.make("app")
     learn,
     readReading,
     noteReading,
+    readPodcast,
     readWater,
     readMorning,
     markMorning,

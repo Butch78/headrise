@@ -1,5 +1,6 @@
 // The API over any SQLite-like database: D1 when deployed, a local file in the tests.
 import { Effect, Layer, Redacted, Schema } from "effect"
+import { FetchHttpClient, HttpClient } from "effect/http"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 
@@ -19,6 +20,7 @@ import { MorningStore } from "./morning.ts"
 import { NudgeStore } from "./nudges.ts"
 import { PeopleStore } from "./people.ts"
 import { Phone } from "./phone.ts"
+import { Podcast } from "./podcast.ts"
 import { post } from "./push.ts"
 import type { Post } from "./push.ts"
 import { ReadingStore } from "./reading.ts"
@@ -163,6 +165,7 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
     "app",
     Effect.fnUntraced(function* (handlers) {
       const sql = yield* SqlClient.SqlClient
+      const http = yield* HttpClient.HttpClient
       return handlers
         .handle("read", () => GymStore.read.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie))
         .handle("act", ({ payload }) =>
@@ -191,6 +194,9 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
         )
         .handle("noteReading", ({ payload }) =>
           ReadingStore.act(payload).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
+        )
+        .handle("readPodcast", () =>
+          Podcast.read.pipe(Effect.provideService(HttpClient.HttpClient, http), Effect.orDie)
         )
         .handle("readSleep", ({ query }) =>
           SleepStore.read(query.day).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie)
@@ -291,9 +297,14 @@ const app = (token: Redacted.Redacted, assistant: Assistant, send: Post) =>
 
 const NOBODY: Assistant = { key: null }
 
-export const layer = (token: Redacted.Redacted, assistant: Assistant = NOBODY, send: Post = post) =>
+export const layer = (
+  token: Redacted.Redacted,
+  assistant: Assistant = NOBODY,
+  send: Post = post,
+  web: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer
+) =>
   HttpApiBuilder.layer(HeadriseApi).pipe(
-    Layer.provide([history, door, app(token, assistant, send), Phone.groups]),
+    Layer.provide([history, door, app(token, assistant, send).pipe(Layer.provide(web)), Phone.groups]),
     Layer.provide([authorized(token), signedIn]),
     Layer.merge(Claude.layer),
     Layer.merge(Phone.links)

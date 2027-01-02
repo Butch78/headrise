@@ -43,7 +43,8 @@ export default Cloudflare.Worker(
     main: import.meta.url,
     ...named("HEADRISE_WORKER"),
     ...(domain === "" ? {} : { domain }),
-    // The app in the browser. Only the shops' photos of their food come from elsewhere. Everything else is an answer from the code below.
+    // The app in the browser. Only the shops' photos of their food come from elsewhere, and a
+    // podcast, which reaches you over several addresses that the show can change. Everything else is an answer from the code below.
     assets: {
       directory: "./dist",
       notFoundHandling: "single-page-application",
@@ -62,7 +63,7 @@ export default Cloudflare.Worker(
       ],
       headers: [
         "/*",
-        "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://www.coop.ch https://sortiment.lidl.ch https://dm.emea.cms.aldi.cx; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://www.coop.ch https://sortiment.lidl.ch https://dm.emea.cms.aldi.cx; media-src https:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         "  Referrer-Policy: no-referrer",
         "  X-Content-Type-Options: nosniff",
         "  X-Robots-Tag: noindex"

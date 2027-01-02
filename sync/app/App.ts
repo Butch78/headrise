@@ -20,6 +20,8 @@ import { daysAgo } from "./parts.ts"
 import { PeoplePage } from "./PeoplePage.ts"
 import { PersonPage } from "./PersonPage.ts"
 import { PhonePage } from "./PhonePage.ts"
+import { Control, readNow } from "./player.ts"
+import { PlayerBar, PodcastPage } from "./PodcastPage.ts"
 import { Subscribe, readStanding } from "./push.ts"
 import { ReadingPage } from "./ReadingPage.ts"
 import { RemindersPage } from "./RemindersPage.ts"
@@ -43,7 +45,7 @@ const MENU = [
   { name: "Food", pages: ["Food"] },
   { name: "Fitness", pages: ["Gym", "Health"] },
   { name: "Learning", pages: ["German", "Reading"] },
-  { name: "Life", pages: ["People", "Money"] }
+  { name: "Life", pages: ["People", "Money", "Podcast"] }
 ] as const
 const SETTINGS: ReadonlyArray<string> = ["Reminders", "Connect"]
 /** Marks the way to the page that you are on, or to one behind it. */
@@ -121,6 +123,7 @@ export const AppNoDeps = Html.component({
                   )
                 )
           ),
+          route._tag !== "Podcast" && PlayerBar(h, { key: "player", props: { initialNow: readNow() } }),
           pageOf(route) === "Today"
             ? TodayPage(h, {
                 key: "today",
@@ -136,45 +139,47 @@ export const AppNoDeps = Html.component({
                     ? ReadingPage(h, { key: `reading ${ago}`, props: { now: today, ago } })
                     : route._tag === "Chat"
                       ? ChatPage(h, { key: "chat", props: {} })
-                      : route._tag === "Money"
-                        ? MoneyPage(h, { key: "money", props: {} })
-                        : route._tag === "Settings"
-                          ? SettingsPage(h, {
-                              key: "settings",
-                              props: {
-                                now: today,
-                                gym: value,
-                                address: h.props.address,
-                                initialFeel: readChoice(),
-                                canBuzz: canBuzz(),
-                                android: navigator.userAgent.includes("Android")
-                              }
-                            })
-                          : route._tag === "Reminders"
-                            ? RemindersPage(h, { key: "reminders", props: { initialStanding: readStanding() } })
-                            : route._tag === "Connect"
-                              ? ConnectPage(h, {
-                                  key: "connect",
-                                  props: { asked: h.props.asked, address: h.props.address }
-                                })
-                              : route._tag === "Phone"
-                                ? PhonePage(h, { key: "phone", props: { challenge: route.search.challenge ?? null } })
-                                : route._tag === "People"
-                                  ? route.search.who === undefined
-                                    ? PeoplePage(h, { key: "people", props: { now: today } })
-                                    : PersonPage(h, {
-                                        key: `person ${route.search.who}`,
-                                        props: { now: today, id: route.search.who }
+                      : route._tag === "Podcast"
+                        ? PodcastPage(h, { key: "podcast", props: { initialNow: readNow() } })
+                        : route._tag === "Money"
+                          ? MoneyPage(h, { key: "money", props: {} })
+                          : route._tag === "Settings"
+                            ? SettingsPage(h, {
+                                key: "settings",
+                                props: {
+                                  now: today,
+                                  gym: value,
+                                  address: h.props.address,
+                                  initialFeel: readChoice(),
+                                  canBuzz: canBuzz(),
+                                  android: navigator.userAgent.includes("Android")
+                                }
+                              })
+                            : route._tag === "Reminders"
+                              ? RemindersPage(h, { key: "reminders", props: { initialStanding: readStanding() } })
+                              : route._tag === "Connect"
+                                ? ConnectPage(h, {
+                                    key: "connect",
+                                    props: { asked: h.props.asked, address: h.props.address }
+                                  })
+                                : route._tag === "Phone"
+                                  ? PhonePage(h, { key: "phone", props: { challenge: route.search.challenge ?? null } })
+                                  : route._tag === "People"
+                                    ? route.search.who === undefined
+                                      ? PeoplePage(h, { key: "people", props: { now: today } })
+                                      : PersonPage(h, {
+                                          key: `person ${route.search.who}`,
+                                          props: { now: today, id: route.search.who }
+                                        })
+                                    : GymPage(h, {
+                                        key: `gym ${ago}`,
+                                        props: {
+                                          now: today,
+                                          ago,
+                                          gym: value,
+                                          initialDraft: h.props.initialDraft
+                                        }
                                       })
-                                  : GymPage(h, {
-                                      key: `gym ${ago}`,
-                                      props: {
-                                        now: today,
-                                        ago,
-                                        gym: value,
-                                        initialDraft: h.props.initialDraft
-                                      }
-                                    })
         ),
       onError: (error) =>
         error._tag === "Unauthorized"
@@ -197,6 +202,7 @@ export const App = AppNoDeps.pipe(
   Component.provide(SaveDraft.layer),
   Component.provide(SaveSwaps.layer),
   Component.provide(Subscribe.layer),
+  Component.provide(Control.layer),
   Component.provide(Leave.layer),
   Component.provide(Cheer.layer),
   Component.provide(SaveChoice.layer),

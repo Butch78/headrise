@@ -1,4 +1,4 @@
-// Seven icons of Lucide (lucide.dev), version 1.98.0. Their licence is in public/icons-license.txt.
+// Nine icons of Lucide (lucide.dev), version 1.98.0. Their licence is in public/icons-license.txt.
 import type { Html } from "effect/ui/html"
 
 const PATHS = {
@@ -29,6 +29,11 @@ const PATHS = {
     "M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3",
     "M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4",
     "M5 21h14"
+  ],
+  Play: ["M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"],
+  Pause: [
+    "M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+    "M6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
   ],
   Chat: [
     "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"

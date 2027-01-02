@@ -6,6 +6,7 @@ import { App } from "./App.ts"
 import { readDraft } from "./draft.ts"
 import { listen } from "./feel.ts"
 import { readAsked } from "./leave.ts"
+import { readNow } from "./player.ts"
 import { AppRoute } from "./routes.ts"
 
 // The code is good only once, so it need not stay in the address or the history.
@@ -28,10 +29,10 @@ BrowserHost.mount(
   document.querySelector("#app") ?? document.body
 ).pipe(Layer.provide(BrowserRouter.layer({ routes: AppRoute })), Layer.launch, Effect.runFork)
 
-// A page left open overnight still shows yesterday as today.
+// A page left open overnight still shows yesterday as today. While you listen it waits, since loading it stops the sound.
 const opened = new Date().toDateString()
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && new Date().toDateString() !== opened) {
+  if (!document.hidden && new Date().toDateString() !== opened && !readNow().playing) {
     location.reload()
   }
 })

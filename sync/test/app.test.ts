@@ -42,6 +42,9 @@ import { dayName, daysAgo, daysThisWeek, kg, withoutEchoes } from "../app/parts.
 import { ago, ahead, birthdays, dueIn, dueNow, nextBirthday } from "../app/people.ts"
 import { backToApp, PhonePage } from "../app/PhonePage.ts"
 import { picturesOf } from "../app/pictures.ts"
+import { Control, withSpot } from "../app/player.ts"
+import type { Now } from "../app/player.ts"
+import { clock, leftOf, long, PodcastPage } from "../app/PodcastPage.ts"
 import { Subscribe } from "../app/push.ts"
 import { nightOf, pace } from "../app/ReadingPage.ts"
 import { minuteOf, RemindersPage, timeOf } from "../app/RemindersPage.ts"
@@ -72,7 +75,7 @@ const gym: Gym = {
 }
 const page = (gym: Gym, ago = 0) =>
   HtmlScene.make(GymPage, { now: new Date(2026, 11, 31), ago, gym, initialDraft: null })
-const button = (name: string) => HtmlLocator.role("button", { name })
+const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 const top = button("Set 3: 102.5 kg, 1 or more repeats")
 
 it("has pictures of every exercise", () => {
@@ -981,5 +984,60 @@ it.effect("changes what is put aside, and keeps the other goals", () =>
       .resolve(ManageMoney, undefined)
       .expect(button("Update"))
       .toExist()
+  })
+)
+
+const episode = {
+  id: "one",
+  title: "Year in review",
+  at: Date.UTC(2026, 11, 22, 12),
+  length: 8238,
+  url: "https://example.com/a.mp3"
+}
+
+it("says how much of an episode is left, and keeps the newest spots", () => {
+  expect([0, 65.9, 3725].map(clock)).toStrictEqual(["0:00", "1:05", "1:02:05"])
+  expect([10, 600, 7200, 8238].map(long)).toStrictEqual(["1 min", "10 min", "2 h", "2 h 17 min"])
+  const spot = { id: "one", at: 4638, done: false }
+  expect(leftOf(episode, [])).toBe("2 h 17 min")
+  expect(leftOf(episode, [spot])).toBe("1 h left")
+  expect(leftOf(episode, [{ ...spot, done: true }])).toBe("Played")
+  expect(leftOf({ ...episode, length: null }, [spot])).toBeNull()
+  const many = Array.from({ length: 50 }, (_, n) => ({ id: String(n), at: n, done: false }))
+  expect(withSpot(many, spot).at(-1)).toStrictEqual(spot)
+  expect(withSpot(many, spot)).toHaveLength(50)
+  expect(withSpot([spot], { ...spot, at: 5 })).toStrictEqual([{ ...spot, at: 5 }])
+})
+
+it.effect("plays a podcast, and lets you move in it", () =>
+  Effect.gen(function* () {
+    const other = { ...episode, id: "two", title: "The week ahead" }
+    const now: Now = {
+      episode,
+      speed: 1,
+      spots: [{ id: "one", at: 60, done: false }],
+      on: true,
+      playing: false,
+      at: 60,
+      length: 8238,
+      trouble: false
+    }
+    const s = yield* HtmlScene.make(PodcastPage, { initialNow: now })
+    s.loaded("episodes", [episode, other])
+      .click(button("Play"))
+      .expectExact(Control.make({ action: { _tag: "Toggle" } }))
+      .resolve(Control, undefined)
+      .click(button("Ahead 30 seconds"))
+      .expectExact(Control.make({ action: { _tag: "Skip", by: 30 } }))
+      .resolve(Control, undefined)
+      .click(button("Speed 1"))
+      .expectExact(Control.make({ action: { _tag: "SetSpeed", speed: 1.25 } }))
+      .resolve(Control, undefined)
+      // The one you listen to is above the others, not among them.
+      .expect(button(/Year in review/u))
+      .toBeAbsent()
+      .click(button(/The week ahead/u))
+      .expectExact(Control.make({ action: { _tag: "Play", episode: other } }))
+      .resolve(Control, undefined)
   })
 )
