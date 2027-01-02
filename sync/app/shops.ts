@@ -28,6 +28,9 @@ const food = (name: string, protein: number, kcal: number, price: number | null,
   photo
 })
 
+const FILETS =
+  "https://sortiment.lidl.ch/media/catalog/product/cache/01ac656d42d771456e2ee4639e4ecea8/6/0/60474_Nature_PSXX.jpg"
+
 export const SHOPS: Record<"Coop" | "Aldi" | "Lidl", ReadonlyArray<ShopFood>> = {
   Coop: [
     food("Coop High Protein Drink strawberry, 500 ml", 40, 285, 1.95, `${COOP}6876664_001.jpg`),
@@ -61,6 +64,9 @@ export const SHOPS: Record<"Coop" | "Aldi" | "Lidl", ReadonlyArray<ShopFood>> = 
     food("Milsani Skyr, 200 g", 18.4, 156, null, null)
   ],
   Lidl: [
+    // The values of the same pack in Germany, where it is called Klassik. Its 557 kJ are 133 kcal.
+    food("Chef Select chicken breast pieces, natural, 150 g", 34.4, 200, 2.79, FILETS),
+    food("Milbona High Protein Quark strawberry, 200 g", 24, 136, 1.35, null),
     food("Milbona High Protein Drink chocolate, 350 ml", 35, 217, 1.15, `${LIDL}5/0/5007051_Schoko_PSXX_1.jpg`),
     food(
       "Lidl High Protein Cottage Cheese, 250 g",
@@ -114,6 +120,12 @@ export const PRODUCTS = {
     "3958397_001",
     "en/food/meat-fish/breaded-ready-to-cook/meat-fish/bell-diced-salted-peppered-chicken-breast/p/3958397"
   ),
+  filets: {
+    name: "Lidl Chef Select Pouletbrust-Filetstücke Natur, 150 g",
+    price: 2.79,
+    photo: FILETS,
+    page: "https://sortiment.lidl.ch/de/catalog/product/view/_ignore_category/1/id/13278/s/pouletbrust-filetstuecke-0060474/"
+  },
   paprika: coop(
     "Betty Bossi strips at Coop, 130 g",
     5.95,

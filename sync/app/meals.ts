@@ -33,6 +33,7 @@ const FOOD = {
   feta: per100("feta", 264, 14, 21),
   chicken: per100("chicken breast", 110, 23, 1.5),
   strips: per100("cooked chicken strips, 130 g", 122, 24, 2.5, { grams: 130, one: "pack", many: "packs" }),
+  filets: per100("cooked chicken pieces from Lidl, 150 g", 133, 22.9, 4.1, { grams: 150, one: "pack", many: "packs" }),
   beef: per100("lean minced beef", 175, 20, 10.5),
   salmon: per100("salmon fillet", 205, 20, 13.5),
   // An estimate from Betty Bossi's other Caesar salads, with half of the dressing.
@@ -103,6 +104,11 @@ export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
   ],
   Lunch: [
     {
+      name: "Chicken and egg salad with avocado bread",
+      how: "Cook the chicken and boil the eggs ahead, for a day or two at once. Half an avocado on the bread.",
+      grams: { chicken: 140, egg: 110, salad: 150, bread: 120, avocado: 75 }
+    },
+    {
       name: "Chicken salad with bread",
       how: "No cooking. Oil and some lemon or vinegar as the dressing.",
       grams: { strips: 130, salad: 150, cottage: 100, bread: 120, oil: 10, banana: 120 }
@@ -133,9 +139,9 @@ export const MEALS: Record<Slot, ReadonlyArray<Meal>> = {
       grams: { caesar: 230, paprika: 130, skyr: 100, banana: 120 }
     },
     {
-      name: "Chicken and egg salad with avocado bread",
-      how: "Cook the chicken and boil the eggs ahead, for a day or two at once. Half an avocado on the bread.",
-      grams: { chicken: 140, egg: 110, salad: 150, bread: 120, avocado: 75 }
+      name: "Chicken wraps with avocado and quark sauce",
+      how: "Nothing to cook: the chicken is ready to eat. That is 3 small wraps of 20 cm, or 2 large ones. Stir lemon, salt and garlic into the quark for the sauce.",
+      grams: { filets: 150, wrap: 120, salad: 100, avocado: 75, quark: 80 }
     }
   ],
   Snack: [
